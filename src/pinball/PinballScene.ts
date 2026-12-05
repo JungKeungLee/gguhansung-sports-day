@@ -6,7 +6,7 @@ import { type BallRecord, type BallSpec, ballLabel, orderSameStep } from './entr
 import { type SkillKind, type SkillState, SKILL_KINDS, PinballSkills, assignSkills } from './skills';
 import { type EventKind, EVENT_KINDS, MAP_EVENTS, PinballEvents } from './events';
 import { GateBurst } from './gateBurst';
-import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, finishFlipperSolid } from './maps';
+import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, finishFlipVelocity, outsideFinishFunnel } from './maps';
 
 // Phaser 에 포함된 Matter.js (신규 라이브러리 아님)
 const M = (Phaser.Physics.Matter as unknown as { Matter: { Body: typeof MatterJS.Body; Bodies: typeof MatterJS.Bodies; Sleeping: { set(b: MatterJS.BodyType, s: boolean): void } } }).Matter;
@@ -152,6 +152,7 @@ export class PinballScene extends Phaser.Scene {
   private theme: MapTheme;
   private mapRng: Rng;
   private rotors: Rotor[] = [];
+  private flipCooldown = new WeakMap<BallState, number>();
   private finishFlipper: { x: number; y: number; len: number; sweep: number; body: MatterJS.BodyType; view: Phaser.GameObjects.Container } | null = null;
   private portals: Portal[] = [];
   private speedCap = 0;
@@ -264,9 +265,8 @@ export class PinballScene extends Phaser.Scene {
     const cx = x + Math.cos(angle) * len / 2;
     const cy = y + Math.sin(angle) * len / 2;
     // Matter 정적 바디의 중심을 매 스텝 회전 각도에 맞춰 계산 → 한쪽 끝이 (x, y)에 고정된 360° 회전 막대. 축은 고정 원형 바디
-    const body = M.Bodies.rectangle(cx, cy, len, thick, { isStatic: true, angle, restitution: 0.08, friction: 0.01 });
+    const body = M.Bodies.rectangle(cx, cy, len, thick, { isStatic: true, isSensor: true, angle });
     this.matter.world.add(body);
-    this.matter.add.circle(x, y, 12, { isStatic: true, restitution: 0.08, friction: 0.01 }); // 회전축 (화면의 축 원과 같은 크기)
     // 브래킷: 축과 왼쪽 경사판 연결 표시 (물리 없음, 공 뒤에 반투명)
     const joint = this.add.graphics().setDepth(0);
     joint.lineStyle(7, this.theme.wall, 0.55).lineBetween(railX, railY, x, y);
@@ -431,7 +431,7 @@ export class PinballScene extends Phaser.Scene {
     for (const r of this.rotors) r.view.setRotation(r.body.angle);
     if (this.finishFlipper) {
       this.finishFlipper.view.setRotation(this.finishFlipper.body.angle);
-      this.finishFlipper.view.setAlpha(this.finishFlipper.body.isSensor ? 0.45 : 1);
+      this.finishFlipper.view.setAlpha(1);
     }
     this.hazards?.draw(this.elapsed);
     this.skillSys?.draw(this.elapsed);
@@ -467,7 +467,7 @@ export class PinballScene extends Phaser.Scene {
     if (this.finishFlipper) {
       const f = this.finishFlipper;
       const angle = finishFlipperAngle(this.elapsed + STEP_MS); // 360도 연속 회전, 안전 구간만 충돌
-      f.body.isSensor = !finishFlipperSolid(angle);
+      // 항상 센서: 벽을 관통하는 회전 물체의 강제 위치 보정 방지.
       M.Body.setAngle(f.body, angle, true);
       M.Body.setPosition(f.body, { x: f.x + Math.cos(angle) * f.len / 2, y: f.y + Math.sin(angle) * f.len / 2 }, true);
     }
@@ -488,10 +488,23 @@ export class PinballScene extends Phaser.Scene {
     const queueStalled = this.elapsed - this.lastFinishPass > 3000; // 결승 줄이 3초 이상 멈춤
     for (const b of this.balls) {
       if (b.removed) continue;
+      if (outsideFinishFunnel(b.go.x, b.go.y, W, FIN_GAP, FIN_GATE_Y, FIN_TOP)) {
+        this.recoverFinishBall(b);
+        continue; // 복귀한 스텝에서는 완주 판정 금지
+      }
       const { x, y } = b.go;
       // 휴면: 결승 대기 구역의 정지 더미만 (입구 바로 위 흐름 구간과 그 밖의 맵에서는 항상 깨어 있음)
       const ff = this.finishFlipper; // 회전 막대 반경 안 공은 휴면 금지 (정적 바디는 휴면 공을 깨우지 못해 막대가 공을 통과하는 것 방지)
       if (b.go.body.isSleeping && (y < QUEUE_TOP || y > FIN_GATE_Y - FLOW_BAND || (ff && Math.hypot(x - ff.x, y - ff.y) < ff.sweep + BALL_R + 6))) wake(b.go.body);
+      // 막대는 공을 들어올리기만 한다. 물리 바디의 강제 위치 보정 없이 속도를 제한.
+      if (ff && y < FIN_GATE_Y - BALL_R && this.elapsed >= (this.flipCooldown.get(b) ?? 0)) {
+        const kick = finishFlipVelocity(x, y, ff.x, ff.y, ff.len, ff.body.angle);
+        if (kick) {
+          wake(b.go.body);
+          b.go.setVelocity(kick.x, Math.min(b.go.body.velocity.y, kick.y));
+          this.flipCooldown.set(b, this.elapsed + 350);
+        }
+      }
       // 결승선 통과: 이전·현재 위치 보간으로 통과 시각 계산
       if (b.record.finishTime === null && y >= FINISH_Y && Math.abs(x - W / 2) <= FIN_GAP / 2) { // 통로 안을 지난 공만 완주
         const k = b.prevY < FINISH_Y && y > b.prevY ? (FINISH_Y - b.prevY) / (y - b.prevY) : 1;
@@ -538,6 +551,25 @@ export class PinballScene extends Phaser.Scene {
       this.hooks.onFinish({ ...b.record }, []);
     }
     if (this.finishedCount === this.balls.length) { this.running = false; this.hazards.stop(); this.gate.stop(); this.hooks.onAllFinished(this.getRecords()); }
+  }
+
+  /** 드물게 경사판을 벗어난 공은 빈 공간에 복귀시켜 다시 낙하시킨다. 완주 처리는 하지 않는다. */
+  private recoverFinishBall(b: BallState): void {
+    const start = FIN_GATE_Y - 100;
+    for (let y = start; y >= FIN_TOP - 360; y -= 30) {
+      const half = Math.min(W / 2 - WALL - BALL_R - 2, FIN_GAP / 2 + FIN_GATE_Y - y - 36);
+      for (let offset = 0; offset <= half; offset += 30) for (const sign of offset === 0 ? [1] : [-1, 1]) {
+        const x = W / 2 + offset * sign;
+        if (this.balls.some(o => o !== b && !o.removed && Math.hypot(o.go.x-x,o.go.y-y) < BALL_R*2+2)) continue;
+        if (!this.hazards.isFree(x, y, BALL_R + 2)) continue;
+        wake(b.go.body);
+        M.Body.setPosition(b.go.body, { x, y });
+        b.go.setVelocity(0, -1);
+        b.prevY = y;
+        b.anchor = { x, y, t: this.elapsed };
+        return;
+      }
+    }
   }
 
   /** 입구 정체 판정·해소. pick: 해당 입구를 기다리는 공. 입구 위에 공이 없으면 판정 초기화 */
