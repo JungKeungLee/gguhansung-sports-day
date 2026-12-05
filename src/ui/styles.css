@@ -630,3 +630,17 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .ladder-status { min-height: 30px; margin-top: 16px; text-align: center; color: #ffd166; font-size: 23px; overflow-wrap: anywhere; }
 .ladder-footer { display: flex; justify-content: space-between; align-items: center; align-self: stretch; margin-top: auto; }
 .ladder-footer > div { display: flex; gap: 12px; align-items: center; }
+
+.ladder-summary {
+  margin: auto; width: min(720px, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  border: 2px solid #a87630; border-radius: 20px; padding: 22px;
+  background: #1e0a10; color: #f2dfe6; overflow: auto;
+}
+.ladder-summary::backdrop { background: #10060cbd; }
+.ladder-summary header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 16px; }
+.ladder-summary h2 { color: #ffd166; font-size: clamp(21px, 4vw, 30px); }
+.ladder-summary header .btn { font-size: 16px; padding: 8px 14px; }
+.ladder-summary table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: clamp(16px, 3vw, 20px); }
+.ladder-summary th, .ladder-summary td { padding: 8px 10px; border-bottom: 1px solid #794252; text-align: left; overflow-wrap: anywhere; }
+.ladder-summary thead { background: #341321; color: #ffd166; }
+.ladder-summary td { color: #ffe3a6; }

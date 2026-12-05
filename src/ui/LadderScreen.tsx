@@ -29,10 +29,17 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [visited, setVisited] = useState<number[]>([]);
   const [moving, setMoving] = useState(false);
   const [active, setActive] = useState<number | null>(null);
+  const summary = useRef<HTMLDialogElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
   const columns = names.slice(0, count);
+  const completed = twistMode && visited.length === count;
+  useEffect(() => {
+    if (completed) summary.current?.showModal();
+  }, [completed]);
+
+  const resultLabel = (index: number) => results[index].trim() || String(index + 1);
   const revealed = curtain === 'open';
   const columnX = (column: number) => BOARD_WIDTH * (column + 0.5) / count;
   const rungY = (row: number) => BOARD_EDGE + (row + 1) * (BOARD_HEIGHT - 2 * BOARD_EDGE) / ((rungs?.length ?? 0) + 1);
@@ -110,15 +117,10 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     timer.current = setTimeout(finish, TRACE_MS);
   }
 
-  function startTwist() {
-    cancelTimer();
-    setActive(null);
-    setVisited([]);
-    setSegment('whole');
-    setTwist(null);
-    setTwistMode(true);
-    setRungs(makeTwistLadder(count, randomSeed()));
-    setCurtain('open');
+  function start() {
+    const seed = randomSeed();
+    setRungs(twistMode ? makeTwistLadder(count, seed) : makeLadder(count, seed));
+    if (twistMode) openCurtain();
   }
 
   function edit() {
@@ -126,7 +128,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     setActive(null);
     setVisited([]);
     setTwist(null);
-    setTwistMode(false);
     setSegment('whole');
     setMoving(false);
     setCurtain('closed');
@@ -135,14 +136,14 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
 
   return (
     <main className="ladder-screen">
-      <button type="button" className="btn ghost ladder-twist-button" disabled={twistMode || moving || curtain === 'lifting'}
-        aria-pressed={twistMode} onClick={startTwist}>{twistMode ? '반전 모드' : '반전'}</button>
+      <button type="button" className="btn ghost ladder-twist-button" disabled={rungs !== null}
+        aria-pressed={twistMode} onClick={() => setTwistMode(!twistMode)}>{twistMode ? '반전 모드' : '반전'}</button>
       <header className="ladder-header">
         <h1>사다리타기</h1>
-        <p>{twistMode ? '참가자를 한 명씩 눌러 주세요. 도착한 칸은 확정돼요.'
-          : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
-          : rungs ? '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'
-            : '위에는 참가자 이름, 아래에는 결과를 입력하세요.'}</p>
+        <p>{!rungs ? '위에는 참가자 이름, 아래에는 결과를 입력한 뒤 사다리를 시작하세요.'
+          : twistMode ? '참가자를 한 명씩 눌러 주세요. 도착한 칸은 확정돼요.'
+            : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
+              : '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'}</p>
       </header>
 
       <div className="ladder-count" role="group" aria-label="사다리 칸 수">
@@ -198,7 +199,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
               <input className="ladder-player" key={index} aria-label={`결과 ${index + 1}`} placeholder={`결과 ${index + 1}`}
                 value={value} onChange={event => setResults(current => current.map((entry, i) => i === index ? event.target.value : entry))} spellCheck={false} />
             );
-            const label = revealed ? value.trim() || String(index + 1) : '미공개';
+            const label = revealed ? resultLabel(index) : '미공개';
             return (
               <span key={index} title={revealed ? label : undefined} className={`ladder-result${occupied.has(index) ? ' occupied' : ''}${revealed && !moving && path?.end === index ? ' selected' : ''}`}>{label}{occupied.has(index) && <span className="ladder-occupied-mark" aria-label="도착 완료"> ✓</span>}</span>
             );
@@ -209,7 +210,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             ? twistLabels[twist]
             : revealed
             ? path && active !== null && !moving
-              ? `${names[active].trim() || defaultName(active)} → ${results[path.end].trim() || path.end + 1}`
+              ? `${names[active].trim() || defaultName(active)} → ${resultLabel(path.end)}`
               : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
             : rungs ? `이동 완료 ${visited.length} / ${count}` : ''}
         </p>
@@ -220,12 +221,33 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         {rungs ? (
           <div>
             <button type="button" className="btn ghost" onClick={edit}>등록 수정</button>
+            {completed && <button type="button" className="btn big" onClick={() => summary.current?.showModal()}>결과 다시 보기</button>}
             {!twistMode && <button type="button" className="btn big" onClick={openCurtain} disabled={curtain !== 'closed'}>전체 결과 공개</button>}
           </div>
         ) : (
-          <button type="button" className="btn primary big" onClick={() => setRungs(makeLadder(count, randomSeed()))}>사다리 시작</button>
+          <button type="button" className="btn primary big" onClick={start}>사다리 시작</button>
         )}
       </footer>
+
+      {completed && rungs && (
+        <dialog className="ladder-summary" ref={summary} aria-labelledby="ladder-summary-title">
+          <header>
+            <h2 id="ladder-summary-title">반전 모드 최종 결과</h2>
+            <button type="button" className="btn ghost" onClick={() => summary.current?.close()}>사다리 보기</button>
+          </header>
+          <table>
+            <thead><tr><th scope="col">참가자</th><th scope="col">도착 결과</th></tr></thead>
+            <tbody>
+              {columns.map((name, index) => (
+                <tr key={index}>
+                  <th scope="row">{name.trim() || defaultName(index)}</th>
+                  <td>{resultLabel(walkLadder(index, rungs).end)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </dialog>
+      )}
     </main>
   );
 }
