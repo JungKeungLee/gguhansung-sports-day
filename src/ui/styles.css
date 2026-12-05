@@ -599,16 +599,25 @@ input.ladder-player { width: calc(100% - 8px); }
 input.ladder-player::placeholder { color: #d8b6c3; }
 .ladder-result { background: #22121a; color: #e8cfd8; }
 .ladder-player:hover:not(:disabled), .ladder-player.selected, .ladder-result.selected { border-color: #ffd166; background: #54253a; color: #ffd166; }
+.ladder-player.visited { border-bottom-color: #d6b574; }
+.ladder-board-wrap { position: relative; height: 440px; overflow: hidden; }
 .ladder-curtain {
-  height: 440px; display: grid; place-items: center; margin-inline: 4px;
+  position: absolute; inset: 28px 4px; display: grid; place-items: center;
   border-block: 2px solid #9e6937; color: #ffde91; font-size: 26px; font-weight: 800;
   background: repeating-linear-gradient(90deg, #351121 0, #552237 62px, #351121 126px);
   box-shadow: inset 0 18px 36px #10070988, inset 0 -18px 36px #10070988;
 }
+.ladder-curtain.lifting { animation: ladder-curtain-lift var(--ladder-curtain-time) ease-in-out forwards; }
+@keyframes ladder-curtain-lift { to { transform: translateY(calc(-100% - 28px)); } }
 .ladder-curtain span { padding: 10px 22px; border-radius: 10px; background: #210d17; }
 .ladder-board { display: block; width: 100%; height: 440px; }
 .ladder-board path { fill: none; stroke: #916e79; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .ladder-board .ladder-trace { stroke: #ffd166; stroke-width: 5; stroke-linejoin: round; stroke-linecap: round; }
+.ladder-board .ladder-trace.moving {
+  vector-effect: none; stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: ladder-trace-progress var(--ladder-trace-time) linear forwards;
+}
+@keyframes ladder-trace-progress { to { stroke-dashoffset: 0; } }
 .ladder-status { min-height: 30px; margin-top: 16px; text-align: center; color: #ffd166; font-size: 23px; overflow-wrap: anywhere; }
 .ladder-footer { display: flex; justify-content: space-between; align-items: center; align-self: stretch; margin-top: auto; }
 .ladder-footer > div { display: flex; gap: 12px; align-items: center; }
