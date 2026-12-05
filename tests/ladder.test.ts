@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeLadder, makeLadder, makeTwistLadder, pickLadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
+import { changeLadder, makeLadder, makeTwistLadder, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
 
 describe('사다리타기', () => {
   it('연결된 줄을 만날 때만 다음 칸으로 이동한다', () => {
@@ -26,35 +26,40 @@ describe('사다리타기', () => {
       }
     }
   });
-  it('반전은 지나온 가로줄을 유지하며 남은 구간에 세 가지 변화를 적용한다', () => {
+
+  it('반전은 선택한 참가자의 도착 칸을 바꾸면서 이미 지나온 구간을 유지한다', () => {
     const original = [0, null, 1, null, 1, null, 0, null];
     const midpoint = 4;
-    const before = original.slice(0, midpoint);
-    const suffix = original.slice(midpoint);
-    const count = (rungs: (number | null)[]) => rungs.filter(rung => rung !== null).length;
-    const added = changeLadder(original, midpoint, 3, 'add', 11);
-    const removed = changeLadder(original, midpoint, 3, 'remove', 11);
-    const straight = changeLadder(original, midpoint, 3, 'straight', 11);
-    for (const layout of [added, removed, straight]) {
-      expect(layout.slice(0, midpoint)).toEqual(before);
-      expect([...new Set([0, 1, 2].map(start => walkLadder(start, layout).end))].sort()).toEqual([0, 1, 2]);
-      const upper = walkLadder(1, layout, 0, midpoint);
-      expect(walkLadder(upper.end, layout, midpoint).end).toBe(walkLadder(1, layout).end);
+    const effects = new Set<string>();
+    for (let seed = 0; seed < 24; seed++) {
+      const { kind, rungs } = changeLadder(original, midpoint, 3, 1, seed);
+      effects.add(kind);
+      expect(rungs.slice(0, midpoint)).toEqual(original.slice(0, midpoint));
+      expect(walkLadder(1, rungs).end).not.toBe(walkLadder(1, original).end);
+      expect(new Set([0, 1, 2].map(start => walkLadder(start, rungs).end)).size).toBe(3);
     }
-    expect(count(added.slice(midpoint))).toBeGreaterThan(count(suffix));
-    expect(count(removed.slice(midpoint))).toBeLessThan(count(suffix));
-    expect(straight.slice(midpoint)).toEqual([null, null, null, null]);
+    expect(effects).toEqual(new Set(['add', 'remove', 'straight']));
   });
 
-  it('2명이어도 가로줄이 여러 개이며 직선 반전 뒤에도 다음 선택에서 구조가 바뀐다', () => {
-    const original = makeTwistLadder(2, 5);
-    const midpoint = Math.ceil(original.length / 2);
-    expect(original.filter(left => left !== null).length).toBeGreaterThanOrEqual(14);
-    const straight = changeLadder(original, midpoint, 2, 'straight', 6);
-    expect(pickLadderTwist(straight, midpoint, 7)).toBe('add');
-    const next = changeLadder(straight, midpoint, 2, 'add', 7);
-    expect(next.slice(0, midpoint)).toEqual(original.slice(0, midpoint));
-    expect(next.slice(midpoint).some(left => left !== null)).toBe(true);
+  it('남은 가로줄이 비었거나 모두 다른 참가자의 경로라면 선택한 경로로 가로줄을 연결한다', () => {
+    expect(changeLadder([0, null, null], 1, 3, 0, 7).kind).toBe('add');
+    const dense = [1, 1, 1];
+    const changed = changeLadder(dense, 1, 3, 0, 7);
+    expect(changed.kind).toBe('redirect');
+    expect(walkLadder(0, changed.rungs).end).toBe(1);
   });
 
+  it('2명부터 12명까지 연속 반전마다 출발할 때의 도착 칸이 달라진다', () => {
+    for (let count = MIN_LADDER_ENTRIES; count <= MAX_LADDER_ENTRIES; count++) {
+      let layout = makeTwistLadder(count, 5);
+      expect(layout.filter(left => left !== null).length).toBeGreaterThanOrEqual(14);
+      const midpoint = Math.ceil(layout.length / 2);
+      for (let seed = 0; seed < 50; seed++) {
+        const start = seed % count;
+        const changed = changeLadder(layout, midpoint, count, start, seed);
+        expect(walkLadder(start, changed.rungs).end).not.toBe(walkLadder(start, layout).end);
+        layout = changed.rungs;
+      }
+    }
+  });
 });

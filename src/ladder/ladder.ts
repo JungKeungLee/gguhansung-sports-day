@@ -47,7 +47,7 @@ export function walkLadder(start: number, rungs: readonly (number | null)[], fir
   return { end: column, turns };
 }
 
-export type LadderTwist = 'add' | 'remove' | 'straight';
+export type LadderTwist = 'add' | 'remove' | 'straight' | 'redirect';
 
 export function makeTwistLadder(count: number, seed: number) {
   const rng = new Rng(seed);
@@ -60,25 +60,29 @@ export function makeTwistLadder(count: number, seed: number) {
   return layout.flatMap(left => [left, null]);
 }
 
-export function pickLadderTwist(rungs: readonly (number | null)[], from: number, seed: number): LadderTwist {
-  const lower = rungs.slice(from);
-  const choices: LadderTwist[] = [];
-  if (lower.includes(null)) choices.push('add');
-  if (lower.some(left => left !== null)) choices.push('remove', 'straight');
-  return new Rng(seed).pick(choices);
-}
-
-export function changeLadder(rungs: readonly (number | null)[], from: number, count: number, kind: LadderTwist, seed: number) {
-  const next = [...rungs];
+export function changeLadder(rungs: readonly (number | null)[], from: number, count: number, start: number, seed: number) {
   const rng = new Rng(seed);
-  const available: number[] = [];
-  for (let i = from; i < rungs.length; i++) {
-    if (kind === 'straight') next[i] = null;
-    else if ((kind === 'add') === (rungs[i] === null)) available.push(i);
+  const next = [...rungs];
+  const middle = walkLadder(start, rungs, 0, from).end;
+  const previous = walkLadder(middle, rungs, from);
+  const gaps = rungs.flatMap((left, row) => row >= from && left === null ? [row] : []);
+  const choices: LadderTwist[] = [];
+  if (gaps.length) choices.push('add');
+  if (previous.turns.length) choices.push('remove');
+  if (middle !== previous.end) choices.push('straight');
+
+  const kind = choices.length ? rng.pick(choices) : 'redirect';
+  if (kind === 'straight') {
+    next.fill(null, from);
+  } else if (kind === 'remove') {
+    next[rng.pick(previous.turns).row] = null;
+  } else {
+    // Attach the new rung to the selected route. If every row is occupied and
+    // none crosses this path, redirect an unrelated rung in the last row.
+    const row = kind === 'add' ? rng.pick(gaps) : next.length - 1;
+    const column = walkLadder(middle, rungs, from, row).end;
+    const neighbors = [column - 1, column].filter(left => left >= 0 && left < count - 1);
+    next[row] = rng.pick(neighbors);
   }
-  if (kind !== 'straight') {
-    const changed = shuffle(available, rng).slice(0, 1 + rng.int(3));
-    for (const row of changed) next[row] = kind === 'add' ? rng.int(count - 1) : null;
-  }
-  return next;
+  return { kind, rungs: next };
 }

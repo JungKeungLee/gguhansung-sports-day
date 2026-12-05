@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { randomSeed } from '../game/rng';
-import { changeLadder, makeLadder, makeTwistLadder, pickLadderTwist, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
+import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
 
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
@@ -14,6 +14,7 @@ const twistLabels: Record<LadderTwist, string> = {
   add: '반전! 가로줄이 추가됐어요.',
   remove: '반전! 가로줄이 사라졌어요.',
   straight: '반전! 남은 사다리가 직선으로 바뀌었어요.',
+  redirect: '반전! 가로줄이 옆으로 이동했어요.',
 };
 
 export function LadderScreen({ onHome }: { onHome: () => void }) {
@@ -78,9 +79,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (twistMode && rungs) {
       setTwist(null);
-      const seed = randomSeed();
-      const kind = pickLadderTwist(rungs, midpoint, seed);
-      const changed = changeLadder(rungs, midpoint, count, kind, seed);
+      const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed());
       const apply = () => {
         setTwist(kind);
         setRungs(changed);
