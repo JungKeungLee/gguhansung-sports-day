@@ -12,6 +12,7 @@ import { type MemberPick, PinballSetup } from './PinballSetup';
 import { PinballScreen } from './PinballScreen';
 import { PinballResult } from './PinballResult';
 import { type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
+import { restoreSoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
 
@@ -46,6 +47,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   const [soundOpen, setSoundOpen] = useState(false);
   const [pbText, setPbText] = useState(''); // 자유 입력 기본값은 빈 칸 (예시는 placeholder로 안내)
+  const [soopEntries, setSoopEntries] = useState(restoreSoopEntries);
   const [pbMode, setPbMode] = useState<WinMode>('first');
   const [pbPicks, setPbPicks] = useState<MemberPick>({});
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
@@ -71,7 +73,7 @@ export function App() {
           <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onSettings={() => setSoundOpen(true)} />
         )}
         {screen.kind === 'pbSetup' && (
-          <PinballSetup text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
+          <PinballSetup soopEntries={soopEntries} setSoopEntries={setSoopEntries} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
             onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder })} />
         )}
         {screen.kind === 'pinball' && (

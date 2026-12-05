@@ -528,3 +528,30 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-side .pb-mode .pm-desc { font-size: 13px; }
 .pb-side .pb-preview { min-height: 60px; }
 .pb-mapview-svg { height: 116px; }
+
+/* SOOP collection uses a viewport-sized dialog above the scaled game stage. */
+.pb-soop {
+  margin: auto; width: min(840px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  padding: 22px; border: 2px solid #916731; border-radius: 18px;
+  background: #1e0a10; color: #fff; color-scheme: dark; overflow: auto;
+}
+.pb-soop::backdrop { background: #090408d9; }
+.pb-soop h2, .pb-soop legend, .pb-soop-summary b { color: #ffd166; }
+.pb-soop p, .pb-soop small { color: #e8cfd8; }
+.pb-soop > * + * { margin-top: 14px; }
+.pb-soop-row, .pb-soop-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pb-soop header, .pb-soop-summary { justify-content: space-between; }
+.pb-soop fieldset { padding: 10px; border: 1px solid #794252; border-radius: 10px; min-width: 0; }
+.pb-soop legend { padding: 0 6px; font-weight: 800; }
+.pb-soop fieldset p { margin-top: 6px; }
+.pb-soop-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 10px; }
+.pb-soop label { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.pb-soop input, .pb-soop select {
+  min-width: 0; max-width: 100%; padding: 7px 9px; border: 1px solid #794252; border-radius: 7px;
+  background: #160709; color: #fff; font: inherit;
+}
+.pb-soop input[type=number] { width: 84px; }
+.pb-soop-list { list-style: none; max-height: 220px; overflow: auto; }
+.pb-soop-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid #4a1a24; }
+.pb-soop-list li > :first-child { flex: 1 1 130px; }
+.pb-soop .pb-soop-warning { color: #ffb3b3; }

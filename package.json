@@ -15,7 +15,8 @@
   "dependencies": {
     "phaser": "^3.90.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
+    "react-dom": "^19.3.1",
+    "soop-chat": "0.6.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",

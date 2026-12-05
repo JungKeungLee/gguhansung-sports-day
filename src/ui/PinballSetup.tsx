@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
-import { type BallSpec, type EntryLine, MAX_BALLS, type WinMode, WIN_MODE_LABEL, ballLabel, buildEntries } from '../pinball/entries';
+import { type BallSpec, type EntryLine, MAX_BALLS, type WinMode, WIN_MODE_LABEL, ballLabel, buildEntries, parseLines } from '../pinball/entries';
 import { Avatar } from './Avatar';
 import { type MapId, PINBALL_MAPS } from '../pinball/maps';
+import type { SoopEntries } from '../pinball/soopEntries';
+import { SoopPinballPanel } from './SoopPinballPanel';
 import { PinballMapPreview } from './PinballMapPreview';
 
 /** 꾸한성 멤버 선택 상태: 체크 여부 + 공 개수 입력값(문자열 그대로 보관해 잘못된 값도 안내) */
@@ -25,15 +27,22 @@ export function memberLines(picks: MemberPick): { lines: EntryLine[]; errors: st
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
-export function PinballSetup({ text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: {
+export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: {
+  soopEntries: SoopEntries; setSoopEntries: Dispatch<SetStateAction<SoopEntries>>;
   text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[], keepOrder: boolean) => void; onHome: () => void;
 }) {
+  const members = useMemo(() => memberLines(picks), [picks]);
+  const manualBalls = useMemo(() => [...members.lines, ...parseLines(text).lines]
+    .reduce((sum, row) => sum + row.count, 0), [members, text]);
   const parsed = useMemo(() => {
-    const m = memberLines(picks);
-    return buildEntries(m.lines, text, m.errors); // 멤버 + 자유 입력을 하나의 목록으로
-  }, [picks, text]);
+    const collected = Object.values(soopEntries.participants).filter(row => row.count > 0)
+      .map(row => ({ name: row.name.trim(), count: row.count }));
+    const errors = collected.some(row => !row.name)
+      ? [...members.errors, 'SOOP 수집 참가자의 닉네임을 입력해 주세요'] : members.errors;
+    return buildEntries([...members.lines, ...collected], text, errors);
+  }, [members, soopEntries, text]);
   const setPick = (id: CharId, patch: Partial<{ on: boolean; count: string }>) =>
     onPicks({ ...picks, [id]: { on: false, count: '1', ...picks[id], ...patch } });
   const ok = parsed.errors.length === 0 && parsed.balls.length > 0;
@@ -87,6 +96,7 @@ export function PinballSetup({ text, onText, picks, onPicks, mapId, onMap, mode,
           <label htmlFor="pb-names" className="pb-label">자유 닉네임 입력 (쉼표·줄바꿈 구분, 이름*개수)</label>
           <textarea id="pb-names" value={text} onChange={(e) => onText(e.target.value)} spellCheck={false}
             placeholder={'예시)\n돈까스*3, 피자*3, 햄버거*3\n난워니*3\n김옥독*2, 야뿌, 다뮤*2'} />
+          <SoopPinballPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualBalls} />
           <div className={`pb-total${parsed.total > MAX_BALLS ? ' over' : ''}`}>
             참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS}개
           </div>

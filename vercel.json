@@ -1,0 +1,7 @@
+{
+  "functions": {
+    "api/soop.mjs": {
+      "maxDuration": 10
+    }
+  }
+}
