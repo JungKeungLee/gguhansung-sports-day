@@ -33,7 +33,7 @@ export const FIN_ROTOR = {
   height: 55, plateHalf: 9, mountInset: 2,
   start: -25 * Math.PI / 180,
   minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 충돌 허용 구간
-  omega: 3.2,
+  omega: 1.6, // 기존 회전 속도의 절반
 };
 
 export function finishFlipperMount(viewW: number, gap: number, gateY: number, slopeDeg: number): { railX: number; railY: number; x: number; y: number; len: number; thick: number; sweep: number } {
