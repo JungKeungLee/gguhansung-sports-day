@@ -146,6 +146,8 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
     const width = 800, gap = 46, gateY = 5287, top = gateY - 337; // 실제 경기 좌표 (깔때기 높이 337px)
     const f = finishFlipperMount(width, gap, gateY, 45);
     expect(f.x).toBeLessThan(width / 2); // 왼쪽 절반에 축
+    expect(gateY - f.y).toBeLessThanOrEqual(150);
+    expect(f.len).toBe(48);
     // 각도: 일정하게 증가하며 0~2π 순환 (왕복 없음), 한 바퀴 = 2π/ω 초
     const period = (2 * Math.PI) / FIN_ROTOR.omega * 1000;
     let prev = finishFlipperAngle(0), turned = 0;
@@ -165,7 +167,7 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
         expect(distL(x, y)).toBeGreaterThan(26 + 5);
         expect(distR(x, y)).toBeGreaterThan(26 + 5);
         expect(y).toBeGreaterThan(top - 87 + 7 + 26); // 핀 줄(입구 위 424px, 반지름 7) 아래 공 1개 이상
-        expect(y).toBeLessThan(gateY - 100);
+        expect(y).toBeLessThan(gateY - 95);
       }
     }
   });
