@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BALLS, MAX_NAME_LEN } from '../pinball/entries';
 import { startSoopConnection } from '../pinball/soopConnection';
-import { clearBalloonRemainders, collectSoopEntry, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
+import { clearBalloonRemainders, collectSoopDonation, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
 
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
@@ -25,7 +25,6 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   const [saveStatus, setSaveStatus] = useState('');
   const [rules, setRules] = useState(defaultRules);
   const [balloonInput, setBalloonInput] = useState(String(defaultRules.balloonsPerBall));
-  const [chatInput, setChatInput] = useState(String(defaultRules.chatBalls));
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const collected = countSoopBalls(entries);
   const invalidName = rows.some(row => !row.name.trim());
@@ -60,21 +59,19 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   }
 
   const threshold = Number(balloonInput);
-  const chatBalls = Number(chatInput);
-  const validRules = Number.isSafeInteger(threshold) && threshold >= 1 && Number.isInteger(chatBalls) &&
-    chatBalls >= 1 && chatBalls <= MAX_BALLS && (rules.chatMode === 'all' || !!rules.phrase.trim());
+  const validThreshold = Number.isSafeInteger(threshold) && threshold >= 1;
 
   function start() {
-    if (active.current.length || !channels.length || !validRules) return;
+    if (active.current.length || !channels.length || !validThreshold) return;
     if (rules.balloonsPerBall !== threshold) setEntries(clearBalloonRemainders);
-    const applied = { ...rules, balloonsPerBall: threshold, chatBalls };
+    const applied = { ...rules, balloonsPerBall: threshold };
     setRules(applied);
     setSaveStatus('');
     setRunning(true);
     active.current = channels.map(({ id }) => startSoopConnection(id,
-      event => {
+      donation => {
         const manualCount = manual.current;
-        setEntries(current => collectSoopEntry(current, event, applied, manualCount));
+        setEntries(current => collectSoopDonation(current, donation, applied, manualCount));
       },
       status => setStatuses(current => ({ ...current, [id]: status }))));
   }
@@ -116,7 +113,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           <h2 id="pb-soop-title">SOOP 핀볼 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>공개 방송을 수집해 핀볼 참가 공에 합산해요. 참가자 설정 화면을 나가면 수집이 종료돼요.</p>
+        <p>공개 방송의 별풍선 후원 알림을 수집해 핀볼 참가 공에 합산해요. 참가자 설정 화면을 나가면 수집이 종료돼요.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>
@@ -144,37 +141,22 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           </li>)}
         </ul>}
 
-        <div className="pb-soop-settings">
-          <fieldset disabled={running}>
-            <legend>별풍선 참가</legend>
-            <label>집계 방식 <select value={rules.balloonMode} onChange={event => {
-              const mode = event.target.value === 'individual' ? 'individual' : 'cumulative';
-              if (mode === 'individual') setEntries(clearBalloonRemainders);
-              setRules({ ...rules, balloonMode: mode });
-            }}>
-              <option value="cumulative">사용자별 누적 후원</option>
-              <option value="individual">개별 후원</option>
-            </select></label>
-            <label>공 1개당 별풍선 <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} value={balloonInput} onChange={event => setBalloonInput(event.target.value)} /></label>
-          </fieldset>
-          <fieldset disabled={running}>
-            <legend>채팅 참가</legend>
-            <label>대상 <select value={rules.chatMode} onChange={event => setRules({ ...rules, chatMode: event.target.value === 'phrase' ? 'phrase' : 'all' })}>
-              <option value="all">전체 채팅</option>
-              <option value="phrase">특정 참가 문구</option>
-            </select></label>
-            {rules.chatMode === 'phrase' && <label>참가 문구 <input maxLength={100} value={rules.phrase} onChange={event => setRules({ ...rules, phrase: event.target.value })} /></label>}
-            <label>참가 횟수 <select value={rules.chatRepeat ? 'repeat' : 'once'} onChange={event => setRules({ ...rules, chatRepeat: event.target.value === 'repeat' })}>
-              <option value="once">사용자별 최초 1회</option>
-              <option value="repeat">반복 참가</option>
-            </select></label>
-            <label>채팅 1회당 공 <input type="number" min={1} max={MAX_BALLS} value={chatInput} onChange={event => setChatInput(event.target.value)} /></label>
-          </fieldset>
-        </div>
+        <fieldset disabled={running} className="pb-soop-settings">
+          <legend>별풍선 참가</legend>
+          <label>집계 방식 <select value={rules.balloonMode} onChange={event => {
+            const mode = event.target.value === 'individual' ? 'individual' : 'cumulative';
+            if (mode === 'individual') setEntries(clearBalloonRemainders);
+            setRules({ ...rules, balloonMode: mode });
+          }}>
+            <option value="cumulative">사용자별 누적 후원</option>
+            <option value="individual">개별 후원</option>
+          </select></label>
+          <label>공 1개당 별풍선 <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} value={balloonInput} onChange={event => setBalloonInput(event.target.value)} /></label>
+        </fieldset>
 
         <div className="pb-soop-row">
           {running ? <button type="button" className="btn small" onClick={stop}>수집 종료</button>
-            : <button type="button" className="btn small primary" disabled={!channels.length || !validRules} onClick={start}>수집 시작</button>}
+            : <button type="button" className="btn small primary" disabled={!channels.length || !validThreshold} onClick={start}>수집 시작</button>}
           <button type="button" className="btn small ghost" disabled={invalidName} onClick={save}>목록 저장</button>
           <button type="button" className="btn small ghost" onClick={reset}>목록 초기화</button>
         </div>

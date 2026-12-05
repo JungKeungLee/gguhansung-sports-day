@@ -3,14 +3,10 @@ import { MAX_BALLS, MAX_NAME_LEN } from './entries';
 export interface SoopRules {
   balloonMode: 'cumulative' | 'individual';
   balloonsPerBall: number;
-  chatMode: 'all' | 'phrase';
-  phrase: string;
-  chatBalls: number;
-  chatRepeat: boolean;
 }
 
 export const defaultRules: SoopRules = {
-  balloonMode: 'cumulative', balloonsPerBall: 1, chatMode: 'all', phrase: '', chatBalls: 1, chatRepeat: false,
+  balloonMode: 'cumulative', balloonsPerBall: 1,
 };
 
 export interface SoopParticipant {
@@ -18,35 +14,34 @@ export interface SoopParticipant {
   name: string;
   count: number;
   remainder: number;
-  chatted: boolean;
 }
 
-export interface SoopEventBase { userId: string; name: string }
-export type SoopEntryEvent = SoopEventBase & ({ type: 'chat'; message: string } | { type: 'balloon'; count: number });
+export interface SoopDonation { userId: string; name: string; count: number }
 export interface SoopEntries { participants: Record<string, SoopParticipant>; overflow: boolean }
 export const emptySoopEntries: SoopEntries = { participants: {}, overflow: false };
 
-export function collectSoopEntry(state: SoopEntries, event: SoopEntryEvent, rules: SoopRules, manualBalls: number): SoopEntries {
-  const userId = event.userId.trim().toLowerCase();
-  if (!userId) return state;
+export function collectSoopDonation(state: SoopEntries, donation: SoopDonation, rules: SoopRules, manualBalls: number): SoopEntries {
+  const userId = donation.userId.trim().toLowerCase();
+  if (!userId || !Number.isSafeInteger(donation.count) || donation.count < 1) return state;
   const id = 'soop:' + userId;
   const old = state.participants[id];
   const row: SoopParticipant = old ? { ...old } : {
-    id, name: event.name.trim().slice(0, MAX_NAME_LEN) || userId.slice(0, MAX_NAME_LEN), count: 0, remainder: 0, chatted: false,
+    id, name: donation.name.trim().slice(0, MAX_NAME_LEN) || userId.slice(0, MAX_NAME_LEN), count: 0, remainder: 0,
   };
 
-  let gained: number;
-  if (event.type === 'chat') {
-    if (rules.chatMode === 'phrase' && event.message.trim() !== rules.phrase.trim()) return state;
-    if (row.chatted && !rules.chatRepeat) return state;
-    gained = rules.chatBalls;
-    row.chatted = true;
+  const threshold = rules.balloonsPerBall;
+  let gained = Math.floor(donation.count / threshold);
+  if (rules.balloonMode === 'cumulative') {
+    const remainder = donation.count % threshold;
+    const needed = threshold - row.remainder;
+    if (remainder >= needed) {
+      gained += 1;
+      row.remainder = remainder - needed;
+    } else {
+      row.remainder += remainder;
+    }
   } else {
-    if (!Number.isSafeInteger(event.count) || event.count < 1) return state;
-    const threshold = rules.balloonsPerBall;
-    const carried = rules.balloonMode === 'cumulative' ? row.remainder + event.count % threshold : 0;
-    gained = Math.floor(event.count / threshold) + Math.floor(carried / threshold);
-    row.remainder = carried % threshold;
+    row.remainder = 0;
   }
 
   const total = countSoopBalls(state) + manualBalls;
@@ -73,7 +68,8 @@ export function editSoopParticipant(state: SoopEntries, id: string, change: Part
   return { ...state, participants: { ...state.participants, [id]: { ...row, ...change } } };
 }
 
-const STORAGE_KEY = 'pinball-soop-entries-v1';
+// v1 lists mixed chat entries and donations without a way to identify the source.
+const STORAGE_KEY = 'pinball-soop-entries-v2';
 
 export function restoreSoopEntries(): SoopEntries {
   try {
@@ -85,7 +81,7 @@ export function restoreSoopEntries(): SoopEntries {
       if (!row || typeof row.id !== 'string' || !row.id.startsWith('soop:') || participants[row.id] ||
           typeof row.name !== 'string' || !row.name.trim() || row.name.length > MAX_NAME_LEN ||
           !Number.isInteger(row.count) || row.count < 0 || total + row.count > MAX_BALLS) continue;
-      participants[row.id] = { id: row.id, name: row.name, count: row.count, remainder: 0, chatted: false };
+      participants[row.id] = { id: row.id, name: row.name, count: row.count, remainder: 0 };
       total += row.count;
     }
     return { participants, overflow: false };
