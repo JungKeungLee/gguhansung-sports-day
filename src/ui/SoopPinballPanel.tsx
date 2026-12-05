@@ -116,7 +116,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           <h2 id="pb-soop-title">SOOP 핀볼 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>별풍선 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
+        <p>일반 별풍선, 도전 미션, 대결 미션 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>

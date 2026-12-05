@@ -1,4 +1,4 @@
-import { BroadcastOfflineError, RestrictedRoomError, SoopChat, deserializeChannelResolutionError } from 'soop-chat/browser';
+import { BroadcastOfflineError, RestrictedRoomError, SoopChat, deserializeChannelResolutionError, type RawPacket } from 'soop-chat/browser';
 import type { SoopEvent } from './soopEntries';
 
 const retryDelays = [5000, 15000, 30000, 60000];
@@ -10,7 +10,8 @@ export function startSoopConnection(id: string, onEvent: (event: SoopEvent) => v
   let attempt = 0;
   let generation = 0;
   let previousPackets = new Map<string, { at: number; generation: number }>();
-  const seenPackets = new WeakSet<object>();
+  const seenPackets = new WeakSet<RawPacket>();
+  const seenChallengeGifts = new Set<string>();
 
   const chat = new SoopChat({
     streamerId: id,
@@ -58,20 +59,37 @@ export function startSoopConnection(id: string, onEvent: (event: SoopEvent) => v
   chat.on('chatMessage', ({ data }) => {
     if (!stopped) onEvent({ type: 'chat', channelId: id, userId: data.senderId, message: data.message });
   });
-  chat.on('sendBalloon', ({ data, raw, receivedAt }) => {
-    if (stopped || data.relay || seenPackets.has(raw)) return;
+  function isNewGift(raw: RawPacket, receivedAt: number, challengeUuid?: string) {
+    if (seenPackets.has(raw)) return false;
     seenPackets.add(raw);
-    // The public packet has no transaction ID. Skip identical packets replayed
-    // across a recent reconnect while allowing repeated donations on one connection.
-    const fingerprint = raw.text;
+    if (challengeUuid) {
+      if (seenChallengeGifts.has(challengeUuid)) return false;
+      seenChallengeGifts.add(challengeUuid);
+      return true;
+    }
+
+    // Gifts without a transaction ID can only be matched to recent replays.
+    // Equal gifts on one connection can be separate payments.
+    const fingerprint = raw.opcode + ':' + raw.text;
     const prior = previousPackets.get(fingerprint);
     if (prior && prior.generation !== generation && receivedAt - prior.at <= replayWindow) {
       previousPackets.delete(fingerprint);
-      return;
+      return false;
     }
     previousPackets.set(fingerprint, { at: receivedAt, generation });
     if (previousPackets.size > 500) previousPackets = new Map([...previousPackets].filter(([, value]) => receivedAt - value.at <= replayWindow).slice(-500));
+    return true;
+  }
+
+  chat.on('sendBalloon', ({ data, raw, receivedAt }) => {
+    if (stopped || data.relay || !isNewGift(raw, receivedAt)) return;
     onEvent({ type: 'donation', channelId: id, userId: data.senderId, count: data.count });
+  });
+  chat.on('mission', ({ data, raw, receivedAt }) => {
+    if (stopped || data.action !== 'gift' || data.isRelay) return;
+    const uuid = data.missionKind === 'challenge' ? data.uuid.trim() : undefined;
+    if (!isNewGift(raw, receivedAt, uuid)) return;
+    onEvent({ type: 'donation', channelId: id, userId: data.senderId, count: data.giftCount });
   });
 
   void connect();
