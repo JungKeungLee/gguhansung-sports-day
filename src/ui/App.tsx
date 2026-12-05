@@ -7,6 +7,7 @@ import { RaceScreen } from './RaceScreen';
 import { ResultScreen } from './ResultScreen';
 import { type BgmName, initAudio, installAudioUnlock, playBgm } from './sound';
 import { HomeScreen } from './HomeScreen';
+import { LadderScreen } from './LadderScreen';
 import { SoundPanel } from './SoundPanel';
 import { type MemberPick, PinballSetup } from './PinballSetup';
 import { PinballScreen } from './PinballScreen';
@@ -18,6 +19,7 @@ import type { StadiumTheme } from '../game/images';
 
 type Screen =
   | { kind: 'home' }
+  | { kind: 'ladder' }
   | { kind: 'pbSetup' }
   | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; keepOrder?: boolean }
   | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[] }
@@ -54,7 +56,7 @@ export function App() {
   useEffect(() => { installAudioUnlock(); }, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
-    const map: Record<Screen['kind'], BgmName> = { home: 'main', select: 'main', race: 'race', result: 'victory', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
+    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', select: 'main', race: 'race', result: 'victory', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
     playBgm(map[screen.kind]);
   }, [screen.kind]);
   const [lastLineup, setLastLineup] = useState<CharId[]>([]);
@@ -70,8 +72,9 @@ export function App() {
     <div className="viewport">
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {screen.kind === 'home' && (
-          <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onSettings={() => setSoundOpen(true)} />
+          <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onSettings={() => setSoundOpen(true)} />
         )}
+        {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
           <PinballSetup soopEntries={soopEntries} setSoopEntries={setSoopEntries} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
             onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder })} />

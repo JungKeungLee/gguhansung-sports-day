@@ -3,7 +3,7 @@ import { GATE_IMAGES, assetUrl } from '../game/images';
 import { Avatar } from './Avatar';
 
 /** 운동회 메인 화면: 종목 선택 + 사운드 설정 */
-export function HomeScreen({ onRun100, onPinball, onSettings }: { onRun100: () => void; onPinball: () => void; onSettings: () => void }) {
+export function HomeScreen({ onRun100, onPinball, onLadder, onSettings }: { onRun100: () => void; onPinball: () => void; onLadder: () => void; onSettings: () => void }) {
   return (
     <div className="home-screen">
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
@@ -34,6 +34,12 @@ export function HomeScreen({ onRun100, onPinball, onSettings }: { onRun100: () =
           <div className="ec-title">🎱 핀볼 레이스</div>
           <div className="ec-desc">닉네임 공들이 핀을 튕기며 내려오는<br />운에 맡기는 물리 레이스!</div>
           <div className="ec-go">참가자 입력 ▶</div>
+        </button>
+        <button type="button" className="event-card ladder" onClick={onLadder}>
+          <div className="ec-ladder" aria-hidden="true" />
+          <div className="ec-title">사다리타기</div>
+          <div className="ec-desc">최대 12명까지 등록하고<br />사다리를 따라 결과를 확인하세요.</div>
+          <div className="ec-go">사다리 만들기 ▶</div>
         </button>
       </div>
     </div>
