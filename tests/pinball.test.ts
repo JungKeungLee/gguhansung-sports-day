@@ -209,7 +209,10 @@ describe('결승 회전막대 안전 복귀', () => {
     const a = -Math.PI/4;
     const v = finishFlipVelocity(335+80*Math.cos(a),5232+80*Math.sin(a),335,5232,144,a);
     expect(v?.y).toBeLessThan(0);
-    expect(v?.y).toBeGreaterThanOrEqual(-6);
-    expect(finishFlipVelocity(415,5232,335,5232,144,0)).toBeNull();
+    expect(v?.y).toBeLessThan(-7);
+    expect(v?.y).toBeGreaterThanOrEqual(-13);
+    expect(finishFlipVelocity(415,5232,335,5232,144,0)).not.toBeNull();
+    expect(finishFlipVelocity(255,5232,335,5232,144,Math.PI)).toBeNull();
+    expect(finishFlipVelocity(335+140*Math.cos(-0.5),5232+140*Math.sin(-0.5),335,5232,144,-0.7,-0.3)).not.toBeNull();
   });
 });
