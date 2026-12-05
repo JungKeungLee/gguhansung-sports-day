@@ -108,8 +108,8 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
 
   return (
     <>
-      <button type="button" className="btn small ghost" onClick={() => dialog.current?.showModal()}>
-        SOOP 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}
+      <button type="button" className="btn big pb-soop-launch" onClick={() => dialog.current?.showModal()}>
+        SOOP 핀볼 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}
       </button>
       <dialog className="pb-soop" ref={dialog} aria-labelledby="pb-soop-title">
         <header className="pb-soop-row">
@@ -168,9 +168,9 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
 
         <div className="pb-soop-summary">
           <b>수집 참가자 {rows.length}명 · 공 {collected}개</b>
-          <span>수동 포함 {manualBalls + collected} / {MAX_BALLS}개</span>
+          <span>수동 포함 {manualBalls + collected} / {MAX_BALLS.toLocaleString('ko-KR')}개</span>
         </div>
-        {entries.overflow && <p className="pb-soop-warning">공 500개 한도에 도달해 초과분은 추가되지 않았어요.</p>}
+        {entries.overflow && <p className="pb-soop-warning">공 {MAX_BALLS.toLocaleString('ko-KR')}개 한도에 도달해 초과분은 추가되지 않았어요.</p>}
         <ul className="pb-soop-list">
           {rows.map(row => <li key={row.id}>
             <input aria-label={row.userId + ' 참가자 닉네임'} value={row.name} maxLength={MAX_NAME_LEN} onChange={event => {

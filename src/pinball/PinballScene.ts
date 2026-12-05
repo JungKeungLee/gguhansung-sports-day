@@ -21,7 +21,11 @@ const PIN_R = 7;
 const WALL = 40;
 
 // ───── 단일 출발 입구 (공 지름 기준) ─────
-const START_BOTTOM = 600;               // 출발 공간 아래 끝 (공 최대 20줄)
+const START_BOTTOM = 600;               // 출발 공간 아래 끝
+const START_COLS = 26;
+const START_ROW_GAP = 27;
+const START_FIRST_ROW = 60;
+const START_ROWS = 1 + Math.floor((START_BOTTOM - START_FIRST_ROW - BALL_R - 1) / START_ROW_GAP);
 const MAP_DY = 500;                     // 기존 맵 좌표(출발 구역 ~300 이하)를 출발 공간·분산 핀 아래로 평행이동
 const LOGICAL_FINISH = 2980 + MAP_EXT;            // 맵 좌표계의 결승 구역 기준 (맵 생성용)
 // ───── 결승 단일 입구: 넓은 구역 → V자 깔때기 → 좁은 입구 → 세로 통로 안의 FINISH 판정선 ─────
@@ -44,7 +48,7 @@ const PORTAL_COOLDOWN = 1500;  // 같은 공 재진입 대기(ms, 게임 시간)
 const PORTAL_MAX = 5;          // 공 하나가 경기 중 쓸 수 있는 최대 포털 횟수
 const FLOW_BAND = 320;         // 결승 입구 위 이 높이 안의 공은 휴면 금지 (흐름 유지)
 const QUEUE_TOP = 2550 + MAP_EXT + MAP_DY; // 이 아래(맵 하단~결승 깔때기)는 결승 대기 줄이 생기는 구역: 휴면 허용, 개별 끼임 복구는 줄이 멈췄을 때만
-const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀 (500개 대응)
+const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀
 
 // 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 360° 연속 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
 
@@ -137,6 +141,7 @@ export interface PinballHooks {
 
 export class PinballScene extends Phaser.Scene {
   private specs: BallSpec[];
+  private readonly startTop: number;
   private hooks: PinballHooks;
   private rng: Rng;
   private balls: BallState[] = [];
@@ -169,6 +174,9 @@ export class PinballScene extends Phaser.Scene {
   constructor(specs: BallSpec[], seed: number, hooks: PinballHooks, _followMode: 'first' | 'last', mapId: MapId = 'basic', keepOrder = false) {
     super('pinball');
     this.specs = specs;
+    // 추가 출발 행은 위로 배치해 기존 장애물 좌표와 앞줄의 간격을 유지한다.
+    const extraRows = Math.max(0, Math.ceil(specs.length / START_COLS) - START_ROWS);
+    this.startTop = -extraRows * START_ROW_GAP;
     this.hooks = hooks;
     this.rng = new Rng(seed);
     this.seed = seed;
@@ -182,7 +190,7 @@ export class PinballScene extends Phaser.Scene {
   create(): void {
     // 자동 물리 업데이트를 끄고 update()에서 고정 간격 스텝을 직접 실행 (배속 = 프레임당 스텝 수)
     this.matter.world.autoUpdate = false;
-    this.cameras.main.setBounds(0, 0, W, H).setBackgroundColor(`#${this.theme.bgBottom.toString(16).padStart(6, '0')}`);
+    this.cameras.main.setBounds(0, this.startTop, W, H - this.startTop).setBackgroundColor(`#${this.theme.bgBottom.toString(16).padStart(6, '0')}`);
     this.matter.world.setGravity(0, 0); // 출발 전에는 중력 0 (공 정지 대기)
     this.drawBackdrop();
     this.buildMap();
@@ -232,8 +240,8 @@ export class PinballScene extends Phaser.Scene {
   private drawBackdrop(): void {
     const g = this.add.graphics().setDepth(-5);
     // 마블 룰렛 계열의 절제된 무대: 검정 바탕 + 얇은 회색 트랙, 별도 색 띠·격자 없음.
-    g.fillStyle(this.theme.bgTop, 1).fillRect(0, 0, W, H);
-    this.add.text(W / 2, 18, 'START', { fontFamily: 'Arial Black, sans-serif', fontSize: '19px', color: '#d6e0e6' }).setOrigin(0.5, 0);
+    g.fillStyle(this.theme.bgTop, 1).fillRect(0, this.startTop, W, H - this.startTop);
+    this.add.text(W / 2, this.startTop + 18, 'START', { fontFamily: 'Arial Black, sans-serif', fontSize: '19px', color: '#d6e0e6' }).setOrigin(0.5, 0);
     const sq = 8;
     for (let x = W / 2 - FIN_GAP / 2; x < W / 2 + FIN_GAP / 2; x += sq) {
       for (let k = 0; k < 2; k++) g.fillStyle((((x - (W / 2 - FIN_GAP / 2)) / sq) + k) % 2 ? 0x111111 : 0xffffff).fillRect(x, FINISH_Y - sq + k * sq, sq, sq);
@@ -287,8 +295,10 @@ export class PinballScene extends Phaser.Scene {
 
   private buildMap(): void {
     // 좌우 벽 + 바닥 (모든 맵 공통)
-    this.staticRect(WALL / 2, H / 2, WALL, H, 0, this.theme.wall);
-    this.staticRect(W - WALL / 2, H / 2, WALL, H, 0, this.theme.wall);
+    const wallHeight = H - this.startTop;
+    const wallCenter = this.startTop + wallHeight / 2;
+    this.staticRect(WALL / 2, wallCenter, WALL, wallHeight, 0, this.theme.wall);
+    this.staticRect(W - WALL / 2, wallCenter, WALL, wallHeight, 0, this.theme.wall);
     this.staticRect(W / 2, H - WALL / 2, W, WALL, 0, this.theme.wall);
     this.pinG = this.add.graphics().setDepth(1);
     this.buildStartSpread();
@@ -362,10 +372,8 @@ export class PinballScene extends Phaser.Scene {
 
   private spawnBalls(): void {
     const n = this.specs.length;
-    // 넓은 대기 공간에 촘촘히 배치 (최대 26열 × 20행 = 520칸) — 모두 동시에 출발
-    const SP = 27;
-    const cols = Math.min(n, 26);
-    const x0 = W / 2 - ((cols - 1) * SP) / 2;
+    const cols = Math.min(n, START_COLS);
+    const x0 = W / 2 - ((cols - 1) * START_ROW_GAP) / 2;
     const fontPx = n > 30 ? 11 : n > 15 ? 12 : 14;
     const order = this.specs.map((_, i) => i);
     // 스킬: 참가 순서 기준 배정(전용 난수) → 공 섞기와 무관. QA용(개발 전용) ?pbskill=종류 → 전부 같은 스킬
@@ -375,8 +383,8 @@ export class PinballScene extends Phaser.Scene {
     order.forEach((specIdx, slot) => {
       const spec = this.specs[specIdx];
       const c = slot % cols, r = Math.floor(slot / cols);
-      const x = x0 + c * SP + this.rng.range(-0.5, 0.5);
-      const y = 60 + r * SP + this.rng.range(-0.5, 0.5);
+      const x = x0 + c * START_ROW_GAP + this.rng.range(-0.5, 0.5);
+      const y = this.startTop + START_FIRST_ROW + r * START_ROW_GAP + this.rng.range(-0.5, 0.5);
       const arc = this.add.circle(x, y, BALL_R, spec.color).setStrokeStyle(2, 0xffffff).setDepth(5);
       const go = this.matter.add.gameObject(arc, {
         restitution: this.phys.ball, friction: 0.005, frictionStatic: 0, frictionAir: 0.004, density: 0.0015,
@@ -396,7 +404,7 @@ export class PinballScene extends Phaser.Scene {
         owner: -1,
       });
     }
-    this.cameras.main.scrollY = 0;
+    this.cameras.main.scrollY = this.startTop;
   }
 
   /** 출발: 모든 공을 동시에 물리 시뮬레이션에 투입 (시간차 없음) */
@@ -546,7 +554,7 @@ export class PinballScene extends Phaser.Scene {
     for (const b of orderSameStep(crossed.map((c) => ({ id: c.spec.id, b: c }))).map((x) => x.b)) {
       b.record.finishOrder = ++this.finishedCount;
       this.lastFinishPass = this.elapsed;
-      // 완주한 공은 물리 바디 제거 (500개 대응: 결승 구역에 쌓이지 않게)
+      // 완주한 공은 물리 바디 제거 (결승 구역에 쌓이지 않게)
       this.matter.world.remove(b.go.body);
       b.removed = true;
       this.tweens.add({ targets: b.go, alpha: 0, scale: 0.4, duration: 350 });
@@ -615,7 +623,7 @@ export class PinballScene extends Phaser.Scene {
     if (!this.running && this.elapsed === 0) return;
     this.camClock += delta;
     const cam = this.cameras.main;
-    const clamp = (y: number) => Phaser.Math.Clamp(y, 0, H - PB_VIEW_H);
+    const clamp = (y: number) => Phaser.Math.Clamp(y, this.startTop, H - PB_VIEW_H);
     const finish = clamp(FINISH_Y - PB_VIEW_H * 0.72);
     const active = this.balls.filter(b => !b.removed).sort((a,b) => b.go.y - a.go.y);
     const lead = active[0];

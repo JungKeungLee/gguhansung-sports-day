@@ -61,7 +61,7 @@ describe('SOOP 핀볼 참가 공', () => {
     const [row] = Object.values(state.participants);
     expect(row.count).toBe(2);
     expect(state.overflow).toBe(true);
-    const result = buildEntries([row], '수동*498');
+    const result = buildEntries([row], `수동*${MAX_BALLS - 2}`);
     expect(result.errors).toEqual([]);
     expect(result.balls).toHaveLength(MAX_BALLS);
     expect(editSoopParticipant(state, row.id, { count: 0 }).participants[row.id].count).toBe(0);

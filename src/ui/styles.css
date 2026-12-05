@@ -502,6 +502,11 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pbm-count:disabled { opacity: .35; border-color: #4a1a24; }
 .pbm-unit { font-size: 16px; color: #e8cfd8; }
 .pb-member-btns { display: flex; gap: 10px; }
+.pb-members .pb-soop-launch {
+  width: 100%; margin-top: 8px; min-height: 68px; padding: 14px 12px;
+  border: 2px solid #d4a017; background: linear-gradient(180deg, #522035, #331121);
+  color: #ffd166; box-shadow: 0 4px 0 #260912;
+}
 .pb-input textarea { font-size: 22px; }
 .pm-title { font-size: 19px; white-space: nowrap; }
 

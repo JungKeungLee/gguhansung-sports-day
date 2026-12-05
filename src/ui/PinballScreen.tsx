@@ -31,7 +31,7 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
   useEffect(() => {
     setPhase('ready'); setRecords([]); setTick({ t: 0, finished: 0, unstuck: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
     let first = true;
-    // 500개 대응: 도착 기록은 ref 에 모으고 화면 갱신은 0.3초마다 한 번, 완주음도 0.15초에 최대 1번
+    // 도착 기록은 ref 에 모으고 화면 갱신은 0.3초마다 한 번, 완주음도 0.15초에 최대 1번
     const recs: BallRecord[] = [];
     let dirty = false, lastFlush = 0, lastSfx = 0;
     const scene = new PinballScene(balls, seed, {

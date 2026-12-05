@@ -1,6 +1,6 @@
 // 핀볼 레이스: 참가자 입력 해석 + 공별 기록 + 우승 방식별 순위 (100m 달리기와 독립)
 
-export const MAX_BALLS = 500;     // 경기당 최대 공 개수 (변경 시 이 값만 수정)
+export const MAX_BALLS = 1500;     // 경기당 최대 공 개수 (변경 시 이 값만 수정)
 export const MIN_BALLS = 2;
 export const MAX_NAME_LEN = 12;
 

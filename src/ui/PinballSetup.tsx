@@ -90,6 +90,7 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
             <button type="button" className="btn small ghost" onClick={() => onPicks(Object.fromEntries(CHARACTERS.map((c) => [c.id, { on: true, count: picks[c.id]?.count ?? '1' }])))}>전체 체크</button>
             <button type="button" className="btn small ghost" onClick={() => onPicks({})}>전체 해제</button>
           </div>
+          <SoopPinballPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualBalls} />
         </section>
 
         <section className="pb-input">
@@ -101,9 +102,8 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
               {collected.map(row => <li key={row.id}>{row.name.trim()} * {row.count}</li>)}
             </ul>
           )}
-          <SoopPinballPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualBalls} />
           <div className={`pb-total${parsed.total > MAX_BALLS ? ' over' : ''}`}>
-            참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS}개
+            참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS.toLocaleString('ko-KR')}개
           </div>
           {parsed.errors.length > 0 && (
             <ul className="pb-errors">{parsed.errors.map((e) => <li key={e}>⚠️ {e}</li>)}</ul>

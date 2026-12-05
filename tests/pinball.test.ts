@@ -62,7 +62,7 @@ describe('핀볼 결과 복사', () => {
 });
 
 describe('핀볼 참가자 통합 (멤버 선택 + 자유 입력)', () => {
-  it('멤버 줄 + 자유 입력 합산, 같은 이름 번호 이어짐, 50개 제한', async () => {
+  it('멤버 줄 + 자유 입력 합산, 같은 이름 번호 이어짐, 최대 공 개수 제한', async () => {
     const { buildEntries } = await import('../src/pinball/entries');
     const r = buildEntries([{ name: '김옥독', count: 2 }, { name: '야뿌', count: 1 }], '돈까스*10\n치킨*5\n김옥독');
     expect(r.errors).toEqual([]);
@@ -70,9 +70,10 @@ describe('핀볼 참가자 통합 (멤버 선택 + 자유 입력)', () => {
     expect(r.balls.filter((b) => b.name === '돈까스').length).toBe(10);
     expect(r.balls.filter((b) => b.name === '김옥독').map((b) => b.ordinal)).toEqual([1, 2, 3]);
     expect(new Set(r.balls.map((b) => b.id)).size).toBe(19);
-    expect(buildEntries([{ name: '야뿌', count: 495 }], '돈까스*10').errors[0]).toContain('최대 500개');
-    expect(buildEntries([], '돈까스*500').errors).toEqual([]);
-    expect(buildEntries([], '돈까스*500').balls.length).toBe(500);
+    expect(buildEntries([{ name: '야뿌', count: MAX_BALLS - 5 }], '돈까스*10').errors[0]).toContain(`최대 ${MAX_BALLS}개`);
+    const full = buildEntries([], '돈까스*1500');
+    expect(full.errors).toEqual([]);
+    expect(full.balls).toHaveLength(1500);
     expect(buildEntries([], '', ['야뿌: 공 개수는 1 이상의 숫자로 입력해주세요']).errors.length).toBe(1);
   });
 });
