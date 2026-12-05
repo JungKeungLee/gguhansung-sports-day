@@ -56,6 +56,24 @@ export function finishFlipperSolid(angle: number): boolean {
   return a >= FIN_ROTOR.minAngle - 1e-9 && a <= FIN_ROTOR.maxAngle + 1e-9;
 }
 
+/** 결승 경사판 바깥으로 완전히 빠진 공만 감지 (정상 통로는 유지). */
+export function outsideFinishFunnel(x: number, y: number, w: number, gap: number, gateY: number, topY: number): boolean {
+  if (y < topY) return false;
+  if (y >= gateY + 6) return Math.abs(x - w / 2) > gap / 2;
+  const half = gap / 2 + 2 + Math.max(0, gateY - y);
+  return Math.abs(x - w / 2) > half + 5;
+}
+
+/** 회전 날개 접촉 시 위치 보정 대신 제한된 위쪽 속도만 적용한다. */
+export function finishFlipVelocity(x: number, y: number, px: number, py: number, len: number, angle: number): {x:number;y:number} | null {
+  if (!finishFlipperSolid(angle)) return null;
+  const dx = x - px, dy = y - py;
+  const c = Math.cos(angle), sn = Math.sin(angle);
+  const along = dx*c + dy*sn, across = -dx*sn + dy*c;
+  if (along < 12 || along > len + 13 || Math.abs(across) > 20) return null;
+  return {x: Math.min(2.2, 0.5 + along / len), y: -Math.min(6, 2.8 + along / len * 2.5)};
+}
+
 /** 반발계수: 기본 맵은 유지하고 나머지 맵의 과도한 튕김만 완화 */
 /** staticFriction0: 판·핀 정지마찰 0 (Matter 는 두 물체 중 큰 정지마찰 사용 → 완만한 경사에서 공이 멈추는 것 방지) */
 export function mapPhysics(id: MapId): { ball: number; pin: number; plate: number; rotor: number; staticFriction0: boolean } {
