@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '지그재그 경사로와 느린 풍차, 부드럽게 굴러가는 마블 레이스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '긴 경사로 없이 십자 풍차와 핀을 통과하는 빠른 마블 레이스', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '순간이동 핀볼', icon: '🌌', desc: '포털에 빠진 공은 다른 곳으로 순간이동!', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -109,31 +109,27 @@ function shelf(api: MapApi, fromX: number, toX: number, yTop: number, deg: numbe
   return [Math.min(fromX, toX) - 30, Math.max(fromX, toX) + 30, yTop - 50, yTop + dy + 45];
 }
 
-// ───────────── 1. 기본 핀볼 (기존 맵 그대로 — 물리 밸런스 불변) ─────────────
+// ───────────── 1. 기본 핀볼: 긴 경사판 없이 회전체와 핀으로 구성 ─────────────
 function buildBasic(api: MapApi): MapBuildResult {
-  const { W, WALL } = api;
-  // 좌우 번갈아 짧은 경사로 5개: 공이 지그재그로 흐르며 반대편으로 건너감 (긴 직선 낙하 감소)
-  const rects: Rect[] = [];
-  [[760, true], [1160, false], [1560, true], [1960, false], [2360, true]].forEach(([y, fromLeft]) => {
-    rects.push(fromLeft ? shelf(api, WALL - 4, 470, y as number, 16) : shelf(api, W - WALL + 4, 330, y as number, -16));
-  });
-  // 결승 직전: 양쪽에서 가운데로 모았다가 다시 퍼지는 구간
-  rects.push(shelf(api, WALL - 4, 300, 2640, 15), shelf(api, W - WALL + 4, 500, 2640, -15));
-  api.pin(400, 2770, 10);
-  // 느린 작은 풍차 3개: 경사로 끝에서 떨어지는 공 흐름 위에 두어 부드럽게 방향만 바꿈 (회전 맵보다 작고 느림, 양옆 우회 가능)
-  const rotors = [{ x: 480, y: 1010 }, { x: 320, y: 1420 }, { x: 480, y: 1810 }];
-  rotors.forEach((r, i) => api.rotor(r.x, r.y, 110, i % 2 ? -0.7 : 0.7, 2, 12));
-  pinField(api, 400, 2860, { rects, zones: rotors.map((r) => ({ x: r.x, y: r.y, r: 95 })), deflect: true });
-  // ── 확장 구간: 지그재그 경사로 3개 + 느린 풍차 2개 + Λ 갈림길 → 다시 모임 ──
-  const xr: Rect[] = [shelf(api, WALL - 4, 470, 3000, 16), shelf(api, W - WALL + 4, 330, 3400, -16), shelf(api, WALL - 4, 470, 3800, 16)];
-  api.pin(400, 4090, 10);
-  xr.push(shelf(api, 395, 190, 4120, -16), shelf(api, 405, 610, 4120, 16));   // 갈림길: 좌·우로 갈라짐
-  xr.push(shelf(api, WALL - 4, 300, 4260, 15), shelf(api, W - WALL + 4, 500, 4260, -15)); // 가운데로 다시 모음
-  const xrot = [{ x: 480, y: 3220 }, { x: 320, y: 3620 }];
-  xrot.forEach((r, i) => api.rotor(r.x, r.y, 110, i % 2 ? -0.7 : 0.7, 2, 12));
-  // 합류 경사판 위쪽 끝 바로 위의 벽 반사판(4222, 좌우 1개씩)은 제외: 반사판 끝과 경사판 사이 틈에 공이 끼어 휴면하던 문제
-  const noDeflect = [{ x: WALL + 22, y: 4222, r: 4 }, { x: W - WALL - 22, y: 4222, r: 4 }];
-  pinField(api, 2920, 4360, { rects: xr, zones: [...xrot.map((r) => ({ x: r.x, y: r.y, r: 95 })), ...noDeflect], deflect: true });
+  const { W } = api;
+  // 좌우 쌍과 중앙 십자 회전체를 번갈아 배치. 넓은 통과 공간 확보.
+  const rotors = [
+    { x: W * 0.28, y: 760, len: 150, w: 1.2 },
+    { x: W * 0.72, y: 760, len: 150, w: -1.4 },
+    { x: W * 0.50, y: 1280, len: 180, w: 1.6 },
+    { x: W * 0.28, y: 1800, len: 160, w: -1.3 },
+    { x: W * 0.72, y: 1800, len: 160, w: 1.5 },
+    { x: W * 0.50, y: 2320, len: 180, w: -1.7 },
+    { x: W * 0.28, y: 2840, len: 150, w: 1.4 },
+    { x: W * 0.72, y: 2840, len: 150, w: -1.2 },
+    { x: W * 0.50, y: 3360, len: 180, w: 1.6 },
+    { x: W * 0.28, y: 3880, len: 160, w: -1.5 },
+    { x: W * 0.72, y: 3880, len: 160, w: 1.3 },
+  ];
+  rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.w, 2, 12));
+  // 회전 반경 밖에 공 지름과 핀 반경 이상 여유. 핀 줄은 기존보다 성기게.
+  const zones = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 42 }));
+  pinField(api, 400, 4360, { step: 100, zones, deflect: true });
   return {};
 }
 
