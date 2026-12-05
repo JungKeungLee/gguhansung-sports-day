@@ -3,10 +3,6 @@ import { Rng } from '../game/rng';
 export const MIN_LADDER_ENTRIES = 2;
 export const MAX_LADDER_ENTRIES = 12;
 
-export function ladderLines(text: string): string[] {
-  return text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
-}
-
 function shuffle<T>(items: T[], rng: Rng): T[] {
   for (let i = items.length - 1; i > 0; i--) {
     const j = rng.int(i + 1);
@@ -17,12 +13,25 @@ function shuffle<T>(items: T[], rng: Rng): T[] {
 
 export function makeLadder(count: number, seed: number) {
   const rng = new Rng(seed);
-  const edges = Array.from({ length: count - 1 }, (_, i) => i);
-  const extra = Array.from({ length: count + 7 }, () => rng.int(count - 1));
-  return {
-    rungs: shuffle([...edges, ...extra], rng),
-    resultOrder: shuffle(Array.from({ length: count }, (_, i) => i), rng),
-  };
+  // Shuffle the destinations and encode that permutation as neighboring swaps.
+  // The result labels can then stay in the columns where the host entered them.
+  const columns = Array.from({ length: count }, (_, i) => i);
+  const destinationOrder = shuffle([...columns], rng);
+  const rungs: number[] = [];
+  destinationOrder.forEach((start, destination) => {
+    let column = columns.indexOf(start);
+    while (column > destination) {
+      [columns[column - 1], columns[column]] = [columns[column], columns[column - 1]];
+      rungs.push(--column);
+    }
+  });
+
+  // A pair of equal rungs joins an otherwise unused edge without changing results.
+  const connected = new Set(rungs);
+  for (let left = 0; left < count - 1; left++) {
+    if (!connected.has(left)) rungs.splice(rng.int(rungs.length + 1), 0, left, left);
+  }
+  return rungs;
 }
 
 /** Each rung connects neighboring columns. Walking the rungs permutes the destinations. */
