@@ -35,14 +35,32 @@ export function makeLadder(count: number, seed: number) {
 }
 
 /** Each rung connects neighboring columns. Walking the rungs permutes the destinations. */
-export function walkLadder(start: number, rungs: readonly number[]) {
+export function walkLadder(start: number, rungs: readonly (number | null)[], first = 0, last = rungs.length) {
   let column = start;
   const turns: { row: number; to: number }[] = [];
   rungs.forEach((left, row) => {
-    if (column !== left && column !== left + 1) return;
+    if (left === null || row < first || row >= last || (column !== left && column !== left + 1)) return;
     const to = column === left ? left + 1 : left;
     turns.push({ row, to });
     column = to;
   });
   return { end: column, turns };
+}
+
+export const LADDER_TWISTS = ['add', 'remove', 'straight'] as const;
+export type LadderTwist = typeof LADDER_TWISTS[number];
+
+export function changeLadder(rungs: readonly (number | null)[], from: number, count: number, kind: LadderTwist, seed: number) {
+  const next = [...rungs];
+  const rng = new Rng(seed);
+  const available: number[] = [];
+  for (let i = from; i < rungs.length; i++) {
+    if (kind === 'straight') next[i] = null;
+    else if ((kind === 'add') === (rungs[i] === null)) available.push(i);
+  }
+  if (kind !== 'straight') {
+    const changed = shuffle(available, rng).slice(0, 1 + rng.int(3));
+    for (const row of changed) next[row] = kind === 'add' ? rng.int(count - 1) : null;
+  }
+  return next;
 }

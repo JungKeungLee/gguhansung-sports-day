@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeLadder, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
+import { changeLadder, makeLadder, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
 
 describe('사다리타기', () => {
   it('연결된 줄을 만날 때만 다음 칸으로 이동한다', () => {
@@ -26,4 +26,24 @@ describe('사다리타기', () => {
       }
     }
   });
+  it('반전은 지나온 가로줄을 유지하며 남은 구간에 세 가지 변화를 적용한다', () => {
+    const original = [0, null, 1, null, 1, null, 0, null];
+    const midpoint = 4;
+    const before = original.slice(0, midpoint);
+    const suffix = original.slice(midpoint);
+    const count = (rungs: (number | null)[]) => rungs.filter(rung => rung !== null).length;
+    const added = changeLadder(original, midpoint, 3, 'add', 11);
+    const removed = changeLadder(original, midpoint, 3, 'remove', 11);
+    const straight = changeLadder(original, midpoint, 3, 'straight', 11);
+    for (const layout of [added, removed, straight]) {
+      expect(layout.slice(0, midpoint)).toEqual(before);
+      expect([...new Set([0, 1, 2].map(start => walkLadder(start, layout).end))].sort()).toEqual([0, 1, 2]);
+      const upper = walkLadder(1, layout, 0, midpoint);
+      expect(walkLadder(upper.end, layout, midpoint).end).toBe(walkLadder(1, layout).end);
+    }
+    expect(count(added.slice(midpoint))).toBeGreaterThan(count(suffix));
+    expect(count(removed.slice(midpoint))).toBeLessThan(count(suffix));
+    expect(straight.slice(midpoint)).toEqual([null, null, null, null]);
+  });
+
 });

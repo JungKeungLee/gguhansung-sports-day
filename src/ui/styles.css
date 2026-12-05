@@ -578,7 +578,13 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 42px 72px 34px;
   background: radial-gradient(ellipse at 50% 0%, #4a1020 0%, #1a0a12 55%, #0d0609 100%);
 }
+
 .ladder-header { text-align: center; }
+.ladder-screen .ladder-twist-button {
+  position: absolute; top: 42px; right: 72px; min-width: 110px; border-color: #a87630; color: #ffd166;
+}
+.ladder-screen .ladder-twist-button[aria-pressed=true] { background: #54253a; opacity: 1; }
+.ladder-screen .ladder-twist-button:disabled:not([aria-pressed=true]) { opacity: .45; }
 .ladder-header h1 { font-size: 74px; color: #ffd166; text-shadow: 0 4px #7a2a54; }
 .ladder-header p { margin-top: 8px; font-size: 25px; color: #f2dfe6; }
 .ladder-count {

@@ -1,20 +1,29 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { randomSeed } from '../game/rng';
-import { makeLadder, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
+import { randomSeed, Rng } from '../game/rng';
+import { changeLadder, LADDER_TWISTS, makeLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
 
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
 const TRACE_MS = 950;
+const TWIST_TRACE_MS = 950;
 const CURTAIN_MS = 650;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
+const twistLabels: Record<LadderTwist, string> = {
+  add: '반전! 가로줄이 추가됐어요.',
+  remove: '반전! 가로줄이 사라졌어요.',
+  straight: '반전! 남은 사다리가 직선으로 바뀌었어요.',
+};
 
 export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [count, setCount] = useState(4);
   const [names, setNames] = useState(emptyDraft);
   const [results, setResults] = useState(emptyDraft);
-  const [rungs, setRungs] = useState<number[] | null>(null);
+  const [rungs, setRungs] = useState<(number | null)[] | null>(null);
+  const [twistMode, setTwistMode] = useState(false);
+  const [twist, setTwist] = useState<LadderTwist | null>(null);
+  const [segment, setSegment] = useState<'whole' | 'upper' | 'lower'>('whole');
   const [curtain, setCurtain] = useState<'closed' | 'lifting' | 'open'>('closed');
   const [visited, setVisited] = useState<number[]>([]);
   const [moving, setMoving] = useState(false);
@@ -26,10 +35,15 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const revealed = curtain === 'open';
   const columnX = (column: number) => BOARD_WIDTH * (column + 0.5) / count;
   const rungY = (row: number) => BOARD_EDGE + (row + 1) * (BOARD_HEIGHT - 2 * BOARD_EDGE) / ((rungs?.length ?? 0) + 1);
+  const midpoint = Math.ceil((rungs?.length ?? 0) / 2);
+  const middleY = (rungY(midpoint - 1) + rungY(midpoint)) / 2;
   const path = rungs && active !== null ? walkLadder(active, rungs) : undefined;
-  const trace = path && active !== null
-    ? `M ${columnX(active)} 0 ${path.turns.map(turn => `V ${rungY(turn.row)} H ${columnX(turn.to)}`).join(' ')} V ${BOARD_HEIGHT}`
-    : undefined;
+  const upper = rungs && active !== null && segment !== 'whole' ? walkLadder(active, rungs, 0, midpoint) : undefined;
+  const lower = rungs && upper && segment === 'lower' ? walkLadder(upper.end, rungs, midpoint) : undefined;
+
+  function tracePath(start: number, startY: number, endY: number, turns: { row: number; to: number }[]) {
+    return `M ${columnX(start)} ${startY} ${turns.map(turn => `V ${rungY(turn.row)} H ${columnX(turn.to)}`).join(' ')} V ${endY}`;
+  }
 
   function cancelTimer() {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -53,6 +67,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   function selectPlayer(index: number) {
     if (moving || curtain === 'lifting') return;
     setActive(index);
+    setSegment('whole');
     const next = visited.includes(index) ? visited : [...visited, index];
     const finish = () => {
       timer.current = null;
@@ -60,7 +75,33 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       setVisited(next);
       if (curtain === 'closed' && next.length === count) openCurtain();
     };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (twistMode && !twist && rungs) {
+      const seed = randomSeed();
+      const kind = new Rng(seed).pick(LADDER_TWISTS);
+      const changed = changeLadder(rungs, midpoint, count, kind, seed);
+      const apply = () => {
+        setTwist(kind);
+        setRungs(changed);
+      };
+      if (reduced) {
+        apply();
+        finish();
+        return;
+      }
+      setMoving(true);
+      setSegment('upper');
+      timer.current = setTimeout(() => {
+        apply();
+        setSegment('lower');
+        timer.current = setTimeout(() => {
+          setSegment('whole');
+          finish();
+        }, TWIST_TRACE_MS);
+      }, TWIST_TRACE_MS);
+      return;
+    }
+    if (reduced) {
       finish();
       return;
     }
@@ -68,10 +109,27 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     timer.current = setTimeout(finish, TRACE_MS);
   }
 
+  function startTwist() {
+    cancelTimer();
+    setActive(null);
+    setVisited([]);
+    setSegment('whole');
+    setTwist(null);
+    setTwistMode(true);
+    const layout = makeLadder(count, randomSeed());
+    // The two-column draw can have a single rung. Add a neutral pair so every twist can change the lower half.
+    if (layout.length === 1) layout.push(0, 0);
+    setRungs(layout.flatMap(left => [left, null]));
+    setCurtain('open');
+  }
+
   function edit() {
     cancelTimer();
     setActive(null);
     setVisited([]);
+    setTwist(null);
+    setTwistMode(false);
+    setSegment('whole');
     setMoving(false);
     setCurtain('closed');
     setRungs(null);
@@ -79,9 +137,12 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
 
   return (
     <main className="ladder-screen">
+      <button type="button" className="btn ghost ladder-twist-button" disabled={twistMode || moving || curtain === 'lifting'}
+        aria-pressed={twistMode} onClick={startTwist}>{twistMode ? '반전 모드' : '반전'}</button>
       <header className="ladder-header">
         <h1>사다리타기</h1>
-        <p>{revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
+        <p>{twistMode ? '첫 참가자가 내려가는 중에 사다리가 바뀌어요.'
+          : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
           : rungs ? '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'
             : '위에는 참가자 이름, 아래에는 결과를 입력하세요.'}</p>
       </header>
@@ -94,7 +155,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           disabled={rungs !== null || count >= MAX_LADDER_ENTRIES} onClick={() => setCount(count + 1)}>+</button>
       </div>
 
-      <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-trace-time': TRACE_MS + 'ms', '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
+      <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-trace-time': (segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms', '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
         <div className="ladder-labels">
           {columns.map((name, index) => {
             const label = name.trim() || defaultName(index);
@@ -112,8 +173,19 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         <div className="ladder-board-wrap">
           <svg className="ladder-board" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
             {columns.map((_, index) => <path key={index} d={`M ${columnX(index)} 0 V ${BOARD_HEIGHT}`} />)}
-            {curtain !== 'closed' && rungs?.map((left, row) => <path key={row} d={`M ${columnX(left)} ${rungY(row)} H ${columnX(left + 1)}`} />)}
-            {trace && <path className={`ladder-trace${moving ? ' moving' : ''}`} key={active} pathLength={1} d={trace} />}
+            {curtain !== 'closed' && rungs?.map((left, row) => left !== null && <path key={row} d={`M ${columnX(left)} ${rungY(row)} H ${columnX(left + 1)}`} />)}
+            {active !== null && segment === 'whole' && path && (
+              <path className={`ladder-trace${moving ? ' moving' : ''}`} key={active} pathLength={1}
+                d={tracePath(active, 0, BOARD_HEIGHT, path.turns)} />
+            )}
+            {active !== null && upper && (
+              <path className={`ladder-trace${segment === 'upper' ? ' moving' : ''}`} pathLength={1}
+                d={tracePath(active, 0, middleY, upper.turns)} />
+            )}
+            {upper && lower && (
+              <path className="ladder-trace moving" pathLength={1}
+                d={tracePath(upper.end, middleY, BOARD_HEIGHT, lower.turns)} />
+            )}
           </svg>
           {!revealed && (
             <div className={`ladder-curtain${curtain === 'lifting' ? ' lifting' : ''}`} aria-label="사다리 가림막">
@@ -135,7 +207,9 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           })}
         </div>
         <p className="ladder-status" aria-live="polite">
-          {revealed
+          {twist && moving
+            ? twistLabels[twist]
+            : revealed
             ? path && active !== null && !moving
               ? `${names[active].trim() || defaultName(active)} → ${results[path.end].trim() || path.end + 1}`
               : `전체 결과 ${count}개 공개`
