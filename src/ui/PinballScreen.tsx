@@ -9,8 +9,8 @@ import { useSoundSettings } from './SoundPanel';
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** 핀볼 경기 화면: 출발 / 재시작 / 메인 복귀, 도착 기록 표시 */
-export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, onSettings, onDone }: {
-  balls: BallSpec[]; mode: WinMode; mapId: MapId; keepOrder?: boolean; onHome: () => void; onSettings: () => void; onDone: (records: BallRecord[]) => void;
+export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = false, onHome, onSettings, onDone }: {
+  balls: BallSpec[]; mode: WinMode; mapId: MapId; stageScale: number; keepOrder?: boolean; onHome: () => void; onSettings: () => void; onDone: (records: BallRecord[]) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PinballScene | null>(null);
@@ -67,6 +67,9 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
     };
   }, [balls, seed, mode, mapId, keepOrder]);
 
+  // The outer stage uses a CSS transform, so refresh pointer coordinates after React resizes it.
+  useEffect(() => { sceneRef.current?.scale?.refresh(); }, [stageScale]);
+
   const changeSpeed = (v: number) => { setSpeed(v); sceneRef.current?.setSpeed(v); };
   const start = () => { sceneRef.current?.startRace(); setPhase('running'); sfx.go(); };
   const ranking = rankBalls(records, mode);
@@ -118,7 +121,7 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
         )}
       </aside>
 
-      <div className="pb-host" ref={hostRef} style={{ width: PB_VIEW_W, height: PB_VIEW_H }} />
+      <div className="pb-host" ref={hostRef} />
 
       <aside className="pb-right">
         <h2>도착 순서</h2>

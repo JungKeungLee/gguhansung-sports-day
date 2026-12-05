@@ -80,7 +80,7 @@ export function App() {
             onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder })} />
         )}
         {screen.kind === 'pinball' && (
-          <PinballScreen key={screen.key} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} keepOrder={screen.keepOrder} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
+          <PinballScreen key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} keepOrder={screen.keepOrder} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
             onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, records })} />
         )}
         {screen.kind === 'pbResult' && (

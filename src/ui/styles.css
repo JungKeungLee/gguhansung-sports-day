@@ -445,12 +445,13 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-empty { color: #a99; font-size: 18px; }
 .pb-foot { margin-top: 20px; }
 .pb-screen { position: absolute; inset: 0; background: #04070a; }
-.pb-host { position: absolute; left: 560px; top: 76px; border: 2px solid #526571; border-radius: 6px; overflow: hidden; }
-.pb-host canvas { display: block; }
-.pb-left { position: absolute; left: 24px; top: 96px; width: 510px; display: flex; flex-direction: column; gap: 14px; }
-.pb-stat { display: flex; justify-content: space-between; padding: 14px 20px; border-radius: 14px; background: rgba(255,255,255,.06); font-size: 22px; }
+.pb-host { position: absolute; left: 350px; top: 76px; width: 1000px; height: 1000px; border: 2px solid #526571; border-radius: 6px; overflow: hidden; }
+.pb-host canvas { display: block; width: 100%; height: 100%; }
+.pb-left { position: absolute; left: 24px; top: 96px; width: 300px; display: flex; flex-direction: column; gap: 8px; }
+.pb-stat { display: flex; justify-content: space-between; padding: 9px 12px; border-radius: 10px; background: rgba(255,255,255,.06); font-size: 18px; }
 .pb-stat b { color: #ffd166; }
-.pb-actions { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
+.pb-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+.pb-actions .btn.big { padding: 10px 14px; font-size: 20px; }
 .pb-winner { padding: 16px 20px; border-radius: 16px; border: 4px solid; background: rgba(0,0,0,.4); font-size: 26px; }
 .pb-winner b { color: #ffd166; font-size: 32px; margin-left: 6px; }
 .pb-winner small { display: block; font-size: 17px; color: #e8cfd8; margin-top: 4px; }

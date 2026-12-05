@@ -14,7 +14,7 @@ const M = (Phaser.Physics.Matter as unknown as { Matter: { Body: typeof MatterJS
 const wake = (b: MatterJS.BodyType) => { if (b.isSleeping) M.Sleeping.set(b, false); };
 
 export const PB_VIEW_W = 800;
-export const PB_VIEW_H = 1000;
+export const PB_VIEW_H = 800;
 const W = 800;                 // 맵 가로
 const BALL_R = 13;             // 공 반지름 (지름 26px)
 const PIN_R = 7;
