@@ -64,14 +64,27 @@ export function outsideFinishFunnel(x: number, y: number, w: number, gap: number
   return Math.abs(x - w / 2) > half + 5;
 }
 
-/** 회전 날개 접촉 시 위치 보정 대신 제한된 위쪽 속도만 적용한다. */
-export function finishFlipVelocity(x: number, y: number, px: number, py: number, len: number, angle: number): {x:number;y:number} | null {
-  if (!finishFlipperSolid(angle)) return null;
+/** 날개의 상승 방향 전체에서 접촉한 공을 들어 올린다.
+ * 물리 센서는 벽 관통 방지용이며, 접촉은 실제 막대의 이전~현재 각도에서 계산한다.
+ * 공을 아래/벽 밖으로 밀지 않으며, 끝부분일수록 강하게 들어 올린다.
+ */
+export function finishFlipVelocity(x: number, y: number, px: number, py: number, len: number, angle: number, previousAngle = angle): {x:number;y:number} | null {
   const dx = x - px, dy = y - py;
-  const c = Math.cos(angle), sn = Math.sin(angle);
-  const along = dx*c + dy*sn, across = -dx*sn + dy*c;
-  if (along < 12 || along > len + 13 || Math.abs(across) > 20) return null;
-  return {x: Math.min(2.2, 0.5 + along / len), y: -Math.min(6, 2.8 + along / len * 2.5)};
+  const steps = Math.max(1, Math.ceil(Math.abs(angle - previousAngle) / 0.025));
+  let best = -1;
+  for (let i = 0; i <= steps; i++) {
+    const a = previousAngle + (angle - previousAngle) * i / steps;
+    const c = Math.cos(a), sn = Math.sin(a);
+    // 반시계 회전의 위쪽으로 움직이는 반원만 힘을 전달한다.
+    if (c <= 0.08) continue;
+    const along = dx*c + dy*sn, across = -dx*sn + dy*c;
+    const nearest = Math.max(0, Math.min(len, along));
+    if (along < 8 || Math.hypot(along-nearest, across) > 22) continue;
+    best = Math.max(best, nearest);
+  }
+  if (best < 0) return null;
+  const ratio = best / len;
+  return {x: 1.8 + ratio * 2.2, y: -(7.5 + ratio * 5.5)};
 }
 
 /** 반발계수: 기본 맵은 유지하고 나머지 맵의 과도한 튕김만 완화 */
