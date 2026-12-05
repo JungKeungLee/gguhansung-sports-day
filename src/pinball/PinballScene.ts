@@ -46,7 +46,7 @@ const FLOW_BAND = 320;         // 결승 입구 위 이 높이 안의 공은 휴
 const QUEUE_TOP = 2550 + MAP_EXT + MAP_DY; // 이 아래(맵 하단~결승 깔때기)는 결승 대기 줄이 생기는 구역: 휴면 허용, 개별 끼임 복구는 줄이 멈췄을 때만
 const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀 (500개 대응)
 
-// 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 360° 연속 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
+// 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 입구 안쪽 왕복 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
 
 // ───── 출발 분산 구역·결승 입구 배치 (게임 씬과 맵 미리보기가 같은 함수 사용 → 배치 일치) ─────
 type LayoutRect = (x: number, y: number, w: number, h: number, deg: number, kind: 'plate' | 'wall') => void;
@@ -72,7 +72,7 @@ function layoutFinishGate(rect: LayoutRect, flipper: (x: number, y: number, rail
   const chuteH = FINISH_Y + 70 - (FIN_GATE_Y - 6);
   rect(W / 2 - FIN_GAP / 2 - 7, FIN_GATE_Y - 6 + chuteH / 2, 14, chuteH, 0, 'wall');
   rect(W / 2 + FIN_GAP / 2 + 7, FIN_GATE_Y - 6 + chuteH / 2, 14, chuteH, 0, 'wall');
-  // 왼쪽 경사판에 브래킷으로 연결된 고정 축을 중심으로 청록색 막대가 360° 연속 회전
+  // 왼쪽 경사판에 브래킷으로 연결된 고정 축을 중심으로 청록색 막대가 입구 안쪽 왕복 회전
   const mount = finishFlipperMount(W, FIN_GAP, FIN_GATE_Y, FIN_DEG);
   flipper(mount.x, mount.y, mount.railX, mount.railY, mount.len, mount.thick);
 }
@@ -463,7 +463,7 @@ export class PinballScene extends Phaser.Scene {
     for (const r of this.rotors) M.Body.setAngle(r.body, r.body.angle + (r.omega * STEP_MS) / 1000, true);
     if (this.finishFlipper) {
       const f = this.finishFlipper;
-      const angle = finishFlipperAngle(this.elapsed + STEP_MS); // 일정 각속도 360° 연속 회전 (0~2π 순환), 물리·화면 같은 각도
+      const angle = finishFlipperAngle(this.elapsed + STEP_MS); // 입구 안쪽 안전 각도, 물리·화면 같은 각도
       M.Body.setAngle(f.body, angle, true);
       M.Body.setPosition(f.body, { x: f.x + Math.cos(angle) * f.len / 2, y: f.y + Math.sin(angle) * f.len / 2 }, true);
     }
