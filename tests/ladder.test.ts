@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeLadder, makeLadder, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
+import { changeLadder, makeLadder, makeTwistLadder, pickLadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../src/ladder/ladder';
 
 describe('사다리타기', () => {
   it('연결된 줄을 만날 때만 다음 칸으로 이동한다', () => {
@@ -44,6 +44,17 @@ describe('사다리타기', () => {
     expect(count(added.slice(midpoint))).toBeGreaterThan(count(suffix));
     expect(count(removed.slice(midpoint))).toBeLessThan(count(suffix));
     expect(straight.slice(midpoint)).toEqual([null, null, null, null]);
+  });
+
+  it('2명이어도 가로줄이 여러 개이며 직선 반전 뒤에도 다음 선택에서 구조가 바뀐다', () => {
+    const original = makeTwistLadder(2, 5);
+    const midpoint = Math.ceil(original.length / 2);
+    expect(original.filter(left => left !== null).length).toBeGreaterThanOrEqual(14);
+    const straight = changeLadder(original, midpoint, 2, 'straight', 6);
+    expect(pickLadderTwist(straight, midpoint, 7)).toBe('add');
+    const next = changeLadder(straight, midpoint, 2, 'add', 7);
+    expect(next.slice(0, midpoint)).toEqual(original.slice(0, midpoint));
+    expect(next.slice(midpoint).some(left => left !== null)).toBe(true);
   });
 
 });

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { randomSeed, Rng } from '../game/rng';
-import { changeLadder, LADDER_TWISTS, makeLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
+import { randomSeed } from '../game/rng';
+import { changeLadder, makeLadder, makeTwistLadder, pickLadderTwist, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
 
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
@@ -76,9 +76,10 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       if (curtain === 'closed' && next.length === count) openCurtain();
     };
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (twistMode && !twist && rungs) {
+    if (twistMode && rungs) {
+      setTwist(null);
       const seed = randomSeed();
-      const kind = new Rng(seed).pick(LADDER_TWISTS);
+      const kind = pickLadderTwist(rungs, midpoint, seed);
       const changed = changeLadder(rungs, midpoint, count, kind, seed);
       const apply = () => {
         setTwist(kind);
@@ -116,10 +117,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     setSegment('whole');
     setTwist(null);
     setTwistMode(true);
-    const layout = makeLadder(count, randomSeed());
-    // The two-column draw can have a single rung. Add a neutral pair so every twist can change the lower half.
-    if (layout.length === 1) layout.push(0, 0);
-    setRungs(layout.flatMap(left => [left, null]));
+    setRungs(makeTwistLadder(count, randomSeed()));
     setCurtain('open');
   }
 
@@ -141,7 +139,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         aria-pressed={twistMode} onClick={startTwist}>{twistMode ? '반전 모드' : '반전'}</button>
       <header className="ladder-header">
         <h1>사다리타기</h1>
-        <p>{twistMode ? '첫 참가자가 내려가는 중에 사다리가 바뀌어요.'
+        <p>{twistMode ? '참가자를 누를 때마다 내려가는 도중에 사다리가 바뀌어요.'
           : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
           : rungs ? '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'
             : '위에는 참가자 이름, 아래에는 결과를 입력하세요.'}</p>
@@ -212,7 +210,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             : revealed
             ? path && active !== null && !moving
               ? `${names[active].trim() || defaultName(active)} → ${results[path.end].trim() || path.end + 1}`
-              : `전체 결과 ${count}개 공개`
+              : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
             : rungs ? `이동 완료 ${visited.length} / ${count}` : ''}
         </p>
       </section>
@@ -222,7 +220,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         {rungs ? (
           <div>
             <button type="button" className="btn ghost" onClick={edit}>등록 수정</button>
-            <button type="button" className="btn big" onClick={openCurtain} disabled={curtain !== 'closed'}>전체 결과 공개</button>
+            {!twistMode && <button type="button" className="btn big" onClick={openCurtain} disabled={curtain !== 'closed'}>전체 결과 공개</button>}
           </div>
         ) : (
           <button type="button" className="btn primary big" onClick={() => setRungs(makeLadder(count, randomSeed()))}>사다리 시작</button>

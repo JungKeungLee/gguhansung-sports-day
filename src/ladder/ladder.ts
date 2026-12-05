@@ -47,8 +47,26 @@ export function walkLadder(start: number, rungs: readonly (number | null)[], fir
   return { end: column, turns };
 }
 
-export const LADDER_TWISTS = ['add', 'remove', 'straight'] as const;
-export type LadderTwist = typeof LADDER_TWISTS[number];
+export type LadderTwist = 'add' | 'remove' | 'straight';
+
+export function makeTwistLadder(count: number, seed: number) {
+  const rng = new Rng(seed);
+  const layout = makeLadder(count, seed);
+  // Neutral pairs add more visible crossbars without biasing the original draw.
+  while (layout.length < Math.max(14, count * 2)) {
+    const left = rng.int(count - 1);
+    layout.splice(rng.int(layout.length + 1), 0, left, left);
+  }
+  return layout.flatMap(left => [left, null]);
+}
+
+export function pickLadderTwist(rungs: readonly (number | null)[], from: number, seed: number): LadderTwist {
+  const lower = rungs.slice(from);
+  const choices: LadderTwist[] = [];
+  if (lower.includes(null)) choices.push('add');
+  if (lower.some(left => left !== null)) choices.push('remove', 'straight');
+  return new Rng(seed).pick(choices);
+}
 
 export function changeLadder(rungs: readonly (number | null)[], from: number, count: number, kind: LadderTwist, seed: number) {
   const next = [...rungs];
