@@ -168,3 +168,30 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
     }
   });
 });
+
+describe('기본 핀볼 회전체 배치', () => {
+  it('긴 경사판 없이 11개 십자 회전체와 안전한 핀 간격', async () => {
+    const { buildPinballMap } = await import('../src/pinball/maps');
+    const { Rng } = await import('../src/game/rng');
+    const rotors: {x:number;y:number;len:number;w:number;arms:number}[] = [];
+    const pins: {x:number;y:number}[] = [];
+    const plates: number[] = [];
+    buildPinballMap('basic', {
+      W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
+      rect: (_x,_y,w) => { plates.push(w); },
+      pin: (x,y) => { pins.push({x,y}); },
+      rotor: (x,y,len,w,arms = 1) => { rotors.push({x,y,len,w,arms}); },
+      bumper: () => {}, portal: () => {},
+    });
+    expect(rotors).toHaveLength(11);
+    expect(rotors.every(r => r.arms === 2)).toBe(true);
+    expect(rotors.some(r => r.w < 0)).toBe(true);
+    expect(rotors.some(r => r.w > 0)).toBe(true);
+    expect(plates.every(w => w <= 56)).toBe(true);
+    for (const r of rotors) {
+      expect(Math.min(r.x - 40, 760 - r.x) - r.len / 2).toBeGreaterThan(32);
+      for (const p of pins) expect(Math.hypot(p.x-r.x,p.y-r.y)).toBeGreaterThanOrEqual(r.len/2+42);
+      for (const q of rotors) if (q !== r) expect(Math.hypot(q.x-r.x,q.y-r.y)-(r.len+q.len)/2).toBeGreaterThan(32);
+    }
+  });
+});
