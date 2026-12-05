@@ -27,12 +27,12 @@ export const PINBALL_MAPS: MapInfo[] = [
 ];
 export const mapInfo = (id: MapId) => PINBALL_MAPS.find((m) => m.id === id)!;
 
-// 결승 병목: 왼쪽 경사판에 직접 고정된 플리퍼. 입구 바로 위에서 위쪽 안전 각도로 왕복.
-// 벽에 붙은 축의 360도 회전은 벽을 관통하므로 안쪽 안전 각도만 사용한다.
+// 결승 병목: 왼쪽 경사판 고정축에서 360도 연속 회전. 안전 구간에만 물리 충돌을 활성화한다.
 export const FIN_ROTOR = {
   len: 144, thick: 14,
   height: 55, plateHalf: 9, mountInset: 2,
-  minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 긴 막대가 반대편 벽을 막지 않도록 최소 상승각 유지
+  start: -25 * Math.PI / 180,
+  minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 충돌 허용 구간
   omega: 3.2,
 };
 
@@ -47,7 +47,13 @@ export function finishFlipperMount(viewW: number, gap: number, gateY: number, sl
 
 export function finishFlipperAngle(tMs: number): number {
   const F = FIN_ROTOR;
-  return F.maxAngle - (F.maxAngle - F.minAngle) * (1 - Math.cos(F.omega * tMs / 1000)) / 2;
+  return F.start - F.omega * tMs / 1000; // 반시계 방향 연속 회전: 안전 구간에서 공을 위로 밀어냄
+}
+
+/** 벽 바깥 및 입구를 가로막는 각도에서는 통과형으로 표시만 회전한다. */
+export function finishFlipperSolid(angle: number): boolean {
+  const a = Math.atan2(Math.sin(angle), Math.cos(angle));
+  return a >= FIN_ROTOR.minAngle - 1e-9 && a <= FIN_ROTOR.maxAngle + 1e-9;
 }
 
 /** 반발계수: 기본 맵은 유지하고 나머지 맵의 과도한 튕김만 완화 */
