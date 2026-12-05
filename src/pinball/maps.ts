@@ -27,38 +27,27 @@ export const PINBALL_MAPS: MapInfo[] = [
 ];
 export const mapInfo = (id: MapId) => PINBALL_MAPS.find((m) => m.id === id)!;
 
-// ───── 결승 회전 막대: 왼쪽 경사 쪽 고정 축을 중심으로 한쪽 끝을 축으로 360° 연속 회전 ─────
-// 한쪽 끝이 축이므로 막대가 그리는 원(반지름 = 길이 + 여유)이 경사판·맵 핀·입구와 겹치면 공이 끼거나 판을 뚫음
-// → 원 전체가 양쪽 경사판 표면에서 공 1개+여유(32px), 맵 마지막 핀 줄에서 32px 떨어지도록 축 위치를 계산.
-//   (기존 234px·경사선 14px 축은 360° 회전 시 왼쪽 벽·경사판·입구·핀 구역을 모두 통과 → 짧은 막대로 조정)
+// 결승 병목: 왼쪽 경사판에 직접 고정된 플리퍼. 입구 바로 위에서 수평~위쪽으로 왕복.
+// 벽에 붙은 축의 360도 회전은 벽을 관통하므로 안쪽 안전 각도만 사용한다.
 export const FIN_ROTOR = {
-  len: 48, thick: 16,
-  sweepPad: 12,      // 회전 원 반지름 = 길이 + 12 (막대 모서리·외곽선)
-  plateHalf: 9,      // 깔때기 판 두께 18의 절반
-  ballClear: 32,     // 회전 원과 판·핀 사이 최소 간격 (공 지름 26 + 6)
-  topAboveGate: 210, // 축을 입구 위 150px로 내려 병목에 접근
-  omega: 2.4,        // rad/s, 짧은 막대의 끝 속도 보완
-  start: 0.41,       // 시작 각도 (rad)
+  len: 72, thick: 14,
+  height: 55, plateHalf: 9, mountInset: 2,
+  minAngle: -Math.PI / 3, maxAngle: 0,
+  omega: 3.2,
 };
 
-/** 결승 회전 막대 축·브래킷 위치 (브라우저/Phaser 없이 계산·테스트 가능). 축은 왼쪽 경사판에서 '회전 원 + 공 여유'만큼만 떨어진 가장 왼쪽 위치 */
 export function finishFlipperMount(viewW: number, gap: number, gateY: number, slopeDeg: number): { railX: number; railY: number; x: number; y: number; len: number; thick: number; sweep: number } {
-  const F = FIN_ROTOR, th = (slopeDeg * Math.PI) / 180;
-  const sweep = F.len + F.sweepPad;
-  const h = F.topAboveGate - sweep;                 // 축 높이 (입구 위)
-  const y = gateY - h;
-  const edge = viewW / 2 - gap / 2;                 // 왼쪽 경사선이 입구에 닿는 x
-  const D = sweep + F.plateHalf + F.ballClear;      // 축과 왼쪽 경사 중심선 사이 거리
-  const x = edge + (D - h * Math.cos(th)) / Math.sin(th);
-  // 장식 브래킷: 축에서 왼쪽 경사판 표면까지 수직선 (물리 없음, 공 뒤에 그림)
-  const s = D - F.plateHalf;
-  return { x, y, railX: x - Math.sin(th) * s, railY: y + Math.cos(th) * s, len: F.len, thick: F.thick, sweep };
+  const F = FIN_ROTOR, th = slopeDeg * Math.PI / 180;
+  const y = gateY - F.height;
+  // 경사판 중심선(실제 배치의 -2px 보정)에서 안쪽 표면으로 이동.
+  const railX = viewW / 2 - gap / 2 - F.height / Math.tan(th) - 2;
+  const x = railX + (F.plateHalf + F.mountInset) / Math.sin(th);
+  return { x, y, railX, railY: y, len: F.len, thick: F.thick, sweep: Math.hypot(F.len, F.thick / 2) };
 }
 
-/** 결승 회전 막대 각도: 일정 각속도로 증가, 0~2π 순환 (왕복 없음). tMs = 게임 시간 */
 export function finishFlipperAngle(tMs: number): number {
-  const a = FIN_ROTOR.start + FIN_ROTOR.omega * (tMs / 1000);
-  return ((a % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const F = FIN_ROTOR;
+  return F.maxAngle - (F.maxAngle - F.minAngle) * (1 - Math.cos(F.omega * tMs / 1000)) / 2;
 }
 
 /** 반발계수: 기본 맵은 유지하고 나머지 맵의 과도한 튕김만 완화 */
