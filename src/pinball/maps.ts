@@ -70,6 +70,8 @@ export function outsideFinishFunnel(x: number, y: number, w: number, gap: number
  */
 export function finishFlipVelocity(x: number, y: number, px: number, py: number, len: number, angle: number, previousAngle = angle): {x:number;y:number} | null {
   const dx = x - px, dy = y - py;
+  const contactDistance = 22;
+  if (dx * dx + dy * dy > (len + contactDistance) ** 2) return null;
   const steps = Math.max(1, Math.ceil(Math.abs(angle - previousAngle) / 0.025));
   let best = -1;
   for (let i = 0; i <= steps; i++) {
@@ -79,7 +81,7 @@ export function finishFlipVelocity(x: number, y: number, px: number, py: number,
     if (c <= 0.08) continue;
     const along = dx*c + dy*sn, across = -dx*sn + dy*c;
     const nearest = Math.max(0, Math.min(len, along));
-    if (along < 8 || Math.hypot(along-nearest, across) > 22) continue;
+    if (along < 8 || Math.hypot(along-nearest, across) > contactDistance) continue;
     best = Math.max(best, nearest);
   }
   if (best < 0) return null;
