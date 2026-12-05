@@ -195,3 +195,21 @@ describe('기본 핀볼 회전체 배치', () => {
     }
   });
 });
+
+describe('결승 회전막대 안전 복귀', () => {
+  it('정상 통로와 경사판 밖 공을 구분', async () => {
+    const { outsideFinishFunnel } = await import('../src/pinball/maps');
+    expect(outsideFinishFunnel(400,5321,800,46,5287,4950)).toBe(false);
+    expect(outsideFinishFunnel(200,5321,800,46,5287,4950)).toBe(true);
+    expect(outsideFinishFunnel(200,5000,800,46,5287,4950)).toBe(false);
+    expect(outsideFinishFunnel(200,5232,800,46,5287,4950)).toBe(true);
+  });
+  it('안전 구간 접촉은 위로만 제한된 속도 부여', async () => {
+    const { finishFlipVelocity } = await import('../src/pinball/maps');
+    const a = -Math.PI/4;
+    const v = finishFlipVelocity(335+80*Math.cos(a),5232+80*Math.sin(a),335,5232,144,a);
+    expect(v?.y).toBeLessThan(0);
+    expect(v?.y).toBeGreaterThanOrEqual(-6);
+    expect(finishFlipVelocity(415,5232,335,5232,144,0)).toBeNull();
+  });
+});
