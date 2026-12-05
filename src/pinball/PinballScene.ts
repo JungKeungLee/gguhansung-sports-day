@@ -152,7 +152,6 @@ export class PinballScene extends Phaser.Scene {
   private theme: MapTheme;
   private mapRng: Rng;
   private rotors: Rotor[] = [];
-  private flipCooldown = new WeakMap<BallState, number>();
   private finishFlipper: { x: number; y: number; len: number; sweep: number; body: MatterJS.BodyType; view: Phaser.GameObjects.Container } | null = null;
   private portals: Portal[] = [];
   private speedCap = 0;
@@ -466,10 +465,22 @@ export class PinballScene extends Phaser.Scene {
     for (const r of this.rotors) M.Body.setAngle(r.body, r.body.angle + (r.omega * STEP_MS) / 1000, true);
     if (this.finishFlipper) {
       const f = this.finishFlipper;
-      const angle = finishFlipperAngle(this.elapsed + STEP_MS); // 360도 연속 회전, 안전 구간만 충돌
+      const previousAngle = f.body.angle;
+      const angle = finishFlipperAngle(this.elapsed + STEP_MS); // 360도 연속 회전
       // 항상 센서: 벽을 관통하는 회전 물체의 강제 위치 보정 방지.
       M.Body.setAngle(f.body, angle, true);
       M.Body.setPosition(f.body, { x: f.x + Math.cos(angle) * f.len / 2, y: f.y + Math.sin(angle) * f.len / 2 }, true);
+      // 물리 스텝 전에 접촉한 공을 직접 들어 올린다. 밀집 공도 매 스텝 힘을 받아 막대를 그냥 통과하지 않는다.
+      if (this.running) for (const b of this.balls) {
+        if (b.removed || b.go.y >= FIN_GATE_Y - BALL_R ||
+            outsideFinishFunnel(b.go.x, b.go.y, W, FIN_GAP, FIN_GATE_Y, FIN_TOP)) continue;
+        const kick = finishFlipVelocity(b.go.x, b.go.y, f.x, f.y, f.len, angle, previousAngle);
+        if (!kick) continue;
+        wake(b.go.body);
+        const v = b.go.body.velocity;
+        const inward = Math.abs(b.go.x - W/2) < 12 ? 0 : Math.sign(W/2-b.go.x) * kick.x;
+        b.go.setVelocity(inward, Math.min(v.y, kick.y));
+      }
     }
     this.matter.world.step(STEP_MS);
     if (this.speedCap) { // 신규 맵 전용 속도 상한: 회전체·범퍼에 맞아 벽을 뚫거나 튕겨 나가지 않게
@@ -496,15 +507,6 @@ export class PinballScene extends Phaser.Scene {
       // 휴면: 결승 대기 구역의 정지 더미만 (입구 바로 위 흐름 구간과 그 밖의 맵에서는 항상 깨어 있음)
       const ff = this.finishFlipper; // 회전 막대 반경 안 공은 휴면 금지 (정적 바디는 휴면 공을 깨우지 못해 막대가 공을 통과하는 것 방지)
       if (b.go.body.isSleeping && (y < QUEUE_TOP || y > FIN_GATE_Y - FLOW_BAND || (ff && Math.hypot(x - ff.x, y - ff.y) < ff.sweep + BALL_R + 6))) wake(b.go.body);
-      // 막대는 공을 들어올리기만 한다. 물리 바디의 강제 위치 보정 없이 속도를 제한.
-      if (ff && y < FIN_GATE_Y - BALL_R && this.elapsed >= (this.flipCooldown.get(b) ?? 0)) {
-        const kick = finishFlipVelocity(x, y, ff.x, ff.y, ff.len, ff.body.angle);
-        if (kick) {
-          wake(b.go.body);
-          b.go.setVelocity(kick.x, Math.min(b.go.body.velocity.y, kick.y));
-          this.flipCooldown.set(b, this.elapsed + 350);
-        }
-      }
       // 결승선 통과: 이전·현재 위치 보간으로 통과 시각 계산
       if (b.record.finishTime === null && y >= FINISH_Y && Math.abs(x - W / 2) <= FIN_GAP / 2) { // 통로 안을 지난 공만 완주
         const k = b.prevY < FINISH_Y && y > b.prevY ? (FINISH_Y - b.prevY) / (y - b.prevY) : 1;
