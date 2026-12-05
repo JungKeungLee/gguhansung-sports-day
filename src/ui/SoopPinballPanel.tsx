@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BALLS, MAX_NAME_LEN } from '../pinball/entries';
 import { startSoopConnection } from '../pinball/soopConnection';
-import { clearBalloonRemainders, collectSoopDonation, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
+import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
 
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
@@ -27,12 +27,14 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   const [balloonInput, setBalloonInput] = useState(String(defaultRules.balloonsPerBall));
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const collected = countSoopBalls(entries);
+  const pending = Object.values(entries.donors).filter(donor => donor.pendingBalls > 0).length;
   const invalidName = rows.some(row => !row.name.trim());
 
   useEffect(() => () => {
     active.current.forEach(stop => stop());
     searchRequest.current?.abort();
-  }, []);
+    setEntries(clearPendingNames);
+  }, [setEntries]);
 
   async function search() {
     searchRequest.current?.abort();
@@ -69,9 +71,9 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
     setSaveStatus('');
     setRunning(true);
     active.current = channels.map(({ id }) => startSoopConnection(id,
-      donation => {
+      event => {
         const manualCount = manual.current;
-        setEntries(current => collectSoopDonation(current, donation, applied, manualCount));
+        setEntries(current => collectSoopEvent(current, event, applied, manualCount));
       },
       status => setStatuses(current => ({ ...current, [id]: status }))));
   }
@@ -81,6 +83,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
     active.current = [];
     setRunning(false);
     setStatuses({});
+    setEntries(clearPendingNames);
   }
 
   function save() {
@@ -113,7 +116,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           <h2 id="pb-soop-title">SOOP 핀볼 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>공개 방송의 별풍선 후원 알림을 수집해 핀볼 참가 공에 합산해요. 참가자 설정 화면을 나가면 수집이 종료돼요.</p>
+        <p>별풍선 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>
@@ -161,6 +164,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           <button type="button" className="btn small ghost" onClick={reset}>목록 초기화</button>
         </div>
         {saveStatus && <p role="status">{saveStatus}</p>}
+        {pending > 0 && <p role="status">공 이름 입력 대기 {pending}건 · 수집을 종료하면 대기 중인 건은 취소돼요.</p>}
 
         <div className="pb-soop-summary">
           <b>수집 참가자 {rows.length}명 · 공 {collected}개</b>
@@ -169,13 +173,13 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
         {entries.overflow && <p className="pb-soop-warning">공 500개 한도에 도달해 초과분은 추가되지 않았어요.</p>}
         <ul className="pb-soop-list">
           {rows.map(row => <li key={row.id}>
-            <input aria-label={row.id.slice(5) + ' 참가자 닉네임'} value={row.name} maxLength={MAX_NAME_LEN} onChange={event => {
+            <input aria-label={row.userId + ' 참가자 닉네임'} value={row.name} maxLength={MAX_NAME_LEN} onChange={event => {
               const name = event.target.value;
               setEntries(current => editSoopParticipant(current, row.id, { name }));
             }} />
-            <small>{row.id.slice(5)}</small>
+            <small>{row.userId}</small>
             <input type="number" min={1} max={Math.max(row.count, MAX_BALLS - manualBalls - collected + row.count)}
-              aria-label={row.id.slice(5) + ' 참가 공 개수'} defaultValue={row.count} key={row.count}
+              aria-label={row.userId + ' 참가 공 개수'} defaultValue={row.count} key={row.count}
               onBlur={event => {
                 const count = Number(event.target.value);
                 if (!Number.isInteger(count) || count < 1 || count > Math.max(row.count, MAX_BALLS - manualBalls - collected + row.count)) {
@@ -192,7 +196,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
                 });
               }}
               onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur(); }} />
-            <button type="button" className="btn small ghost" onClick={() => setEntries(current => editSoopParticipant(current, row.id, { count: 0, remainder: 0 }))}>삭제</button>
+            <button type="button" className="btn small ghost" onClick={() => setEntries(current => editSoopParticipant(current, row.id, { count: 0 }))}>삭제</button>
           </li>)}
         </ul>
       </dialog>

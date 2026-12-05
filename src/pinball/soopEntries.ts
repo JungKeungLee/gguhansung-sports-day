@@ -5,49 +5,80 @@ export interface SoopRules {
   balloonsPerBall: number;
 }
 
-export const defaultRules: SoopRules = {
-  balloonMode: 'cumulative', balloonsPerBall: 1,
-};
+export const defaultRules: SoopRules = { balloonMode: 'cumulative', balloonsPerBall: 1 };
 
 export interface SoopParticipant {
   id: string;
   name: string;
   count: number;
+  userId: string;
+}
+
+interface SoopDonor {
+  pendingBalls: number;
   remainder: number;
 }
 
-export interface SoopDonation { userId: string; name: string; count: number }
-export interface SoopEntries { participants: Record<string, SoopParticipant>; overflow: boolean }
-export const emptySoopEntries: SoopEntries = { participants: {}, overflow: false };
+export type SoopEvent = { userId: string; channelId: string } &
+  ({ type: 'donation'; count: number } | { type: 'chat'; message: string });
 
-export function collectSoopDonation(state: SoopEntries, donation: SoopDonation, rules: SoopRules, manualBalls: number): SoopEntries {
-  const userId = donation.userId.trim().toLowerCase();
-  if (!userId || !Number.isSafeInteger(donation.count) || donation.count < 1) return state;
-  const id = 'soop:' + userId;
-  const old = state.participants[id];
-  const row: SoopParticipant = old ? { ...old } : {
-    id, name: donation.name.trim().slice(0, MAX_NAME_LEN) || userId.slice(0, MAX_NAME_LEN), count: 0, remainder: 0,
-  };
+export interface SoopEntries {
+  participants: Record<string, SoopParticipant>;
+  donors: Record<string, SoopDonor>;
+  overflow: boolean;
+}
 
+export const emptySoopEntries: SoopEntries = { participants: {}, donors: {}, overflow: false };
+
+function collectDonation(state: SoopEntries, donorId: string, count: number, rules: SoopRules): SoopEntries {
+  if (!Number.isSafeInteger(count) || count < 1) return state;
+  const before = state.donors[donorId] ?? { pendingBalls: 0, remainder: 0 };
   const threshold = rules.balloonsPerBall;
-  let gained = Math.floor(donation.count / threshold);
+  let gained = Math.floor(count / threshold);
+  let remainder = 0;
   if (rules.balloonMode === 'cumulative') {
-    const remainder = donation.count % threshold;
-    const needed = threshold - row.remainder;
-    if (remainder >= needed) {
+    const leftover = count % threshold;
+    const needed = threshold - before.remainder;
+    if (leftover >= needed) {
       gained += 1;
-      row.remainder = remainder - needed;
+      remainder = leftover - needed;
     } else {
-      row.remainder += remainder;
+      remainder = before.remainder + leftover;
     }
-  } else {
-    row.remainder = 0;
   }
+  const available = MAX_BALLS - before.pendingBalls;
+  const pendingBalls = before.pendingBalls + Math.min(available, gained);
+  return {
+    ...state,
+    donors: { ...state.donors, [donorId]: { pendingBalls, remainder } },
+    overflow: state.overflow || gained > available,
+  };
+}
 
-  const total = countSoopBalls(state) + manualBalls;
-  const available = Math.max(0, MAX_BALLS - total);
-  row.count += Math.min(gained, available);
-  return { participants: { ...state.participants, [id]: row }, overflow: state.overflow || gained > available };
+export function collectSoopEvent(state: SoopEntries, event: SoopEvent, rules: SoopRules, manualBalls: number): SoopEntries {
+  // SOOP can append a numbered session to a chat sender ID.
+  const userId = event.userId.trim().toLowerCase().replace(/\(\d+\)$/, '');
+  if (!userId) return state;
+  const donorId = JSON.stringify([event.channelId, userId]);
+  if (event.type === 'donation') return collectDonation(state, donorId, event.count, rules);
+
+  const donor = state.donors[donorId];
+  if (!donor?.pendingBalls) return state;
+  const name = event.message.trim();
+  if (!name || name.length > MAX_NAME_LEN || /[*,\r\n]/.test(name)) return state;
+
+  const available = Math.max(0, MAX_BALLS - countSoopBalls(state) - manualBalls);
+  const gained = Math.min(donor.pendingBalls, available);
+  const id = JSON.stringify([event.channelId, userId, name]);
+  const before = state.participants[id];
+  const participants = gained > 0
+    ? { ...state.participants, [id]: { id, userId, name: before?.name ?? name, count: (before?.count ?? 0) + gained } }
+    : state.participants;
+  return {
+    participants,
+    donors: { ...state.donors, [donorId]: { ...donor, pendingBalls: 0 } },
+    overflow: state.overflow || donor.pendingBalls > available,
+  };
 }
 
 export function countSoopBalls(state: SoopEntries) {
@@ -57,19 +88,27 @@ export function countSoopBalls(state: SoopEntries) {
 export function clearBalloonRemainders(state: SoopEntries): SoopEntries {
   return {
     ...state,
-    participants: Object.fromEntries(Object.entries(state.participants)
-      .map(([id, row]) => [id, { ...row, remainder: 0 }])),
+    donors: Object.fromEntries(Object.entries(state.donors)
+      .map(([id, donor]) => [id, { ...donor, remainder: 0 }])),
   };
 }
 
-export function editSoopParticipant(state: SoopEntries, id: string, change: Partial<Pick<SoopParticipant, 'name' | 'count' | 'remainder'>>): SoopEntries {
+export function clearPendingNames(state: SoopEntries): SoopEntries {
+  return {
+    ...state,
+    donors: Object.fromEntries(Object.entries(state.donors)
+      .map(([id, donor]) => [id, { ...donor, pendingBalls: 0 }])),
+  };
+}
+
+export function editSoopParticipant(state: SoopEntries, id: string, change: Partial<Pick<SoopParticipant, 'name' | 'count'>>): SoopEntries {
   const row = state.participants[id];
   if (!row) return state;
   return { ...state, participants: { ...state.participants, [id]: { ...row, ...change } } };
 }
 
-// v1 lists mixed chat entries and donations without a way to identify the source.
-const STORAGE_KEY = 'pinball-soop-entries-v2';
+// Older lists included rows that were not paired with a donation and a name.
+const STORAGE_KEY = 'pinball-soop-entries-v3';
 
 export function restoreSoopEntries(): SoopEntries {
   try {
@@ -78,13 +117,14 @@ export function restoreSoopEntries(): SoopEntries {
     const participants: SoopEntries['participants'] = {};
     let total = 0;
     for (const row of rows) {
-      if (!row || typeof row.id !== 'string' || !row.id.startsWith('soop:') || participants[row.id] ||
-          typeof row.name !== 'string' || !row.name.trim() || row.name.length > MAX_NAME_LEN ||
-          !Number.isInteger(row.count) || row.count < 0 || total + row.count > MAX_BALLS) continue;
-      participants[row.id] = { id: row.id, name: row.name, count: row.count, remainder: 0 };
+      if (!row || typeof row.id !== 'string' || !row.id.startsWith('[') || participants[row.id] ||
+          typeof row.userId !== 'string' || !row.userId || typeof row.name !== 'string' ||
+          !row.name.trim() || row.name.length > MAX_NAME_LEN ||
+          !Number.isInteger(row.count) || row.count < 1 || total + row.count > MAX_BALLS) continue;
+      participants[row.id] = { id: row.id, userId: row.userId, name: row.name, count: row.count };
       total += row.count;
     }
-    return { participants, overflow: false };
+    return { ...emptySoopEntries, participants };
   } catch {
     return emptySoopEntries;
   }
@@ -92,6 +132,6 @@ export function restoreSoopEntries(): SoopEntries {
 
 export function saveSoopEntries(state: SoopEntries) {
   const rows = Object.values(state.participants).filter(row => row.count > 0)
-    .map(({ id, name, count }) => ({ id, name: name.trim(), count }));
+    .map(row => ({ ...row, name: row.name.trim() }));
   localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
 }

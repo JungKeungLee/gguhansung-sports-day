@@ -555,3 +555,8 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-soop-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid #4a1a24; }
 .pb-soop-list li > :first-child { flex: 1 1 130px; }
 .pb-soop .pb-soop-warning { color: #ffb3b3; }
+.pb-soop-names {
+  list-style: none; max-height: 128px; flex-shrink: 0; overflow: auto;
+  padding: 8px 14px; border: 1px solid #794252; border-radius: 10px;
+  background: #160709; color: #f2dfe6; font-size: 20px; line-height: 1.55;
+}

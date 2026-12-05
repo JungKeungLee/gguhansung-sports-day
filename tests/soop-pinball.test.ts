@@ -1,33 +1,64 @@
 import { describe, expect, it } from 'vitest';
 import { buildEntries, MAX_BALLS } from '../src/pinball/entries';
-import { collectSoopDonation, defaultRules, editSoopParticipant, emptySoopEntries } from '../src/pinball/soopEntries';
+import { clearPendingNames, collectSoopEvent, defaultRules, editSoopParticipant, emptySoopEntries, type SoopEvent } from '../src/pinball/soopEntries';
 
-const donation = { userId: 'viewer', name: '시청자', count: 6 };
+const donation = { type: 'donation', channelId: 'streamer', userId: 'viewer', count: 100 } as const;
+const chat = { type: 'chat', channelId: 'streamer', userId: 'viewer(2)', message: '배틀그라운드' } as const;
 const rules = { ...defaultRules, balloonsPerBall: 10 };
 
 describe('SOOP 핀볼 참가 공', () => {
-  it.each(['cumulative', 'individual'] as const)('%s 설정에서 별풍선 100개는 공 10개를 추가한다', (balloonMode) => {
-    const state = collectSoopDonation(emptySoopEntries, { ...donation, count: 100 }, { ...rules, balloonMode }, 0);
-    expect(state.participants['soop:viewer']).toMatchObject({ count: 10, remainder: 0 });
+  it.each(['cumulative', 'individual'] as const)('%s: 후원 100개와 다음 채팅을 공 10개로 등록한다', (balloonMode) => {
+    const settings = { ...rules, balloonMode };
+    const pending = collectSoopEvent(emptySoopEntries, donation, settings, 0);
+    expect(Object.values(pending.participants)).toEqual([]);
+    const state = collectSoopEvent(pending, chat, settings, 0);
+    expect(Object.values(state.participants)).toMatchObject([{ name: '배틀그라운드', count: 10 }]);
+    expect(collectSoopEvent(state, { ...chat, message: '두번째 채팅' }, settings, 0)).toBe(state);
   });
 
-  it('사용자별 누적 후원에서는 잔여 별풍선을 더해 공으로 바꾼다', () => {
-    const first = collectSoopDonation(emptySoopEntries, donation, rules, 0);
-    const second = collectSoopDonation(first, { ...donation, userId: 'VIEWER' }, rules, 0);
-    expect(first.participants['soop:viewer']).toMatchObject({ count: 0, remainder: 6 });
-    expect(second.participants['soop:viewer']).toMatchObject({ count: 1, remainder: 2 });
+  it('후원 전 채팅, 다른 사용자, 다른 방송, 잘못된 이름을 무시한다', () => {
+    expect(collectSoopEvent(emptySoopEntries, chat, rules, 0)).toBe(emptySoopEntries);
+    const pending = collectSoopEvent(emptySoopEntries, donation, rules, 0);
+    const ignored: SoopEvent[] = [
+      { ...chat, userId: 'someone' },
+      { ...chat, channelId: 'other' },
+      { ...chat, message: '게임*100' },
+      { ...chat, message: 'a'.repeat(13) },
+    ];
+    for (const event of ignored) expect(collectSoopEvent(pending, event, rules, 0)).toBe(pending);
+    const stopped = clearPendingNames(pending);
+    expect(collectSoopEvent(stopped, chat, rules, 0)).toBe(stopped);
+  });
+
+  it('누적 모드에서 사용자의 6개와 6개를 모아 다음 이름에 공 하나를 배정한다', () => {
+    const first = collectSoopEvent(emptySoopEntries, { ...donation, count: 6 }, rules, 0);
+    expect(collectSoopEvent(first, chat, rules, 0)).toBe(first);
+    const second = collectSoopEvent(first, { ...donation, count: 6 }, rules, 0);
+    expect(Object.values(collectSoopEvent(second, chat, rules, 0).participants)).toMatchObject([{ count: 1 }]);
   });
 
   it('개별 후원에서는 다른 후원의 잔여 별풍선을 합산하지 않는다', () => {
-    const individual = { ...rules, balloonMode: 'individual' } as const;
-    const first = collectSoopDonation(emptySoopEntries, donation, individual, 0);
-    const second = collectSoopDonation(first, donation, individual, 0);
-    expect(second.participants['soop:viewer']).toMatchObject({ count: 0, remainder: 0 });
+    const settings = { ...rules, balloonMode: 'individual' } as const;
+    const first = collectSoopEvent(emptySoopEntries, { ...donation, count: 6 }, settings, 0);
+    const second = collectSoopEvent(first, { ...donation, count: 6 }, settings, 0);
+    expect(collectSoopEvent(second, chat, settings, 0)).toBe(second);
   });
 
-  it('수동 입력을 포함해 최대 공 개수를 지킨다', () => {
-    const state = collectSoopDonation(emptySoopEntries, donation, defaultRules, MAX_BALLS - 2);
-    const row = state.participants['soop:viewer'];
+  it('후원자가 새 닉네임으로 다음 후원을 등록할 수 있다', () => {
+    const pending = collectSoopEvent(emptySoopEntries, donation, rules, 0);
+    const entered = collectSoopEvent(pending, chat, rules, 0);
+    const next = collectSoopEvent(entered, { ...donation, count: 10 }, rules, 0);
+    const state = collectSoopEvent(next, { ...chat, message: '오버워치' }, rules, 0);
+    expect(Object.values(state.participants)).toMatchObject([
+      { name: '배틀그라운드', count: 10 },
+      { name: '오버워치', count: 1 },
+    ]);
+  });
+
+  it('채팅 등록 시 수동 입력을 포함해 최대 공 개수를 지킨다', () => {
+    const pending = collectSoopEvent(emptySoopEntries, donation, rules, 0);
+    const state = collectSoopEvent(pending, chat, rules, MAX_BALLS - 2);
+    const [row] = Object.values(state.participants);
     expect(row.count).toBe(2);
     expect(state.overflow).toBe(true);
     const result = buildEntries([row], '수동*498');

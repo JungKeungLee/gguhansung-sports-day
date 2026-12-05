@@ -36,13 +36,13 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
   const members = useMemo(() => memberLines(picks), [picks]);
   const manualBalls = useMemo(() => [...members.lines, ...parseLines(text).lines]
     .reduce((sum, row) => sum + row.count, 0), [members, text]);
+  const collected = useMemo(() => Object.values(soopEntries.participants).filter(row => row.count > 0), [soopEntries.participants]);
   const parsed = useMemo(() => {
-    const collected = Object.values(soopEntries.participants).filter(row => row.count > 0)
-      .map(row => ({ name: row.name.trim(), count: row.count }));
-    const errors = collected.some(row => !row.name)
+    const named = collected.map(row => ({ name: row.name.trim(), count: row.count }));
+    const errors = named.some(row => !row.name)
       ? [...members.errors, 'SOOP 수집 참가자의 닉네임을 입력해 주세요'] : members.errors;
-    return buildEntries([...members.lines, ...collected], text, errors);
-  }, [members, soopEntries, text]);
+    return buildEntries([...members.lines, ...named], text, errors);
+  }, [members, collected, text]);
   const setPick = (id: CharId, patch: Partial<{ on: boolean; count: string }>) =>
     onPicks({ ...picks, [id]: { on: false, count: '1', ...picks[id], ...patch } });
   const ok = parsed.errors.length === 0 && parsed.balls.length > 0;
@@ -96,6 +96,11 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
           <label htmlFor="pb-names" className="pb-label">자유 닉네임 입력 (쉼표·줄바꿈 구분, 이름*개수)</label>
           <textarea id="pb-names" value={text} onChange={(e) => onText(e.target.value)} spellCheck={false}
             placeholder={'예시)\n돈까스*3, 피자*3, 햄버거*3\n난워니*3\n김옥독*2, 야뿌, 다뮤*2'} />
+          {collected.length > 0 && (
+            <ul className="pb-soop-names" aria-label="SOOP에서 추가된 참가 공">
+              {collected.map(row => <li key={row.id}>{row.name.trim()} * {row.count}</li>)}
+            </ul>
+          )}
           <SoopPinballPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualBalls} />
           <div className={`pb-total${parsed.total > MAX_BALLS ? ' over' : ''}`}>
             참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS}개

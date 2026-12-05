@@ -1,10 +1,10 @@
 import { BroadcastOfflineError, RestrictedRoomError, SoopChat, deserializeChannelResolutionError } from 'soop-chat/browser';
-import type { SoopDonation } from './soopEntries';
+import type { SoopEvent } from './soopEntries';
 
 const retryDelays = [5000, 15000, 30000, 60000];
 const replayWindow = 15000;
 
-export function startSoopConnection(id: string, onDonation: (donation: SoopDonation) => void, onStatus: (status: string) => void) {
+export function startSoopConnection(id: string, onEvent: (event: SoopEvent) => void, onStatus: (status: string) => void) {
   let stopped = false;
   let retry: ReturnType<typeof setTimeout> | undefined;
   let attempt = 0;
@@ -55,6 +55,9 @@ export function startSoopConnection(id: string, onDonation: (donation: SoopDonat
     if (reason === 'offline') reconnect('방송 대기');
     else status('연결 종료 · 시청 제한');
   });
+  chat.on('chatMessage', ({ data }) => {
+    if (!stopped) onEvent({ type: 'chat', channelId: id, userId: data.senderId, message: data.message });
+  });
   chat.on('sendBalloon', ({ data, raw, receivedAt }) => {
     if (stopped || data.relay || seenPackets.has(raw)) return;
     seenPackets.add(raw);
@@ -68,7 +71,7 @@ export function startSoopConnection(id: string, onDonation: (donation: SoopDonat
     }
     previousPackets.set(fingerprint, { at: receivedAt, generation });
     if (previousPackets.size > 500) previousPackets = new Map([...previousPackets].filter(([, value]) => receivedAt - value.at <= replayWindow).slice(-500));
-    onDonation({ userId: data.senderId, name: data.senderNickname, count: data.count });
+    onEvent({ type: 'donation', channelId: id, userId: data.senderId, count: data.count });
   });
 
   void connect();
