@@ -22,14 +22,14 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
   }, [round]);
   const [phase, setPhase] = useState<'ready' | 'running' | 'done'>('ready');
   const [records, setRecords] = useState<BallRecord[]>([]);
-  const [tick, setTick] = useState({ t: 0, finished: 0, unstuck: 0, portals: 0 });
+  const [tick, setTick] = useState({ t: 0, finished: 0, portals: 0 });
   const { muted } = useSoundSettings();
   const [speed, setSpeed] = useState(1);
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
 
   useEffect(() => {
-    setPhase('ready'); setRecords([]); setTick({ t: 0, finished: 0, unstuck: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
+    setPhase('ready'); setRecords([]); setTick({ t: 0, finished: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
     let first = true;
     // 도착 기록은 ref 에 모으고 화면 갱신은 0.3초마다 한 번, 완주음도 0.15초에 최대 1번
     const recs: BallRecord[] = [];
@@ -42,7 +42,7 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
         else if (now - lastSfx > 150) { lastSfx = now; sfx.finish(); }
       },
       onTick: (t) => {
-        setTick(t);
+        setTick({ t: t.t, finished: t.finished, portals: t.portals });
         const now = performance.now();
         if (dirty && now - lastFlush > 300) { dirty = false; lastFlush = now; setRecords([...recs]); }
       },
@@ -95,10 +95,12 @@ export function PinballScreen({ balls, mode, mapId, keepOrder = false, onHome, o
       <aside className="pb-left">
         <div className="pb-stat"><span>참가 공</span><b>{balls.length}개</b></div>
         <div className="pb-stat"><span>도착</span><b>{tick.finished}개</b></div>
-        <div className="pb-stat"><span>끼임 복구</span><b>{tick.unstuck}회</b></div>
         {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
         <div className="pb-actions">
           {phase === 'ready' && <button className="btn primary big" onClick={start}>출발 ▶</button>}
+          {phase === 'ready' && (
+            <button className="btn big" disabled={balls.length < 2} onClick={() => sceneRef.current?.shuffleStartingBalls()}>🎲 공 섞기</button>
+          )}
           <button className="btn big" onClick={() => setRound((r) => r + 1)}>🔁 재시작</button>
           <button className="btn ghost big" onClick={onHome}>🏠 메인 화면</button>
         </div>

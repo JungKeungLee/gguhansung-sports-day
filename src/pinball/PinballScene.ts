@@ -24,9 +24,10 @@ const WALL = 40;
 
 // ───── 단일 출발 입구 (공 지름 기준) ─────
 const START_BOTTOM = 600;               // 출발 공간 아래 끝
-const START_COLS = 26;
-const START_ROW_GAP = 27;
-const START_FIRST_ROW = 60;
+const START_COLS = 20;
+const START_COL_GAP = 34;
+const START_ROW_GAP = 37;
+const START_FIRST_ROW = 76;
 const START_ROWS = 1 + Math.floor((START_BOTTOM - START_FIRST_ROW - BALL_R - 1) / START_ROW_GAP);
 const MAP_DY = 500;                     // 기존 맵 좌표(출발 구역 ~300 이하)를 출발 공간·분산 핀 아래로 평행이동
 const LOGICAL_FINISH = 2980 + MAP_EXT;            // 맵 좌표계의 결승 구역 기준 (맵 생성용)
@@ -44,6 +45,7 @@ const STUCK_MS = 2000;         // 이 시간 동안 거의 안 움직이면 끼�
 const NUDGE_SPEED = 3.2;       // 끼인 공에 주는 작은 속도 (강제 완주 아님)
 const GATE_IDLE_MS = 900;      // 결승 입구 위에 공이 있는데 이 시간 동안 아무도 못 지나가면 입구 위 공들을 살짝 흔듦
 const STEP_MS = 1000 / 60;     // 물리 고정 시간 간격 — 배속은 스텝 '횟수'로만 조절 (간격·속도·중력 불변)
+const LARGE_FIELD_BALL_COUNT = 520;
 const LARGE_FIELD_FRAME_BUDGET_MS = 10; // 큰 경기에서 렌더링 전에 물리 스텝이 오래 쌓이지 않도록 제한
 const MAX_STEPS_PER_FRAME = 12; // 느린 프레임에서 따라잡기 상한
 const PORTAL_R = 22;           // 공 중심이 포털 중심에서 이 거리 안이면 진입
@@ -51,6 +53,8 @@ const PORTAL_COOLDOWN = 1500;  // 같은 공 재진입 대기(ms, 게임 시간)
 const PORTAL_MAX = 5;          // 공 하나가 경기 중 쓸 수 있는 최대 포털 횟수
 const FLOW_BAND = 320;         // 결승 입구 위 이 높이 안의 공은 휴면 금지 (흐름 유지)
 const QUEUE_TOP = 2550 + MAP_EXT + MAP_DY; // 이 아래(맵 하단~결승 깔때기)는 결승 대기 줄이 생기는 구역: 휴면 허용, 개별 끼임 복구는 줄이 멈췄을 때만
+const LABEL_FONT_SIZE = 14;
+const LABEL_FONT_FAMILY = 'Malgun Gothic, sans-serif';
 const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀
 
 // 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 360° 연속 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
@@ -124,6 +128,7 @@ interface MatterBall extends Phaser.GameObjects.Image {
 
 interface BallState {
   spec: BallSpec;
+  labelHalfWidth: number;
   go: MatterBall;
   prevY: number;
   anchor: { x: number; y: number; t: number }; // 끼임 판단 기준점
@@ -417,42 +422,68 @@ export class PinballScene extends Phaser.Scene {
     return atlas;
   }
 
+  private shuffleSlots<T>(slots: T[]): void {
+    for (let i = slots.length - 1; i > 0; i--) {
+      const j = this.rng.int(i + 1);
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    }
+  }
+
   private spawnBalls(): void {
     const n = this.specs.length;
     const atlas = this.createBallAtlas();
     const cols = Math.min(n, START_COLS);
-    const x0 = W / 2 - ((cols - 1) * START_ROW_GAP) / 2;
-    const fontPx = n > 30 ? 11 : n > 15 ? 12 : 14;
+    const x0 = W / 2 - ((cols - 1) * START_COL_GAP) / 2;
+    const measure = atlas.context;
+    measure.font = `bold ${LABEL_FONT_SIZE}px ${LABEL_FONT_FAMILY}`;
     const order = this.specs.map((_, i) => i);
     // 스킬: 참가 순서 기준 배정(전용 난수) → 공 섞기와 무관. QA용(개발 전용) ?pbskill=종류 → 전부 같은 스킬
     const qs = import.meta.env.DEV ? new URLSearchParams(location.search).get('pbskill') : null;
     const skills = assignSkills(n, this.seed, SKILL_KINDS.includes(qs as SkillKind) ? (qs as SkillKind) : null);
-    if (!this.keepOrder) for (let i = order.length - 1; i > 0; i--) { const j = this.rng.int(i + 1); [order[i], order[j]] = [order[j], order[i]]; }
+    if (!this.keepOrder) this.shuffleSlots(order);
     order.forEach((specIdx, slot) => {
       const spec = this.specs[specIdx];
       const c = slot % cols, r = Math.floor(slot / cols);
-      const x = x0 + c * START_ROW_GAP + this.rng.range(-0.5, 0.5);
+      const x = x0 + c * START_COL_GAP + this.rng.range(-0.5, 0.5);
       const y = this.startTop + START_FIRST_ROW + r * START_ROW_GAP + this.rng.range(-0.5, 0.5);
       const image = this.add.image(x, y, atlas, spec.id).setDepth(5);
       const go = this.matter.add.gameObject(image, {
         restitution: this.phys.ball, friction: 0.005, frictionStatic: 0, frictionAir: 0.004, density: 0.0015,
         shape: { type: 'circle', radius: BALL_R },
       }) as unknown as MatterBall;
+      const label = ballLabel(spec);
       this.balls.push({
-        spec, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, removed: false, skill: skills[specIdx],
-        record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label: ballLabel(spec), color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
+        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 5, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, removed: false, skill: skills[specIdx],
+        record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
       });
     });
     // 이름표 풀 (공이 적으면 공마다 1개)
     for (let i = 0; i < Math.min(n, LABEL_POOL); i++) {
       this.labels.push({
         text: this.add.text(0, 0, '', {
-          fontFamily: 'Malgun Gothic, sans-serif', fontSize: `${fontPx}px`, color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3,
+          fontFamily: LABEL_FONT_FAMILY, fontSize: `${LABEL_FONT_SIZE}px`, color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3,
         }).setOrigin(0.5, 1).setDepth(6).setVisible(false),
         owner: -1,
       });
     }
     this.cameras.main.scrollY = this.startTop;
+  }
+
+  /** 출발 전에 기존 슬롯을 섞어 현재 맵에 있는 공만 재배치한다. */
+  shuffleStartingBalls(): void {
+    if (this.started || this.balls.length < 2) return;
+    const slots = this.balls.map(({ go }) => ({ x: go.x, y: go.y }));
+    this.shuffleSlots(slots);
+    if (slots.every((slot, i) => slot.x === this.balls[i].go.x && slot.y === this.balls[i].go.y)) {
+      [slots[0], slots[1]] = [slots[1], slots[0]];
+    }
+    this.balls.forEach((ball, i) => {
+      const slot = slots[i];
+      M.Body.setPosition(ball.go.body, slot);
+      ball.prevY = slot.y;
+      ball.anchor = { ...slot, t: 0 };
+    });
+    this.updateBallDisplay();
   }
 
   /** 출발: 모든 공을 동시에 물리 시뮬레이션에 투입 (시간차 없음) */
@@ -476,7 +507,7 @@ export class PinballScene extends Phaser.Scene {
     if (this.started) {
       // 실시간 × 배속만큼 고정 간격 물리 스텝 실행 → 게임 내 경과 시간 = 스텝 수 × 16.67ms
       this.acc += Math.min(delta, 100) * this.speed;
-      const dense = this.balls.length - this.finishedCount > START_COLS * START_ROWS;
+      const dense = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT;
       const deadline = dense ? performance.now() + LARGE_FIELD_FRAME_BUDGET_MS : Infinity;
       let n = 0;
       while (this.acc >= STEP_MS && n < MAX_STEPS_PER_FRAME) {
@@ -517,9 +548,22 @@ export class PinballScene extends Phaser.Scene {
       const visible = b.go.y >= top && b.go.y <= bottom;
       b.go.setVisible(visible);
       if (!visible || k === this.labels.length) continue;
+      const x = Phaser.Math.Clamp(b.go.x, b.labelHalfWidth, W - b.labelHalfWidth);
+      const y = b.go.y - BALL_R - 2;
+      if (y - LABEL_FONT_SIZE - 6 < cam.scrollY || y > cam.scrollY + PB_VIEW_H) continue;
+      let overlaps = false;
+      for (let j = 0; j < k; j++) {
+        const shown = this.labels[j];
+        if (Math.abs(y - shown.text.y) < LABEL_FONT_SIZE + 8 &&
+            Math.abs(x - shown.text.x) < b.labelHalfWidth + this.balls[shown.owner].labelHalfWidth) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) continue;
       const L = this.labels[k++];
       if (L.owner !== i) { L.owner = i; L.text.setText(b.record.label); }
-      L.text.setPosition(b.go.x, b.go.y - BALL_R - 2).setVisible(true);
+      L.text.setPosition(x, y).setVisible(true);
     }
     for (; k < this.labels.length; k++) { this.labels[k].text.setVisible(false); this.labels[k].owner = -1; }
   }
