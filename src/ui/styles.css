@@ -604,6 +604,9 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 input.ladder-player { width: calc(100% - 8px); }
 input.ladder-player::placeholder { color: #d8b6c3; }
 .ladder-result { background: #22121a; color: #e8cfd8; }
+.ladder-result.occupied { border-color: #aa8750; }
+.ladder-occupied-mark { color: #ffd166; }
+.ladder-player.visited:disabled { color: #f2d7a2; }
 .ladder-player:hover:not(:disabled), .ladder-player.selected, .ladder-result.selected { border-color: #ffd166; background: #54253a; color: #ffd166; }
 .ladder-player.visited { border-bottom-color: #d6b574; }
 .ladder-board-wrap { position: relative; height: 440px; overflow: hidden; }

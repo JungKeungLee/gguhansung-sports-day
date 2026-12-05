@@ -57,32 +57,61 @@ export function makeTwistLadder(count: number, seed: number) {
     const left = rng.int(count - 1);
     layout.splice(rng.int(layout.length + 1), 0, left, left);
   }
-  return layout.flatMap(left => [left, null]);
+  // Reserve two adjacent rows for a visual twist that leaves destinations intact.
+  return [...layout.flatMap(left => [left, null]), null, null];
 }
 
-export function changeLadder(rungs: readonly (number | null)[], from: number, count: number, start: number, seed: number) {
+export function changeLadder(
+  rungs: readonly (number | null)[], from: number, count: number, start: number, seed: number,
+  settled: readonly number[],
+): { kind: LadderTwist; rungs: (number | null)[] } {
   const rng = new Rng(seed);
-  const next = [...rungs];
   const middle = walkLadder(start, rungs, 0, from).end;
   const previous = walkLadder(middle, rungs, from);
-  const gaps = rungs.flatMap((left, row) => row >= from && left === null ? [row] : []);
-  const choices: LadderTwist[] = [];
-  if (gaps.length) choices.push('add');
-  if (previous.turns.length) choices.push('remove');
-  if (middle !== previous.end) choices.push('straight');
+  const lockedPaths = settled.map(index => ({
+    middle: walkLadder(index, rungs, 0, from).end,
+    destination: walkLadder(index, rungs).end,
+  }));
+  const end = rungs.length - 2;
+  const valid = (candidate: (number | null)[]) =>
+    walkLadder(middle, candidate, from).end !== previous.end &&
+    lockedPaths.every(player => walkLadder(player.middle, candidate, from).end === player.destination);
 
-  const kind = choices.length ? rng.pick(choices) : 'redirect';
-  if (kind === 'straight') {
-    next.fill(null, from);
-  } else if (kind === 'remove') {
-    next[rng.pick(previous.turns).row] = null;
-  } else {
-    // Attach the new rung to the selected route. If every row is occupied and
-    // none crosses this path, redirect an unrelated rung in the last row.
-    const row = kind === 'add' ? rng.pick(gaps) : next.length - 1;
-    const column = walkLadder(middle, rungs, from, row).end;
-    const neighbors = [column - 1, column].filter(left => left >= 0 && left < count - 1);
-    next[row] = rng.pick(neighbors);
+  // Try the visible twists in a random order. A moved or removed rung may
+  // affect another player, so check the full routes of all settled players.
+  const kinds = shuffle<LadderTwist>(['add', 'remove', 'straight', 'redirect'], rng);
+  if (settled.length < count - 1) for (const kind of kinds) {
+    if (kind === 'straight') {
+      const candidate = [...rungs].fill(null, from);
+      if (valid(candidate)) return { kind, rungs: candidate };
+      continue;
+    }
+    const candidates: { row: number; value: number | null }[] = [];
+    for (let row = from; row < end; row++) {
+      const current = rungs[row];
+      if (kind === 'remove') {
+        if (current !== null) candidates.push({ row, value: null });
+        continue;
+      }
+      if ((kind === 'add') !== (current === null)) continue;
+      const column = walkLadder(middle, rungs, from, row).end;
+      for (const left of [column - 1, column]) {
+        if (left >= 0 && left < count - 1 && left !== current) candidates.push({ row, value: left });
+      }
+    }
+    for (const { row, value } of shuffle(candidates, rng)) {
+      const candidate = [...rungs];
+      candidate[row] = value;
+      if (valid(candidate)) return { kind, rungs: candidate };
+    }
   }
+
+  // Two identical adjacent swaps cancel out. This keeps the twist visible
+  // when settled paths leave no safe way to change destinations.
+  const kind = rungs[end] === null ? 'add' : 'remove';
+  const next = [...rungs];
+  const left = kind === 'add' ? Math.min(previous.end, count - 2) : null;
+  next[end] = left;
+  next[end + 1] = left;
   return { kind, rungs: next };
 }

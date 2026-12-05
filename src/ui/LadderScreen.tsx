@@ -38,6 +38,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const rungY = (row: number) => BOARD_EDGE + (row + 1) * (BOARD_HEIGHT - 2 * BOARD_EDGE) / ((rungs?.length ?? 0) + 1);
   const midpoint = Math.ceil((rungs?.length ?? 0) / 2);
   const middleY = (rungY(midpoint - 1) + rungY(midpoint)) / 2;
+  const occupied = new Set(twistMode && rungs ? visited.map(index => walkLadder(index, rungs).end) : []);
   const path = rungs && active !== null ? walkLadder(active, rungs) : undefined;
   const upper = rungs && active !== null && segment !== 'whole' ? walkLadder(active, rungs, 0, midpoint) : undefined;
   const lower = rungs && upper && segment === 'lower' ? walkLadder(upper.end, rungs, midpoint) : undefined;
@@ -66,7 +67,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   }
 
   function selectPlayer(index: number) {
-    if (moving || curtain === 'lifting') return;
+    if (moving || curtain === 'lifting' || (twistMode && visited.includes(index))) return;
     setActive(index);
     setSegment('whole');
     const next = visited.includes(index) ? visited : [...visited, index];
@@ -79,7 +80,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (twistMode && rungs) {
       setTwist(null);
-      const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed());
+      const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited);
       const apply = () => {
         setTwist(kind);
         setRungs(changed);
@@ -138,7 +139,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         aria-pressed={twistMode} onClick={startTwist}>{twistMode ? '반전 모드' : '반전'}</button>
       <header className="ladder-header">
         <h1>사다리타기</h1>
-        <p>{twistMode ? '참가자를 누를 때마다 내려가는 도중에 사다리가 바뀌어요.'
+        <p>{twistMode ? '참가자를 한 명씩 눌러 주세요. 도착한 칸은 확정돼요.'
           : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
           : rungs ? '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'
             : '위에는 참가자 이름, 아래에는 결과를 입력하세요.'}</p>
@@ -158,7 +159,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             const label = name.trim() || defaultName(index);
             if (rungs) return (
               <button type="button" className={`ladder-player${active === index ? ' selected' : ''}${visited.includes(index) ? ' visited' : ''}`} key={index}
-                title={label} aria-pressed={active === index} disabled={moving || curtain === 'lifting'} onClick={() => selectPlayer(index)}>{label}</button>
+                title={label} aria-pressed={active === index} disabled={moving || curtain === 'lifting' || (twistMode && visited.includes(index))} onClick={() => selectPlayer(index)}>{label}</button>
             );
             return (
               <input className="ladder-player" key={index} aria-label={`${defaultName(index)} 이름`} placeholder={defaultName(index)}
@@ -199,7 +200,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             );
             const label = revealed ? value.trim() || String(index + 1) : '미공개';
             return (
-              <span key={index} title={revealed ? label : undefined} className={`ladder-result${revealed && !moving && path?.end === index ? ' selected' : ''}`}>{label}</span>
+              <span key={index} title={revealed ? label : undefined} className={`ladder-result${occupied.has(index) ? ' occupied' : ''}${revealed && !moving && path?.end === index ? ' selected' : ''}`}>{label}{occupied.has(index) && <span className="ladder-occupied-mark" aria-label="도착 완료"> ✓</span>}</span>
             );
           })}
         </div>
