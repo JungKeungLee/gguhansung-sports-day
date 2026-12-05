@@ -27,12 +27,12 @@ export const PINBALL_MAPS: MapInfo[] = [
 ];
 export const mapInfo = (id: MapId) => PINBALL_MAPS.find((m) => m.id === id)!;
 
-// 결승 병목: 왼쪽 경사판에 직접 고정된 플리퍼. 입구 바로 위에서 수평~위쪽으로 왕복.
+// 결승 병목: 왼쪽 경사판에 직접 고정된 플리퍼. 입구 바로 위에서 위쪽 안전 각도로 왕복.
 // 벽에 붙은 축의 360도 회전은 벽을 관통하므로 안쪽 안전 각도만 사용한다.
 export const FIN_ROTOR = {
-  len: 72, thick: 14,
+  len: 144, thick: 14,
   height: 55, plateHalf: 9, mountInset: 2,
-  minAngle: -Math.PI / 3, maxAngle: 0,
+  minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 긴 막대가 반대편 벽을 막지 않도록 최소 상승각 유지
   omega: 3.2,
 };
 
