@@ -6,7 +6,7 @@ import { type BallRecord, type BallSpec, ballLabel, orderSameStep } from './entr
 import { type SkillKind, type SkillState, SKILL_KINDS, PinballSkills, assignSkills } from './skills';
 import { type EventKind, EVENT_KINDS, MAP_EVENTS, PinballEvents } from './events';
 import { GateBurst } from './gateBurst';
-import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, finishFlipVelocity, outsideFinishFunnel } from './maps';
+import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, finishFlipVelocity, outsideFinishFunnel, WALL_ROTOR, type WallRotorDirection, wallRotorAngle, wallRotorContact } from './maps';
 
 // Phaser 에 포함된 Matter.js (신규 라이브러리 아님)
 const M = (Phaser.Physics.Matter as unknown as { Matter: { Body: typeof MatterJS.Body; Bodies: typeof MatterJS.Bodies; Sleeping: { set(b: MatterJS.BodyType, s: boolean): void } } }).Matter;
@@ -20,6 +20,9 @@ const BALL_R = 13;             // 공 반지름 (지름 26px)
 const PIN_R = 7;
 const PIN_LAYER_HEIGHT = 800;
 const PIN_LAYER_PADDING = 40;
+const WALL_ROTOR_BUCKET = 96;
+const WALL_ROTOR_COOLDOWN = 180;
+const WALL_ROTOR_REACH = WALL_ROTOR.length / 2 + WALL_ROTOR.thickness / 2 + BALL_R;
 const WALL = 40;
 
 // ───── 단일 출발 입구 (공 지름 기준) ─────
@@ -61,14 +64,18 @@ const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, �
 
 // ───── 출발 분산 구역·결승 입구 배치 (게임 씬과 맵 미리보기가 같은 함수 사용 → 배치 일치) ─────
 type LayoutRect = (x: number, y: number, w: number, h: number, deg: number, kind: 'plate' | 'wall') => void;
-/** 출발 공간 아래 분산 구역: 엇갈린 핀 3줄 + 벽 반사판 */
-function layoutStartSpread(rect: LayoutRect, pin: (x: number, y: number) => void): void {
+type LayoutWallRotor = (x: number, y: number, inward: WallRotorDirection) => void;
+function layoutWallRotors(y: number, rotor: LayoutWallRotor): void {
+  const left = WALL + WALL_ROTOR.inset;
+  rotor(left, y, 1);
+  rotor(W - left, y, -1);
+}
+
+/** 출발 공간 아래 분산 구역: 엇갈린 핀 + 벽 쪽 회전체 */
+function layoutStartSpread(rotor: LayoutWallRotor, pin: (x: number, y: number) => void): void {
   let row = 0;
   for (let y = START_BOTTOM + 50; y < MAP_DY + 380; y += 84, row++) {
-    if (row % 2 === 0) {
-      rect(WALL + 22, y - 42, 56, 8, 32, 'plate');
-      rect(W - WALL - 22, y - 42, 56, 8, -32, 'plate');
-    }
+    if (row % 2 === 0) layoutWallRotors(y - 42, rotor);
     for (let x = WALL + 46 + (row % 2 ? 32 : 0); x < W - WALL - 30; x += 64) pin(x, y);
   }
 }
@@ -103,11 +110,13 @@ export function pinballPreview(mapId: MapId, seed = 1): PinballPreview {
   const shapes: PreviewShape[] = [];
   const rect = (x: number, y: number, w: number, h: number, deg: number, color: number) => { shapes.push({ k: 'rect', x, y, w, h, deg, color }); };
   const rotor = (x: number, y: number, len: number, _o: number, arms = 1, thick = 16) => { shapes.push({ k: 'rotor', x, y, len, arms, thick }); };
+  const wallRotor: LayoutWallRotor = (x, y, inward) => rotor(x, y, WALL_ROTOR.length, inward, 1, WALL_ROTOR.thickness);
   const flipper = (x: number, y: number, railX: number, railY: number, len: number, thick: number) => { shapes.push({ k: 'flipper', x, y, railX, railY, len, thick, angle: finishFlipperAngle(0) }); };
   rect(WALL / 2, H / 2, WALL, H, 0, theme.wall);
   rect(W - WALL / 2, H / 2, WALL, H, 0, theme.wall);
   rect(W / 2, H - WALL / 2, W, WALL, 0, theme.wall);
-  layoutStartSpread((x, y, w, h, deg, kind) => rect(x, y, w, h, deg, theme[kind]), (x, y) => { shapes.push({ k: 'pin', x, y, r: PIN_R, color: theme.pin }); });
+  layoutStartSpread(wallRotor, (x, y) => { shapes.push({ k: 'pin', x, y, r: PIN_R, color: theme.pin }); });
+  layoutWallRotors(FIN_TOP - 42, wallRotor);
   layoutFinishGate((x, y, w, h, deg, kind) => rect(x, y, w, h, deg, theme[kind]), flipper);
   const dy = MAP_DY;
   buildPinballMap(mapId, {
@@ -115,6 +124,7 @@ export function pinballPreview(mapId: MapId, seed = 1): PinballPreview {
     rect: (x, y, w, h, deg, color) => rect(x, y + dy, w, h, deg, color ?? theme.plate),
     pin: (x, y, r = PIN_R) => { shapes.push({ k: 'pin', x, y: y + dy, r, color: theme.pin }); },
     bumper: (x, y, r = 18) => { shapes.push({ k: 'bumper', x, y: y + dy, r }); },
+    wallRotor: (x, y, inward) => wallRotor(x, y + dy, inward),
     rotor: (x, y, len, o, arms, thick) => rotor(x, y + dy, len, o, arms, thick),
     portal: (ax, ay, bx, by, color) => { shapes.push({ k: 'portal', ax, ay: ay + dy, bx, by: by + dy, color }); },
   });
@@ -134,10 +144,12 @@ interface BallState {
   anchor: { x: number; y: number; t: number }; // 끼임 판단 기준점
   record: BallRecord;
   portalReadyAt: number;
+  wallRotorReadyAt: number;
   removed: boolean;            // 완주 후 물리 바디 제거됨
   skill: SkillState;           // 구슬 고유 스킬 (경기 중 고정)
 }
 
+interface WallRotor { x: number; y: number; inward: WallRotorDirection; view: Phaser.GameObjects.Container }
 interface Rotor { body: MatterJS.BodyType; omega: number; view: Phaser.GameObjects.Container }
 interface Portal { ax: number; ay: number; bx: number; by: number; color: number }
 
@@ -165,6 +177,8 @@ export class PinballScene extends Phaser.Scene {
   private theme: MapTheme;
   private mapRng: Rng;
   private rotors: Rotor[] = [];
+  private readonly wallRotors: WallRotor[] = [];
+  private readonly wallRotorBuckets = new Map<number, WallRotor[]>();
   private finishFlipper: { x: number; y: number; len: number; sweep: number; body: MatterJS.BodyType; view: Phaser.GameObjects.Container } | null = null;
   private portals: Portal[] = [];
   private speedCap = 0;
@@ -266,7 +280,7 @@ export class PinballScene extends Phaser.Scene {
 
   /** 출발 공간 아래 분산 구역 → 동시에 떨어진 공이 맵 전체 폭으로 퍼짐 */
   private buildStartSpread(): void {
-    layoutStartSpread((x, y, w, h, deg, kind) => this.staticRect(x, y, w, h, deg, this.theme[kind]), (x, y) => this.addPin(x, y, PIN_R, this.phys.pin));
+    layoutStartSpread((x, y, inward) => this.addWallRotor(x, y, inward), (x, y) => this.addPin(x, y, PIN_R, this.phys.pin));
   }
 
   /** 결승: 회전축이 왼쪽 경사판에 실제로 고정된 단일 날개. 입구는 막지 않음. */
@@ -323,6 +337,7 @@ export class PinballScene extends Phaser.Scene {
     this.staticRect(W / 2, H - WALL / 2, W, WALL, 0, this.theme.wall);
     this.buildStartSpread();
     this.buildFinishGate();
+    layoutWallRotors(FIN_TOP - 42, (x, y, inward) => this.addWallRotor(x, y, inward));
     const t = this.theme;
     const dy = MAP_DY; // 맵 좌표 → 실제 좌표
     const api: MapApi = {
@@ -336,6 +351,7 @@ export class PinballScene extends Phaser.Scene {
         graphics.fillStyle(t.plate).fillCircle(x, localY, r).lineStyle(3, t.accent, 0.75).strokeCircle(x, localY, r)
           .fillStyle(0xffffff, 0.16).fillCircle(x - r * 0.3, localY - r * 0.3, r * 0.3);
       },
+      wallRotor: (x, y, inward) => this.addWallRotor(x, y + dy, inward),
       rotor: (x, y, len, omega, arms = 1, thick = 16) => this.addRotor(x, y + dy, len, omega, arms, thick),
       portal: (ax, ay, bx, by, color) => this.addPortal({ ax, ay: ay + dy, bx, by: by + dy, color }),
     };
@@ -348,6 +364,40 @@ export class PinballScene extends Phaser.Scene {
       graphics.destroy();
     }
     this.pinLayers.clear();
+  }
+
+  /** 벽을 향해 공을 끼우는 고체 판 대신, 닿을 때 안쪽으로만 미는 회전체. */
+  private addWallRotor(x: number, y: number, inward: WallRotorDirection): void {
+    const view = this.add.container(x, y).setDepth(2);
+    view.add(this.add.rectangle(0, 0, WALL_ROTOR.length, WALL_ROTOR.thickness, this.theme.accent)
+      .setStrokeStyle(2, this.theme.stroke));
+    view.add(this.add.circle(0, 0, 5, this.theme.stroke));
+    view.setRotation(wallRotorAngle(0, inward));
+    const rotor = { x, y, inward, view };
+    this.wallRotors.push(rotor);
+    const bucket = Math.floor(y / WALL_ROTOR_BUCKET);
+    const group = this.wallRotorBuckets.get(bucket);
+    if (group) group.push(rotor);
+    else this.wallRotorBuckets.set(bucket, [rotor]);
+  }
+
+  private deflectFromWall(b: BallState, x: number, y: number, cos: number, sin: number): void {
+    const edge = WALL + WALL_ROTOR.inset + WALL_ROTOR_REACH;
+    if ((x > edge && x < W - edge) || this.elapsed < b.wallRotorReadyAt) return;
+    const first = Math.floor((y - WALL_ROTOR_REACH) / WALL_ROTOR_BUCKET);
+    const last = Math.floor((y + WALL_ROTOR_REACH) / WALL_ROTOR_BUCKET);
+    for (let i = first; i <= last; i++) {
+      const group = this.wallRotorBuckets.get(i);
+      if (!group) continue;
+      for (const rotor of group) {
+        if (!wallRotorContact(x - rotor.x, y - rotor.y, cos, sin * rotor.inward, BALL_R)) continue;
+        wake(b.go.body);
+        const { x: vx, y: vy } = b.go.body.velocity;
+        b.go.setVelocity(rotor.inward * Math.max(4, rotor.inward * vx), Math.max(1.5, vy));
+        b.wallRotorReadyAt = this.elapsed + WALL_ROTOR_COOLDOWN;
+        return;
+      }
+    }
   }
 
   /** 회전 장애물: 실제 물리 바디(정적 + 매 스텝 각도·각속도 갱신 → 공을 실제로 밀어냄) */
@@ -453,7 +503,7 @@ export class PinballScene extends Phaser.Scene {
       }) as unknown as MatterBall;
       const label = ballLabel(spec);
       this.balls.push({
-        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 5, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, removed: false, skill: skills[specIdx],
+        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 5, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, wallRotorReadyAt: 0, removed: false, skill: skills[specIdx],
         record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
       });
     });
@@ -520,6 +570,7 @@ export class PinballScene extends Phaser.Scene {
       this.acc %= STEP_MS;
     }
     for (const r of this.rotors) r.view.setRotation(r.body.angle);
+    for (const r of this.wallRotors) r.view.setRotation(wallRotorAngle(this.elapsed, r.inward));
     if (this.finishFlipper) {
       this.finishFlipper.view.setRotation(this.finishFlipper.body.angle);
       this.finishFlipper.view.setAlpha(1);
@@ -610,6 +661,8 @@ export class PinballScene extends Phaser.Scene {
     this.hazards.tick(this.elapsed); // 랜덤 이벤트: 게임 시간 기준 발생·진행·종료
     this.skillSys.beginStep();
     const crossed: BallState[] = [];
+    const rotorAngle = wallRotorAngle(this.elapsed, 1);
+    const rotorCos = Math.cos(rotorAngle), rotorSin = Math.sin(rotorAngle);
     const queueStalled = this.elapsed - this.lastFinishPass > 3000; // 결승 줄이 3초 이상 멈춤
     for (const b of this.balls) {
       if (b.removed) continue;
@@ -618,6 +671,7 @@ export class PinballScene extends Phaser.Scene {
         continue; // 복귀한 스텝에서는 완주 판정 금지
       }
       const { x, y } = b.go;
+      this.deflectFromWall(b, x, y, rotorCos, rotorSin);
       // 휴면: 결승 대기 구역의 정지 더미만 (입구 바로 위 흐름 구간과 그 밖의 맵에서는 항상 깨어 있음)
       const ff = this.finishFlipper; // 회전 막대 반경 안 공은 휴면 금지 (정적 바디는 휴면 공을 깨우지 못해 막대가 공을 통과하는 것 방지)
       if (b.go.body.isSleeping && (y < QUEUE_TOP || y > FIN_GATE_Y - FLOW_BAND || (ff && Math.hypot(x - ff.x, y - ff.y) < ff.sweep + BALL_R + 6))) wake(b.go.body);

@@ -98,12 +98,29 @@ export function mapPhysics(id: MapId): { ball: number; pin: number; plate: numbe
 }
 
 /** 맵 생성용 API (씬이 구현) */
+export const WALL_ROTOR = { inset: 34, length: 40, thickness: 8, turnMs: 2600 };
+export type WallRotorDirection = 1 | -1;
+
+export function wallRotorAngle(elapsed: number, inward: WallRotorDirection): number {
+  return inward * (Math.PI / 5 + elapsed * 2 * Math.PI / WALL_ROTOR.turnMs);
+}
+
+export function wallRotorContact(dx: number, dy: number, cos: number, sin: number, ballRadius: number): boolean {
+  const half = WALL_ROTOR.length / 2;
+  const radius = ballRadius + WALL_ROTOR.thickness / 2;
+  const along = dx * cos + dy * sin;
+  const nearest = Math.max(-half, Math.min(half, along));
+  const x = dx - nearest * cos, y = dy - nearest * sin;
+  return x * x + y * y <= radius * radius;
+}
+
 export interface MapApi {
   W: number; H: number; WALL: number; FINISH_Y: number;
   rng: Rng;                                   // 맵 전용 난수 (공 출발 배치 난수와 분리)
   rect(x: number, y: number, w: number, h: number, angleDeg: number, color?: number): void;
   pin(x: number, y: number, r?: number): void;
   bumper(x: number, y: number, r?: number): void;
+  wallRotor(x: number, y: number, inward: WallRotorDirection): void;
   rotor(x: number, y: number, len: number, omega: number, arms?: number, thick?: number): void; // omega: rad/s (게임 시간)
   portal(ax: number, ay: number, bx: number, by: number, color: number): void;
 }
@@ -118,7 +135,7 @@ type Rect = [number, number, number, number]; // x0, x1, y0, y1
 const inZones = (zones: Zone[], x: number, y: number) => zones.some((z) => Math.hypot(x - z.x, y - z.y) < z.r);
 const inRects = (rects: Rect[], x: number, y: number) => rects.some(([x0, x1, y0, y1]) => x >= x0 && x <= x1 && y >= y0 && y <= y1);
 
-/** 엇갈린 핀 격자 (기본 맵과 같은 간격). deflect: 벽 반사판으로 벽 타고 내려가는 지름길 차단 */
+/** 엇갈린 핀 격자 (기본 맵과 같은 간격). deflect: 벽 쪽 회전체로 공을 안으로 밀어줌 */
 function pinField(api: MapApi, y0: number, y1: number, opts: { step?: number; zones?: Zone[]; rects?: Rect[]; deflect?: boolean } = {}): void {
   const { W, WALL } = api;
   const step = opts.step ?? 84;
@@ -126,8 +143,10 @@ function pinField(api: MapApi, y0: number, y1: number, opts: { step?: number; zo
   for (let y = y0; y <= y1; y += step, row++) {
     const off = row % 2 ? 32 : 0;
     if (opts.deflect && row % 2 === 0) {
-      if (!inZones(opts.zones ?? [], WALL + 22, y - 42)) api.rect(WALL + 22, y - 42, 56, 8, 32);
-      if (!inZones(opts.zones ?? [], W - WALL - 22, y - 42)) api.rect(W - WALL - 22, y - 42, 56, 8, -32);
+      const left = WALL + WALL_ROTOR.inset;
+      const right = W - left;
+      if (!inZones(opts.zones ?? [], left, y - 42)) api.wallRotor(left, y - 42, 1);
+      if (!inZones(opts.zones ?? [], right, y - 42)) api.wallRotor(right, y - 42, -1);
     }
     for (let x = WALL + 46 + off; x < W - WALL - 30; x += 64) if (!inZones(opts.zones ?? [], x, y) && !inRects(opts.rects ?? [], x, y)) api.pin(x, y);
   }

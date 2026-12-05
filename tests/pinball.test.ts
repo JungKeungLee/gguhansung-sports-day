@@ -180,6 +180,7 @@ describe('기본 핀볼 회전체 배치', () => {
     buildPinballMap('basic', {
       W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
       rect: (_x,_y,w) => { plates.push(w); },
+      wallRotor: () => {},
       pin: (x,y) => { pins.push({x,y}); },
       rotor: (x,y,len,w,arms = 1) => { rotors.push({x,y,len,w,arms}); },
       bumper: () => {}, portal: () => {},
@@ -188,7 +189,7 @@ describe('기본 핀볼 회전체 배치', () => {
     expect(rotors.every(r => r.arms === 2)).toBe(true);
     expect(rotors.some(r => r.w < 0)).toBe(true);
     expect(rotors.some(r => r.w > 0)).toBe(true);
-    expect(plates.every(w => w <= 56)).toBe(true);
+    expect(plates).toEqual([]);
     for (const r of rotors) {
       expect(Math.min(r.x - 40, 760 - r.x) - r.len / 2).toBeGreaterThan(32);
       for (const p of pins) expect(Math.hypot(p.x-r.x,p.y-r.y)).toBeGreaterThanOrEqual(r.len/2+42);
