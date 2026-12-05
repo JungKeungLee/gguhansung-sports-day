@@ -198,7 +198,12 @@ export class PinballScene extends Phaser.Scene {
       viewW: PB_VIEW_W, viewH: PB_VIEW_H, midY: [midY - 250, midY + 250],
       wake: (b) => wake(b.go.body),
       isFree: (x, y, r) => this.hazards.isFree(x, y, r),
-      teleport: (b, x, y, color) => this.teleport(b as unknown as BallState, { ax: b.go.x, ay: b.go.y, bx: x, by: y, color }, false, false), // 블랙홀이 자체(재사용) 효과 표시
+      teleport: (b, x, y, color) => {
+        const ball = b as unknown as BallState;
+        const moved = this.teleport(ball, { ax: b.go.x, ay: b.go.y, bx: x, by: y, color }, false, false);
+        if (moved) this.focusHole(ball);
+        return moved;
+      },
       dry: qa === 'off', force: qa === 'blast' || qa === 'hole' || qa === 'wind' ? qa : null,
     });
     if (import.meta.env.DEV && new URLSearchParams(location.search).get('pbev')) (window as unknown as { __pbSkills?: unknown }).__pbSkills = this.skillSys;
@@ -428,7 +433,7 @@ export class PinballScene extends Phaser.Scene {
     this.hazards?.draw(this.elapsed);
     this.skillSys?.draw(this.elapsed);
     this.gate?.draw(this.elapsed);
-    this.updateCamera(delta * this.speed);
+    this.updateCamera(Math.min(delta, 100));
     this.updateLabels();
     this.tickTimer -= delta;
     if (this.tickTimer <= 0) {
@@ -551,34 +556,67 @@ export class PinballScene extends Phaser.Scene {
     return true;
   }
 
-  /**
-   * 카메라(세로만): 출발 구역 → 선두 공(미완주 중 가장 아래) 추적 → 첫 완주 후 결승선 부근 고정. 우승 방식과 무관하게 동일.
-   * 추적 대상 교체는 0.4초 안정화(새 선두가 120px 이상 앞서면 즉시), 이동은 지수 감쇠 + 속도 상한 → 순간이동·역주행에도 화면이 튀지 않음
-   */
-  private camTarget: BallState | null = null;
-  private camCand: BallState | null = null;
-  private camCandSince = 0;
+  // 방송 중계 카메라: 물리/난수에는 영향을 주지 않는 실시간 연출.
+  private camClock = 0;
+  private camEvent: BallState | null = null;
+  private camEventKind: 'hole' | 'lift' | null = null;
+  private camEventHold = 0;
+  private camEventTravel = 0;
+  private camSeenGate = -1;
+  private camNormalStart = 0;
+
+  private focusHole(ball: BallState): void {
+    if (this.camEventKind === 'hole' && this.camEvent && !this.camEvent.removed) return;
+    this.camEvent = ball;
+    this.camEventKind = 'hole';
+    this.camEventHold = 0;
+    this.camEventTravel = 0;
+  }
+
   private updateCamera(delta: number): void {
     if (!this.running && this.elapsed === 0) return;
+    this.camClock += delta;
     const cam = this.cameras.main;
-    const maxScroll = H - PB_VIEW_H;
-    let target: number;
-    if (this.finishedCount > 0) {
-      target = Phaser.Math.Clamp(FINISH_Y - PB_VIEW_H * 0.72, 0, maxScroll); // 깔때기·회전 막대·입구·판정선이 보이게 고정
-    } else {
-      let lead: BallState | null = null;
-      for (const b of this.balls) if (!b.removed && (!lead || b.go.y > lead.go.y)) lead = b;
-      if (!lead) return;
-      const cur = this.camTarget;
-      if (!cur || cur.removed) { this.camTarget = lead; this.camCand = null; }
-      else if (lead !== cur) {
-        if (lead !== this.camCand) { this.camCand = lead; this.camCandSince = this.elapsed; }
-        if (lead.go.y - cur.go.y > 120 || this.elapsed - this.camCandSince > 400) { this.camTarget = lead; this.camCand = null; }
-      } else this.camCand = null;
-      target = Phaser.Math.Clamp(this.camTarget!.go.y - PB_VIEW_H * 0.58, 0, maxScroll); // 선두가 화면 중앙보다 약간 아래 (출발 직후엔 0 → 출발 구역)
-    }
+    const clamp = (y: number) => Phaser.Math.Clamp(y, 0, H - PB_VIEW_H);
+    const finish = clamp(FINISH_Y - PB_VIEW_H * 0.72);
+    const active = this.balls.filter(b => !b.removed).sort((a,b) => b.go.y - a.go.y);
+    const lead = active[0];
+    let target = finish;
+    if (lead) {
+      const normal = this.finishedCount > 0 ? finish : clamp(lead.go.y - PB_VIEW_H * 0.58);
+      const event = this.gate?.stats.events[this.gate.stats.events.length - 1];
+      if (event && event.t !== this.camSeenGate && event.kind !== 'hole' &&
+          this.elapsed - event.t < 1800 && this.camEventKind !== 'hole') {
+        const lifted = active.find(b => b.go.y > FIN_GATE_Y - 1000 && b.go.body.velocity.y < -3);
+        if (lifted) {
+          this.camSeenGate = event.t;
+          this.camEvent = lifted;
+          this.camEventKind = 'lift';
+          this.camEventHold = this.camEventTravel = 0;
+        }
+      }
+      if (this.camEvent && !this.camEvent.removed) {
+        target = clamp(this.camEvent.go.y - PB_VIEW_H * 0.5);
+        this.camEventTravel += delta;
+        if (Math.abs(target - cam.scrollY) < 140 || this.camEventTravel > 2500) this.camEventHold += delta;
+        if (this.camEventHold >= (this.camEventKind === 'hole' ? 3000 : 2200)) {
+          this.camEvent = null; this.camEventKind = null; this.camNormalStart = this.camClock;
+        }
+      } else {
+        if (this.camEvent) { this.camNormalStart = this.camClock; }
+        this.camEvent = null; this.camEventKind = null;
+        const phase = (this.camClock - this.camNormalStart) % 11000;
+        const rear = active[active.length - 1];
+        const middle = active[Math.floor(active.length / 2)];
+        const focus = phase >= 9500 ? rear : middle;
+        const away = clamp(focus.go.y - PB_VIEW_H * 0.5);
+        const lastFew = this.finishedCount > 0 && active.length <= 3;
+        target = lastFew ? clamp(rear.go.y - PB_VIEW_H * 0.5) :
+          phase >= 7500 && Math.abs(away - normal) > 420 ? away : normal;
+      }
+    } else { this.camEvent = null; this.camEventKind = null; }
     const step = (target - cam.scrollY) * (1 - Math.exp(-delta * 0.004));
-    const cap = 1.6 * delta; // 최대 1.6px/ms(게임 시간) — 공 최고 낙하 속도(≈0.9px/ms)보다 빠르고 순간이동 거리는 부드럽게
+    const cap = 2.5 * delta;
     cam.scrollY += Phaser.Math.Clamp(step, -cap, cap);
   }
 }
