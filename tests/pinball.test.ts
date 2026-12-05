@@ -141,8 +141,8 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
       expect(map.theme.accent).toBeGreaterThan(0);
     }
   });
-  it('결승 입구 왼쪽에 고정, 두 배 길이로 안전 각도에서 왕복', async () => {
-    const { finishFlipperMount, finishFlipperAngle, FIN_ROTOR } = await import('../src/pinball/maps');
+  it('결승 입구 왼쪽에 고정, 두 배 길이로 360도 회전하고 안전 구간에서만 충돌', async () => {
+    const { finishFlipperMount, finishFlipperAngle, finishFlipperSolid, FIN_ROTOR } = await import('../src/pinball/maps');
     const width = 800, gap = 46, gateY = 5287;
     const f = finishFlipperMount(width, gap, gateY, 45);
     expect(gateY - f.y).toBe(55);
@@ -150,8 +150,13 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
     expect(f.len).toBe(144);
     expect(finishFlipperAngle(0)).toBeCloseTo(FIN_ROTOR.maxAngle);
     const period = 2 * Math.PI / FIN_ROTOR.omega * 1000;
-    expect(finishFlipperAngle(period / 2)).toBeCloseTo(FIN_ROTOR.minAngle);
-    expect(finishFlipperAngle(period)).toBeCloseTo(FIN_ROTOR.maxAngle);
+    expect(finishFlipperAngle(period / 2)).toBeCloseTo(FIN_ROTOR.start - Math.PI);
+    expect(finishFlipperAngle(period)).toBeCloseTo(FIN_ROTOR.start - 2 * Math.PI);
+    expect(finishFlipperSolid(FIN_ROTOR.start)).toBe(true);
+    expect(finishFlipperSolid(FIN_ROTOR.start - 2 * Math.PI)).toBe(true);
+    expect(finishFlipperSolid(0)).toBe(false);
+    expect(finishFlipperSolid(Math.PI)).toBe(false);
+    expect(finishFlipperSolid(-Math.PI / 2)).toBe(false);
     for (let a = FIN_ROTOR.minAngle; a <= FIN_ROTOR.maxAngle; a += 0.01) {
       for (const along of [0, f.len]) for (const side of [-1, 1]) {
         const x = f.x + Math.cos(a) * along - Math.sin(a) * side * f.thick / 2;
