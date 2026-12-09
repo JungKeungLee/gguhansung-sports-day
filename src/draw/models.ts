@@ -163,7 +163,7 @@ export function makeCannon(scene: T.Scene) {
   return barrel;
 }
 
-export function makeBall(character: CharDef, geometry: T.SphereGeometry, index: number): T.Mesh {
+export function makeBall(character: Pick<CharDef, 'name' | 'color'>, geometry: T.SphereGeometry, index: number): T.Mesh {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;

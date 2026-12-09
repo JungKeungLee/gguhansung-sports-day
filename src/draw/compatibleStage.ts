@@ -1,6 +1,5 @@
-import type { CharDef } from '../game/types';
 import type { SfxName } from '../ui/sound';
-import type { DrawMode, DrawStage } from './stage';
+import type { DrawEntry, DrawMode, DrawStage } from './stage';
 
 interface Cue { at: number; label: string; effect?: SfxName }
 
@@ -18,7 +17,7 @@ const cannonCues: Cue[] = [
   { at: 4350, label: '당첨 확인' },
 ];
 
-function makeBall(character: CharDef) {
+function makeBall(character: DrawEntry) {
   const ball = document.createElement('span');
   ball.className = 'compatible-ball';
   ball.textContent = character.name;
@@ -44,8 +43,8 @@ export function createCompatibleStage(host: HTMLElement, mode: DrawMode, onRevea
 
   const cues = mode === 'lotto' ? lottoCues : cannonCues;
   const timers: number[] = [];
-  const balls = new Map<CharDef['id'], HTMLElement>();
-  const roster = new Map<CharDef['id'], CharDef>();
+  const balls = new Map<DrawEntry['id'], HTMLElement>();
+  const roster = new Map<DrawEntry['id'], DrawEntry>();
   let display: HTMLElement | undefined;
 
   function clear() {

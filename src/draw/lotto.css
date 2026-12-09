@@ -1,0 +1,50 @@
+.draw-lotto .draw-canvas {
+  display: grid;
+  place-items: center;
+  padding: 0 0 76px;
+  container-type: size;
+  background: #14131d;
+}
+.lotto-photo { position: relative; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; }
+.lotto-photo > img { display: block; width: 100%; height: 100%; object-fit: fill; }
+.lotto-chamber { position: absolute; left: 30%; top: 11%; width: 29%; height: 37%; overflow: hidden; border-radius: 50%; pointer-events: none; }
+.lotto-chamber i {
+  position: absolute; left: var(--rest-x); top: var(--rest-y); width: 13%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 30% 23%, #fff7e7, var(--ball-color) 40%, #372145 100%);
+  box-shadow: 0 2px 4px #161026aa;
+}
+.lotto-mixing .lotto-chamber i { animation: lotto-airflow .55s var(--orbit-delay) linear infinite; }
+@keyframes lotto-airflow {
+  0% { transform: translate(0, 0); }
+  30% { transform: translate(calc(155% * var(--orbit-turn)), -210%); }
+  70% { transform: translate(calc(-120% * var(--orbit-turn)), -80%); }
+  100% { transform: translate(0, 0); }
+}
+.lotto-drawn-ball {
+  position: absolute; width: clamp(40px, 7%, 79px); aspect-ratio: 1; border: 2px solid #fff0c9; border-radius: 50%; z-index: 3;
+  color: #432a31; font-size: clamp(22px, 4vw, 44px); font-weight: 900;
+  background: radial-gradient(circle at 29% 23%, #fffdf1, #ffda84 50%, #995130 95%); box-shadow: 0 5px 16px #080719c2;
+}
+.lotto-ball-ready { cursor: pointer; outline: 3px solid #fff2bd; outline-offset: 4px; box-shadow: 0 0 29px #ffbd5d; }
+.lotto-ball-ready:focus-visible { outline: 3px solid white; }
+.draw-custom-balls { margin: 8px 0 12px; }
+.draw-custom-balls form { display: flex; gap: 6px; }
+.draw-custom-balls input {
+  flex: 1; width: 0; min-width: 0; padding: 8px; border-radius: 8px;
+  border: 1px solid var(--draw-border); background: #211520; color: #fff5ec; font: inherit; font-size: 14px;
+}
+.draw-custom-balls ul { display: flex; flex-wrap: wrap; gap: 5px; padding: 0; margin: 7px 0 0; list-style: none; }
+.draw-custom-balls li { display: flex; align-items: center; gap: 3px; min-width: 0; padding: 2px 6px; border-radius: 6px; background: #4b2d48; font-size: 13px; }
+.draw-custom-balls li span { overflow-wrap: anywhere; }
+.draw-custom-balls li button { color: #ffd3dc; border: 0; background: transparent; padding: 2px 4px; font: inherit; }
+.draw-custom-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #211122; background: #f2c3ff; font-weight: 900; }
+@media (prefers-reduced-motion: reduce) { .lotto-mixing .lotto-chamber i { animation: none; } }
+.lotto-photo-tray {
+  position: absolute; display: flex; gap: 2%; align-items: center;
+  left: 22%; top: 75%; width: 22%; height: 7%; pointer-events: none;
+}
+.lotto-photo-tray span {
+  display: grid; place-items: center; width: 15%; aspect-ratio: 1; border-radius: 50%;
+  background: radial-gradient(circle at 30% 20%, #fff5d7, #e4a945 50%, #81512d);
+  color: #42272b; font-size: clamp(8px, 1.3vw, 15px); font-weight: 900; box-shadow: 0 2px 5px #000a;
+}

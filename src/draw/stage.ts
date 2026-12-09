@@ -1,5 +1,5 @@
 import * as T from 'three';
-import type { CharDef, CharId } from '../game/types';
+import type { CharDef } from '../game/types';
 import type { SfxName } from '../ui/sound';
 import {
   ballRadius, cannonDirection, cannonMuzzle, cannonPivot, cannonRest,
@@ -8,14 +8,15 @@ import {
 import { createParticles } from './particles';
 
 export type DrawMode = 'lotto' | 'cannon';
+export type DrawEntry = Pick<CharDef, 'name' | 'color'> & { id: string };
 export interface DrawStage {
-  setRoster: (characters: CharDef[]) => void;
-  play: (id: CharId) => void;
+  setRoster: (characters: DrawEntry[]) => void;
+  play: (id: string) => void;
   dispose: () => void;
 }
 
 interface Ball {
-  id: CharId;
+  id: string;
   mesh: T.Mesh<T.BufferGeometry, T.MeshPhysicalMaterial>;
   velocity: T.Vector3;
   removed: boolean;
@@ -179,7 +180,7 @@ export function createStage(host: HTMLDivElement, mode: DrawMode, onReveal: () =
   observer.observe(host);
   resize();
 
-  function resetBalls(characters: CharDef[]) {
+  function resetBalls(characters: DrawEntry[]) {
     particles.clear();
     shot = null;
     display = null;

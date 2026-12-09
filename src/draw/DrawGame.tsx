@@ -1,15 +1,23 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CHARACTERS } from '../game/characters';
-import type { CharDef, CharId } from '../game/types';
+import type { CharId } from '../game/types';
 import { Avatar } from '../ui/Avatar';
 import { toggleSelect, canStart } from '../ui/selection';
 import { SoundPanel } from '../ui/SoundPanel';
 import { initAudio, playSfx, sfx } from '../ui/sound';
 import { copyToClipboard } from '../pinball/result';
 import { drawOne } from './lot';
-import { createStage, type DrawMode, type DrawStage } from './stage';
+import { createStage, type DrawEntry, type DrawMode, type DrawStage } from './stage';
 import { createCompatibleStage } from './compatibleStage';
+import { createLottoStage } from './lottoStage';
 import './draw.css';
+import './lotto.css';
+
+function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
+  const character = CHARACTERS.find(({ id }) => id === entry.id);
+  return character ? <Avatar def={character} size={size} />
+    : <span className="draw-custom-icon" aria-hidden="true">{entry.name.slice(0, 1)}</span>;
+}
 
 export const drawTitles = { lotto: '로또 추첨기', cannon: '대포 추첨기' };
 
@@ -20,23 +28,30 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const root = useRef<HTMLElement>(null);
   const canvasHost = useRef<HTMLDivElement>(null);
   const stage = useRef<DrawStage | null>(null);
-  const pending = useRef<CharDef | null>(null);
+  const pending = useRef<DrawEntry | null>(null);
   const [soundOpen, setSoundOpen] = useState(false);
+  const [extraBalls, setExtraBalls] = useState<DrawEntry[]>([]);
+  const [ballName, setBallName] = useState('');
+  const nextBall = useRef(0);
   const [ready, setReady] = useState(false);
   const [compatible, setCompatible] = useState(false);
   const [winnerLimit, setWinnerLimit] = useState(3);
   const [automatic, setAutomatic] = useState(false);
-  const [winners, setWinners] = useState<CharDef[]>([]);
+  const [winners, setWinners] = useState<DrawEntry[]>([]);
   const [phase, setPhase] = useState('');
   const [copied, setCopied] = useState('');
   const [fullMessage, setFullMessage] = useState('');
   const [isFull, setIsFull] = useState(false);
-  const roster = CHARACTERS.filter((character) => selected.includes(character.id));
+  const roster = useMemo(() => [
+    ...CHARACTERS.filter((character) => selected.includes(character.id)),
+    ...extraBalls,
+  ], [selected, extraBalls]);
+  const canDraw = mode === 'lotto' ? roster.length > 0 : canStart(selected);
   const limit = Math.min(winnerLimit, roster.length);
   const done = limit > 0 && winners.length >= limit;
   const locked = Boolean(phase || winners.length);
   const lastWinner = winners.at(-1);
-  const remainingRef = useRef<CharDef[]>([]);
+  const remainingRef = useRef<DrawEntry[]>([]);
   remainingRef.current = roster.filter((character) => !winners.includes(character));
 
   useEffect(() => {
@@ -68,7 +83,9 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
       setCompatible(true);
       return fallback;
     };
-    try {
+    if (mode === 'lotto') {
+      instance = createLottoStage(host, reveal, changePhase);
+    } else try {
       instance = createStage(host, mode, reveal, changePhase, () => {
         queueMicrotask(() => {
           if (!mounted) return;
@@ -92,8 +109,8 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   }, [mode]);
 
   useEffect(() => {
-    stage.current?.setRoster(CHARACTERS.filter((character) => selected.includes(character.id)));
-  }, [selected, ready]);
+    stage.current?.setRoster(roster);
+  }, [roster, ready]);
 
   useEffect(() => {
     const update = () => setIsFull(document.fullscreenElement === root.current);
@@ -102,7 +119,7 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   }, []);
 
   function startDraw() {
-    if (!stage.current || !ready || pending.current || done || !canStart(selected)) return;
+    if (!stage.current || !ready || pending.current || done || !canDraw) return;
     const winner = drawOne(roster.filter((character) => !winners.includes(character)));
     pending.current = winner;
     initAudio();
@@ -110,7 +127,7 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   }
 
   useEffect(() => {
-    if (!automatic || phase || done || !ready || !canStart(selected)) return;
+    if (!automatic || phase || done || !ready || !canDraw) return;
     const timer = window.setTimeout(startDraw, winners.length ? 1800 : 250);
     return () => window.clearTimeout(timer);
   });
@@ -147,17 +164,17 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
       </header>
       <div className="draw-layout">
         <div className="draw-arena">
-          <div className="draw-canvas" ref={canvasHost} aria-hidden="true" />
-          <div className="draw-progress">{winners.length} / {limit}명 추첨</div>
+          <div className="draw-canvas" ref={canvasHost} aria-hidden={mode === 'cannon' || undefined} />
+          <div className="draw-progress">{winners.length} / {limit}{mode === 'lotto' ? '개 공개' : '명 추첨'}</div>
           {fullMessage && <div className="draw-notice" role="status">{fullMessage}</div>}
           {compatible && <div className="draw-notice" role="status" title="이 환경에서 WebGL을 사용할 수 없어 호환 화면을 표시합니다.">호환 모드</div>}
           <div className="draw-status" aria-live="polite">
             {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase}</div>
-              : lastWinner && <div key={winners.length} className="draw-winner"><Avatar def={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.name}</b></div></div>}
+              : lastWinner && <div key={winners.length} className="draw-winner"><EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.name}</b></div></div>}
           </div>
           <div className="draw-controls">
-            <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canStart(selected)} onClick={startDraw}>{mode === 'lotto' ? '공 추첨' : '공 발사'}</button>
-            <button className="btn ghost" aria-pressed={automatic && !done} disabled={done || (!automatic && (!ready || !canStart(selected)))} onClick={() => setAutomatic(!automatic)}>{automatic && !done ? '자동 중지' : '자동 연속'}</button>
+            <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canDraw} onClick={startDraw}>{mode === 'lotto' ? '공 추첨' : '공 발사'}</button>
+            <button className="btn ghost" aria-pressed={automatic && !done} disabled={done || (!automatic && (!ready || !canDraw))} onClick={() => setAutomatic(!automatic)}>{automatic && !done ? '자동 중지' : '자동 연속'}</button>
             <button className="btn ghost" disabled={!locked && !automatic} onClick={reset}>{done ? '다시 시작' : '초기화'}</button>
           </div>
         </div>
@@ -176,19 +193,42 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
               <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect(CHARACTERS.map(({ id }) => id))}>전체 선택</button>
               <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect([])}>전체 해제</button>
             </div>
-            <label className="draw-limit">당첨 인원
+            {mode === 'lotto' && (
+              <div className="draw-custom-balls">
+                <form onSubmit={(event) => {
+                  event.preventDefault();
+                  const name = ballName.trim();
+                  if (!name || locked || automatic) return;
+                  const id = `custom-${nextBall.current++}`;
+                  setExtraBalls((previous) => [...previous, { id, name, color: '#9f8ce4' }]);
+                  setBallName('');
+                }}>
+                  <input value={ballName} maxLength={32} placeholder="이름 또는 닉네임" aria-label="추가할 공 이름"
+                    onChange={(event) => setBallName(event.target.value)} disabled={locked || automatic} />
+                  <button className="btn ghost" disabled={locked || automatic || !ballName.trim()}>공 추가</button>
+                </form>
+                {extraBalls.length > 0 && (
+                  <ul aria-label="추가한 공">
+                    {extraBalls.map(({ id, name }) => <li key={id}><span>{name}</span>
+                      <button type="button" aria-label={`${name} 공 제거`} disabled={locked || automatic}
+                        onClick={() => setExtraBalls((previous) => previous.filter((entry) => entry.id !== id))}>×</button></li>)}
+                  </ul>
+                )}
+              </div>
+            )}
+            <label className="draw-limit">{mode === 'lotto' ? '추첨 개수' : '당첨 인원'}
               <select value={limit} disabled={locked || automatic || !roster.length} onChange={(event) => setWinnerLimit(Number(event.target.value))}>
-                {!roster.length && <option value={0}>0명</option>}
-                {roster.map((character, index) => <option key={character.id} value={index + 1}>{index + 1}명</option>)}
+                {!roster.length && <option value={0}>{mode === 'lotto' ? '0개' : '0명'}</option>}
+                {roster.map((character, index) => <option key={character.id} value={index + 1}>{index + 1}{mode === 'lotto' ? '개' : '명'}</option>)}
               </select>
             </label>
-            {!canStart(selected) && <p className="draw-hint">참가자를 2명 이상 선택하세요.</p>}
+            {!canDraw && <p className="draw-hint">{mode === 'lotto' ? '참가자를 선택하거나 공을 추가하세요.' : '참가자를 2명 이상 선택하세요.'}</p>}
           </div>
           <div className="draw-panel draw-ranking">
             <div className="draw-panel-heading"><h2>당첨 순위</h2>
               <button className="btn ghost" disabled={!winners.length} onClick={async () => setCopied(await copyToClipboard(winners.map(({ name }, index) => `${index + 1}위 ${name}`).join('\n')) ? '복사됨' : '복사 실패')}>{copied || '복사'}</button>
             </div>
-            <ol>{winners.map((winner, index) => <li key={winner.id}><b>{index + 1}위</b><Avatar def={winner} size={37} />{winner.name}</li>)}</ol>
+            <ol>{winners.map((winner, index) => <li key={winner.id}><b>{index + 1}위</b><EntryAvatar entry={winner} size={37} />{winner.name}</li>)}</ol>
             {done && <p role="status">추첨 완료</p>}
           </div>
         </aside>
