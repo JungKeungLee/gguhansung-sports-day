@@ -24,32 +24,32 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
 
       <div className="home-cards">
         <button type="button" className="event-card run" onClick={onRun100}>
-          <img className="ec-art" src={assetUrl(GATE_IMAGES.finish)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          <div className="ec-visual" aria-hidden="true"><img className="ec-art" src={assetUrl(GATE_IMAGES.finish)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /></div>
           <div className="ec-title">🏃 100m 달리기</div>
-          <div className="ec-desc">스킬·필살기·장애물, 그리고 도망가는 결승선!<br />자동으로 달리는 대환장 레이스</div>
+          <div className="ec-desc">스킬과 장애물을 뚫고<br />도망가는 결승선을 잡으세요.</div>
           <div className="ec-go">참가 선수 고르기 ▶</div>
         </button>
         <button type="button" className="event-card pinball" onClick={onPinball}>
           <div className="ec-ribbon">NEW</div>
-          <div className="ec-ball">🎱</div>
+          <div className="ec-visual" aria-hidden="true"><div className="ec-ball">🎱</div></div>
           <div className="ec-title">🎱 핀볼 레이스</div>
-          <div className="ec-desc">닉네임 공들이 핀을 튕기며 내려오는<br />운에 맡기는 물리 레이스!</div>
+          <div className="ec-desc">핀을 튕겨 내려오는<br />닉네임 공의 레이스!</div>
           <div className="ec-go">참가자 입력 ▶</div>
         </button>
         <button type="button" className="event-card ladder" onClick={onLadder}>
-          <div className="ec-ladder" aria-hidden="true" />
+          <div className="ec-visual" aria-hidden="true"><div className="ec-ladder" aria-hidden="true" /></div>
           <div className="ec-title">사다리타기</div>
-          <div className="ec-desc">최대 12명까지 등록하고<br />사다리를 따라 결과를 확인하세요.</div>
+          <div className="ec-desc">최대 12명이 함께<br />사다리를 타고 결과를 확인해요.</div>
           <div className="ec-go">사다리 만들기 ▶</div>
         </button>
         <button type="button" className="event-card lotto" onClick={() => onDraw('lotto')}>
-          <div className="ec-draw-art" aria-hidden="true"><i>01</i><i>07</i><i>10</i></div>
+          <div className="ec-visual" aria-hidden="true"><div className="ec-draw-art" aria-hidden="true"><i>01</i><i>07</i><i>10</i></div></div>
           <div className="ec-title">로또 추첨기</div>
           <div className="ec-desc">유리 추첨통에서<br />당첨 공을 뽑아요.</div>
           <div className="ec-go">로또 추첨 ▶</div>
         </button>
         <button type="button" className="event-card cannon" onClick={() => onDraw('cannon')}>
-          <div className="ec-cannon-art" aria-hidden="true"><i /><i /></div>
+          <div className="ec-visual" aria-hidden="true"><div className="ec-cannon-art" aria-hidden="true"><i /><i /></div></div>
           <div className="ec-title">대포 추첨기</div>
           <div className="ec-desc">대포를 쏘아<br />당첨 공을 확인하세요.</div>
           <div className="ec-go">대포 추첨 ▶</div>

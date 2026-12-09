@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BALLS, MAX_NAME_LEN } from '../pinball/entries';
-import { startSoopConnection } from '../pinball/soopConnection';
-import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
+import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, isValidSoopName, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
 
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
@@ -12,6 +11,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   manualBalls: number;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const connectionRequest = useRef<AbortController | null>(null);
   const active = useRef<(() => void)[]>([]);
   const searchRequest = useRef<AbortController | null>(null);
   const manual = useRef(manualBalls);
@@ -28,9 +28,10 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const collected = countSoopBalls(entries);
   const pending = Object.values(entries.donors).filter(donor => donor.pendingBalls > 0).length;
-  const invalidName = rows.some(row => !row.name.trim());
+  const invalidName = rows.some(row => !isValidSoopName(row.name));
 
   useEffect(() => () => {
+    connectionRequest.current?.abort();
     active.current.forEach(stop => stop());
     searchRequest.current?.abort();
     setEntries(clearPendingNames);
@@ -63,22 +64,36 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
   const threshold = Number(balloonInput);
   const validThreshold = Number.isSafeInteger(threshold) && threshold >= 1;
 
-  function start() {
-    if (active.current.length || !channels.length || !validThreshold) return;
+  async function start() {
+    if (connectionRequest.current || active.current.length || !channels.length || !validThreshold) return;
+    const request = new AbortController();
+    connectionRequest.current = request;
     if (rules.balloonsPerBall !== threshold) setEntries(clearBalloonRemainders);
     const applied = { ...rules, balloonsPerBall: threshold };
     setRules(applied);
     setSaveStatus('');
     setRunning(true);
-    active.current = channels.map(({ id }) => startSoopConnection(id,
-      event => {
-        const manualCount = manual.current;
-        setEntries(current => collectSoopEvent(current, event, applied, manualCount));
-      },
-      status => setStatuses(current => ({ ...current, [id]: status }))));
+    try {
+      const { startSoopConnection } = await import('../pinball/soopConnection');
+      if (request.signal.aborted) return;
+      active.current = channels.map(({ id }) => startSoopConnection(id,
+        event => {
+          const manualCount = manual.current;
+          setEntries(current => collectSoopEvent(current, event, applied, manualCount));
+        },
+        status => setStatuses(current => ({ ...current, [id]: status }))));
+    } catch {
+      if (request.signal.aborted) return;
+      stop();
+      setSaveStatus('SOOP 연결 모듈을 불러오지 못했어요. 다시 시도해 주세요.');
+    } finally {
+      if (connectionRequest.current === request) connectionRequest.current = null;
+    }
   }
 
   function stop() {
+    connectionRequest.current?.abort();
+    connectionRequest.current = null;
     active.current.forEach(disconnect => disconnect());
     active.current = [];
     setRunning(false);
@@ -159,7 +174,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
 
         <div className="pb-soop-row">
           {running ? <button type="button" className="btn small" onClick={stop}>수집 종료</button>
-            : <button type="button" className="btn small primary" disabled={!channels.length || !validThreshold} onClick={start}>수집 시작</button>}
+            : <button type="button" className="btn small primary" disabled={!channels.length || !validThreshold} onClick={() => void start()}>수집 시작</button>}
           <button type="button" className="btn small ghost" disabled={invalidName} onClick={save}>목록 저장</button>
           <button type="button" className="btn small ghost" onClick={reset}>목록 초기화</button>
         </div>

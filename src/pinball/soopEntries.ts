@@ -55,6 +55,11 @@ function collectDonation(state: SoopEntries, donorId: string, count: number, rul
   };
 }
 
+export function isValidSoopName(name: string): boolean {
+  const trimmed = name.trim();
+  return trimmed.length > 0 && trimmed.length <= MAX_NAME_LEN && !/[*,\r\n\uFFFD]/.test(trimmed);
+}
+
 export function collectSoopEvent(state: SoopEntries, event: SoopEvent, rules: SoopRules, manualBalls: number): SoopEntries {
   // SOOP can append a numbered session to a chat sender ID.
   const userId = event.userId.trim().toLowerCase().replace(/\(\d+\)$/, '');
@@ -64,8 +69,8 @@ export function collectSoopEvent(state: SoopEntries, event: SoopEvent, rules: So
 
   const donor = state.donors[donorId];
   if (!donor?.pendingBalls) return state;
-  const name = event.message.trim();
-  if (!name || name.length > MAX_NAME_LEN || /[*,\r\n]/.test(name)) return state;
+  const name = event.message.trim().normalize('NFC');
+  if (!isValidSoopName(name)) return state;
 
   const available = Math.max(0, MAX_BALLS - countSoopBalls(state) - manualBalls);
   const gained = Math.min(donor.pendingBalls, available);
@@ -119,7 +124,7 @@ export function restoreSoopEntries(): SoopEntries {
     for (const row of rows) {
       if (!row || typeof row.id !== 'string' || !row.id.startsWith('[') || participants[row.id] ||
           typeof row.userId !== 'string' || !row.userId || typeof row.name !== 'string' ||
-          !row.name.trim() || row.name.length > MAX_NAME_LEN ||
+          !isValidSoopName(row.name) ||
           !Number.isInteger(row.count) || row.count < 1 || total + row.count > MAX_BALLS) continue;
       participants[row.id] = { id: row.id, userId: row.userId, name: row.name, count: row.count };
       total += row.count;

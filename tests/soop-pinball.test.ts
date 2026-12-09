@@ -30,6 +30,13 @@ describe('SOOP 핀볼 참가 공', () => {
     expect(collectSoopEvent(stopped, chat, rules, 0)).toBe(stopped);
   });
 
+  it('한글과 이모지를 보존하고 깨진 문자는 다음 채팅을 기다린다', () => {
+    const pending = collectSoopEvent(emptySoopEntries, donation, rules, 0);
+    expect(collectSoopEvent(pending, { ...chat, message: '깨\uFFFD짐' }, rules, 0)).toBe(pending);
+    const state = collectSoopEvent(pending, { ...chat, message: '한글🎱'.normalize('NFD') }, rules, 0);
+    expect(Object.values(state.participants)).toMatchObject([{ name: '한글🎱', count: 10 }]);
+  });
+
   it('누적 모드에서 사용자의 6개와 6개를 모아 다음 이름에 공 하나를 배정한다', () => {
     const first = collectSoopEvent(emptySoopEntries, { ...donation, count: 6 }, rules, 0);
     expect(collectSoopEvent(first, chat, rules, 0)).toBe(first);

@@ -6,6 +6,7 @@ import { toggleSelect } from '../ui/selection';
 import { SoundPanel } from '../ui/SoundPanel';
 import { initAudio, playSfx, sfx } from '../ui/sound';
 import { buildEntries, MAX_BALLS } from '../pinball/entries';
+import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { copyToClipboard } from '../pinball/result';
 import { drawOne } from './lot';
 import type { DrawEntry, DrawMode, DrawStage } from './stage';
@@ -45,16 +46,10 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const [fullMessage, setFullMessage] = useState('');
   const [isFull, setIsFull] = useState(false);
   const { roster, errors, total } = useMemo(() => {
-    const memberErrors: string[] = [];
-    const members = CHARACTERS.filter(({ id }) => selected.includes(id)).flatMap(({ id, name }) => {
-      const count = (memberCounts[id] ?? '1').trim();
-      if (!/^\d+$/.test(count) || Number(count) < 1) {
-        memberErrors.push(`${name}: 공 개수는 1 이상의 숫자로 입력해주세요.`);
-        return [];
-      }
-      return [{ name, count: Number(count) }];
-    });
-    const parsed = buildEntries(members, extraNames, memberErrors, mode === 'lotto' ? 1 : 2);
+    const picks: MemberPick = {};
+    for (const id of selected) picks[id] = { on: true, count: memberCounts[id] ?? '1' };
+    const members = memberLines(picks);
+    const parsed = buildEntries(members.lines, extraNames, members.errors, mode === 'lotto' ? 1 : 2);
     return {
       errors: parsed.errors,
       total: parsed.total,

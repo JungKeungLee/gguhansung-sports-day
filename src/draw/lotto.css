@@ -5,7 +5,7 @@
   container-type: size;
   background: #14131d;
 }
-.lotto-photo { position: relative; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; }
+.lotto-photo { position: relative; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; container-type: inline-size; }
 .lotto-photo > img { display: block; width: 100%; height: 100%; object-fit: fill; }
 .lotto-chamber { position: absolute; left: 30%; top: 11%; width: 29%; height: 37%; overflow: hidden; border-radius: 50%; pointer-events: none; }
 .lotto-chamber i {
@@ -21,20 +21,27 @@
   100% { transform: translate(0, 0); }
 }
 .lotto-drawn-ball {
-  position: absolute; width: clamp(40px, 7%, 79px); aspect-ratio: 1; border: 2px solid #fff0c9; border-radius: 50%; z-index: 3;
-  color: #432a31; font-size: clamp(22px, 4vw, 44px); font-weight: 900;
-  background: radial-gradient(circle at 29% 23%, #fffdf1, #ffda84 50%, #995130 95%); box-shadow: 0 5px 16px #080719c2;
+  position: absolute; width: max(44px, 3.77cqw); height: max(44px, 3.77cqw);
+  border: 0; padding: 0; border-radius: 50%; z-index: 3;
+  background: transparent; display: grid; place-items: center;
 }
-.lotto-ball-ready { cursor: pointer; outline: 3px solid #fff2bd; outline-offset: 4px; box-shadow: 0 0 29px #ffbd5d; }
-.lotto-ball-ready:focus-visible { outline: 3px solid white; }
+.lotto-drawn-face {
+  display: grid; place-items: center; width: 3.77cqw; height: 3.77cqw;
+  border-radius: 50%; color: #432a31; font-size: 2.2cqw; font-weight: 900;
+  background: radial-gradient(circle at 29% 23%, #fffdf1, #ffda84 50%, #995130 95%);
+  box-shadow: 0 3px 7px #080719c2;
+}
+.lotto-ball-ready { cursor: pointer; }
+.lotto-ball-ready .lotto-drawn-face { outline: 2px solid #fff2bd; outline-offset: 2px; box-shadow: 0 0 14px #ffbd5d; }
+.lotto-ball-ready:focus-visible { outline: 2px solid white; }
 .draw-custom-icon { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #211122; background: #f2c3ff; font-weight: 900; }
 @media (prefers-reduced-motion: reduce) { .lotto-mixing .lotto-chamber i { animation: none; } }
 .lotto-photo-tray {
   position: absolute; display: flex; gap: 2%; align-items: center;
-  left: 22%; top: 75%; width: 22%; height: 7%; pointer-events: none;
+  left: 20%; top: 73%; width: 27%; height: 7%; pointer-events: none;
 }
 .lotto-photo-tray span {
-  display: grid; place-items: center; width: 15%; aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center; width: 3.77cqw; height: 3.77cqw; flex: none; border-radius: 50%;
   background: radial-gradient(circle at 30% 20%, #fff5d7, #e4a945 50%, #81512d);
   color: #42272b; font-size: clamp(8px, 1.3vw, 15px); font-weight: 900; box-shadow: 0 2px 5px #000a;
 }
