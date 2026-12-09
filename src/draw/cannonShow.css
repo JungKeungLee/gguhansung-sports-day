@@ -1,0 +1,29 @@
+.draw-cannon .draw-canvas { display: grid; place-items: center; container-type: size; background: #0c1022; }
+.cannon-show { position: relative; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; isolation: isolate; overflow: hidden; }
+.cannon-show > img, .cannon-show-flight { position: absolute; inset: 0; width: 100%; height: 100%; }
+.cannon-show > img { object-fit: fill; }
+.cannon-show-flight { pointer-events: none; }
+.cannon-show-flash {
+  position: absolute; left: 32%; top: 44%; width: 23%; aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; opacity: 0;
+  background: radial-gradient(#fff8d5, #ffd37bdd 16%, #ef9e5e77 26%, #abb4d74d 41%, transparent 69%);
+}
+.cannon-show-ball {
+  position: absolute; width: 9%; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+  color: #241333; font-size: clamp(12px, 2.5vw, 34px); font-weight: 950; font-variant-numeric: tabular-nums;
+  background: radial-gradient(circle at 32% 26%, #fffefa, var(--shell) 49%, #28264e 97%);
+  box-shadow: inset 0 0 0 1px #fffb, 0 7px 17px #030414d9; text-shadow: 0 1px 1px #fffd;
+  transition: filter .22s, box-shadow .1s, color .15s; text-align: center;
+}
+.cannon-ball-lit {
+  outline: 2px solid #fff2ba; outline-offset: 3px;
+  box-shadow: 0 0 11px #fff2bd, 0 0 24px #ffd06e, 0 0 54px #f9c65baf;
+}
+.cannon-ball-muted { filter: brightness(.49) saturate(.64); }
+.cannon-ball-featured { z-index: 2; }
+.cannon-ball-revealed { font-size: clamp(8px, 1.1vw, 18px); line-height: 1; overflow-wrap: anywhere; padding: 0 5px; }
+.cannon-ball-lit::before {
+  content: ''; position: absolute; bottom: 45%; left: 50%; width: 145%; height: 350%;
+  transform: translateX(-50%); clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%);
+  background: linear-gradient(transparent, #ffe9a012 34%, #ffe8a457 100%); pointer-events: none;
+}
+.cannon-ball-featured::before { opacity: .35; }

@@ -7,11 +7,13 @@ import { SoundPanel } from '../ui/SoundPanel';
 import { initAudio, playSfx, sfx } from '../ui/sound';
 import { copyToClipboard } from '../pinball/result';
 import { drawOne } from './lot';
-import { createStage, type DrawEntry, type DrawMode, type DrawStage } from './stage';
-import { createCompatibleStage } from './compatibleStage';
+import type { DrawEntry, DrawMode, DrawStage } from './stage';
+import type { SfxName } from '../ui/sound';
+import { createCannonShow } from './cannonShow';
 import { createLottoStage } from './lottoStage';
 import './draw.css';
 import './lotto.css';
+import './cannonShow.css';
 
 function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
   const character = CHARACTERS.find(({ id }) => id === entry.id);
@@ -34,7 +36,6 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const [ballName, setBallName] = useState('');
   const nextBall = useRef(0);
   const [ready, setReady] = useState(false);
-  const [compatible, setCompatible] = useState(false);
   const [winnerLimit, setWinnerLimit] = useState(3);
   const [automatic, setAutomatic] = useState(false);
   const [winners, setWinners] = useState<DrawEntry[]>([]);
@@ -51,57 +52,30 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const done = limit > 0 && winners.length >= limit;
   const locked = Boolean(phase || winners.length);
   const lastWinner = winners.at(-1);
-  const remainingRef = useRef<DrawEntry[]>([]);
-  remainingRef.current = roster.filter((character) => !winners.includes(character));
-
   useEffect(() => {
     const host = canvasHost.current;
     if (!host) return;
-    let instance: DrawStage;
-    let mounted = true;
     const reveal = () => {
       const winner = pending.current;
       if (!winner) return;
       pending.current = null;
-      remainingRef.current = remainingRef.current.filter(({ id }) => id !== winner.id);
       sfx.winner();
       setCopied('');
       setWinners((previous) => [...previous, winner]);
       setPhase('');
     };
-    const changePhase: Parameters<typeof createStage>[3] = (label, effect) => {
+    const changePhase = (label: string, effect?: SfxName) => {
       setPhase(label);
       if (effect === 'ultimate') sfx.ult();
       else if (effect === 'start') sfx.go();
       else if (effect === 'skill') sfx.skill();
       else if (effect) playSfx(effect);
     };
-    const useCompatibleStage = () => {
-      host.replaceChildren();
-      const fallback = createCompatibleStage(host, mode, reveal, changePhase);
-      fallback.setRoster(remainingRef.current);
-      setCompatible(true);
-      return fallback;
-    };
-    if (mode === 'lotto') {
-      instance = createLottoStage(host, reveal, changePhase);
-    } else try {
-      instance = createStage(host, mode, reveal, changePhase, () => {
-        queueMicrotask(() => {
-          if (!mounted) return;
-          instance.dispose();
-          instance = useCompatibleStage();
-          stage.current = instance;
-          if (pending.current) instance.play(pending.current.id);
-        });
-      });
-    } catch {
-      instance = useCompatibleStage();
-    }
+    const instance = mode === 'lotto' ? createLottoStage(host, reveal, changePhase)
+      : createCannonShow(host, reveal, changePhase);
     stage.current = instance;
     setReady(true);
     return () => {
-      mounted = false;
       instance.dispose();
       stage.current = null;
       pending.current = null;
@@ -167,7 +141,6 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
           <div className="draw-canvas" ref={canvasHost} aria-hidden={mode === 'cannon' || undefined} />
           <div className="draw-progress">{winners.length} / {limit}{mode === 'lotto' ? '개 공개' : '명 추첨'}</div>
           {fullMessage && <div className="draw-notice" role="status">{fullMessage}</div>}
-          {compatible && <div className="draw-notice" role="status" title="이 환경에서 WebGL을 사용할 수 없어 호환 화면을 표시합니다.">호환 모드</div>}
           <div className="draw-status" aria-live="polite">
             {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase}</div>
               : lastWinner && <div key={winners.length} className="draw-winner"><EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.name}</b></div></div>}
