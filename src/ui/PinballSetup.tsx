@@ -1,55 +1,23 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
-import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL, buildEntries } from '../pinball/entries';
+import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { Avatar } from './Avatar';
 import { type MapId, PINBALL_MAPS } from '../pinball/maps';
-import { isValidSoopName, type SoopEntries } from '../pinball/soopEntries';
-import { SoopPinballPanel } from './SoopPinballPanel';
+import { useSoopBallInput, type SoopInputProps } from './useSoopBallInput';
 import { PinballMapPreview } from './PinballMapPreview';
 
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
-export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: {
-  soopEntries: SoopEntries; setSoopEntries: Dispatch<SetStateAction<SoopEntries>>;
+export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
   text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[], keepOrder: boolean) => void; onHome: () => void;
 }) {
   const members = useMemo(() => memberLines(picks), [picks]);
-  const collected = useMemo(() => Object.values(soopEntries.participants).filter(row => row.count > 0), [soopEntries.participants]);
-  const parsed = useMemo(() => {
-    const named = collected.map(row => ({ name: row.name.trim(), count: row.count }));
-    const errors = named.some(row => !isValidSoopName(row.name))
-      ? [...members.errors, 'SOOP 수집 참가자의 공 이름을 확인해 주세요'] : members.errors;
-    return buildEntries([...members.lines, ...named], text, errors);
-  }, [members, collected, text]);
-  const manualBalls = parsed.total - collected.reduce((sum, row) => sum + row.count, 0);
-  const collectedText = useMemo(() => collected.map(({ name, count }) => `${name.trim()}*${count}`).join('\n'), [collected]);
-  const separator = text && collectedText ? '\n' : '';
-  const visibleText = text + separator + collectedText;
-
-  function editNames(next: string) {
-    if (!collectedText) {
-      onText(next);
-    } else if (next.endsWith(separator + collectedText)) {
-      onText(next.slice(0, -(separator.length + collectedText.length)));
-    } else {
-      // Editing collected rows in the text box takes ownership of them as manual entries.
-      onText(next);
-      setSoopEntries(current => {
-        const participants = { ...current.participants };
-        for (const row of collected) {
-          const latest = participants[row.id];
-          if (!latest) continue;
-          const remaining = latest.count - row.count;
-          if (remaining > 0) participants[row.id] = { ...latest, count: remaining };
-          else delete participants[row.id];
-        }
-        return { ...current, participants };
-      });
-    }
-  }
+  const { parsed, manualBalls, visibleText, editNames } = useSoopBallInput(members, text, onText, soopEntries, setSoopEntries);
+  useEffect(() => { onManualCount(manualBalls); }, [manualBalls, onManualCount]);
+  useEffect(() => () => onManualCount(0), [onManualCount]);
 
   const setPick = (id: CharId, patch: Partial<{ on: boolean; count: string }>) =>
     onPicks({ ...picks, [id]: { on: false, count: '1', ...picks[id], ...patch } });
@@ -98,7 +66,7 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
             <button type="button" className="btn small ghost" onClick={() => onPicks(Object.fromEntries(CHARACTERS.map((c) => [c.id, { on: true, count: picks[c.id]?.count ?? '1' }])))}>전체 체크</button>
             <button type="button" className="btn small ghost" onClick={() => onPicks({})}>전체 해제</button>
           </div>
-          <SoopPinballPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualBalls} />
+          <div ref={onSoopSlot} />
         </section>
 
         <section className="pb-input">
