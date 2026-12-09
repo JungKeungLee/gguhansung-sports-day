@@ -200,3 +200,15 @@
   .compatible-mechanism .compatible-ball, .compatible-push .compatible-token, .draw-cannon .compatible-push .compatible-machine { animation: none; }
   .compatible-effects { display: none; }
 }
+.draw-member-pick { display: grid; grid-template-columns: minmax(0, 1fr) 2.8rem; gap: 3px; }
+.draw-member-pick .avatar { width: clamp(25px, 3vw, 40px); height: clamp(25px, 3vw, 40px); }
+.draw-member-pick input, .draw-custom-balls textarea {
+  min-width: 0; color: #fff5ec; background: #211520; border: 1px solid var(--draw-border); border-radius: 7px;
+  font: inherit; font-size: 13px;
+}
+.draw-member-pick input { padding: 3px; text-align: center; }
+.draw-member-pick input:disabled { opacity: .55; }
+.draw-custom-balls { margin: 10px 0; }
+.draw-custom-balls label { font-size: 14px; font-weight: 800; }
+.draw-custom-balls textarea { display: block; width: 100%; margin-top: 5px; padding: 7px; resize: vertical; }
+.draw-input-errors { margin: 7px 0 0; padding-left: 17px; font-size: 13px; color: #ffb9ac; }

@@ -65,13 +65,13 @@ export function parseLines(text: string): { lines: EntryLine[]; errors: string[]
  * 참가자 통합: 멤버 선택 줄(preset) + 자유 입력 텍스트 → 하나의 목록으로 공 생성.
  * 같은 이름은 출처와 관계없이 이어서 번호를 매기고, 최대 개수 등 검증도 합산 기준.
  */
-export function buildEntries(preset: EntryLine[], text: string, presetErrors: string[] = []): ParseResult {
+export function buildEntries(preset: EntryLine[], text: string, presetErrors: string[] = [], minBalls = MIN_BALLS): ParseResult {
   const parsed = parseLines(text);
   const lines = [...preset, ...parsed.lines];
   const errors = [...presetErrors, ...parsed.errors];
   const total = lines.reduce((s, l) => s + l.count, 0);
   if (total > MAX_BALLS) errors.push(`공은 최대 ${MAX_BALLS}개까지 가능해요 (현재 ${total}개)`);
-  else if (total > 0 && total < MIN_BALLS) errors.push(`공은 최소 ${MIN_BALLS}개가 필요해요`);
+  else if (total > 0 && total < minBalls) errors.push(`공은 최소 ${minBalls}개가 필요해요`);
 
   const nameTotals = new Map<string, number>();
   for (const l of lines) nameTotals.set(l.name, (nameTotals.get(l.name) ?? 0) + l.count);

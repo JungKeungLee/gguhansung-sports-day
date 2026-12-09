@@ -65,7 +65,14 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
       if (!winner || running) return;
       clear();
       running = true;
-      const entries = [...roster.values()];
+      // Stage space is limited. The draw uses the full roster before this display sample is built.
+      const entries = [...roster.values()].filter(({ id }) => id !== winnerId);
+      for (let index = 0; index < Math.min(9, entries.length); index++) {
+        const swap = index + Math.floor(Math.random() * (entries.length - index));
+        [entries[index], entries[swap]] = [entries[swap], entries[index]];
+      }
+      entries.splice(9);
+      entries.splice(Math.floor(Math.random() * (entries.length + 1)), 0, winner);
       const winnerIndex = entries.findIndex(({ id }) => id === winnerId);
       const origin = [32, 44];
       phase('장전 중', 'skill');
@@ -119,7 +126,7 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
               { left: '57%', top: '43%', transform: 'translate(-50%, -50%) scale(2.65) rotateY(360deg)' },
             ], 510, 'cubic-bezier(.16,1,.3,1)');
             later(390, () => {
-              ball.textContent = winner.name;
+              ball.textContent = winner.label;
               ball.classList.add('cannon-ball-revealed');
               roster.delete(winnerId);
               running = false;
