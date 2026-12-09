@@ -8,6 +8,7 @@ import { initAudio, playSfx, sfx } from '../ui/sound';
 import { copyToClipboard } from '../pinball/result';
 import { drawOne } from './lot';
 import { createStage, type DrawMode, type DrawStage } from './stage';
+import { createCompatibleStage } from './compatibleStage';
 import './draw.css';
 
 export const drawTitles = { lotto: '로또 추첨기', cannon: '대포 추첨기' };
@@ -22,7 +23,7 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const pending = useRef<CharDef | null>(null);
   const [soundOpen, setSoundOpen] = useState(false);
   const [ready, setReady] = useState(false);
-  const [unavailable, setUnavailable] = useState(false);
+  const [compatible, setCompatible] = useState(false);
   const [winnerLimit, setWinnerLimit] = useState(3);
   const [automatic, setAutomatic] = useState(false);
   const [winners, setWinners] = useState<CharDef[]>([]);
@@ -35,40 +36,55 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const done = limit > 0 && winners.length >= limit;
   const locked = Boolean(phase || winners.length);
   const lastWinner = winners.at(-1);
+  const remainingRef = useRef<CharDef[]>([]);
+  remainingRef.current = roster.filter((character) => !winners.includes(character));
 
   useEffect(() => {
     const host = canvasHost.current;
     if (!host) return;
     let instance: DrawStage;
+    let mounted = true;
+    const reveal = () => {
+      const winner = pending.current;
+      if (!winner) return;
+      pending.current = null;
+      remainingRef.current = remainingRef.current.filter(({ id }) => id !== winner.id);
+      sfx.winner();
+      setCopied('');
+      setWinners((previous) => [...previous, winner]);
+      setPhase('');
+    };
+    const changePhase: Parameters<typeof createStage>[3] = (label, effect) => {
+      setPhase(label);
+      if (effect === 'ultimate') sfx.ult();
+      else if (effect === 'start') sfx.go();
+      else if (effect === 'skill') sfx.skill();
+      else if (effect) playSfx(effect);
+    };
+    const useCompatibleStage = () => {
+      host.replaceChildren();
+      const fallback = createCompatibleStage(host, mode, reveal, changePhase);
+      fallback.setRoster(remainingRef.current);
+      setCompatible(true);
+      return fallback;
+    };
     try {
-      instance = createStage(host, mode, () => {
-        const winner = pending.current;
-        if (!winner) return;
-        pending.current = null;
-        sfx.winner();
-        setCopied('');
-        setWinners((previous) => [...previous, winner]);
-        setPhase('');
-      }, (label, effect) => {
-        setPhase(label);
-        if (effect === 'ultimate') sfx.ult();
-        else if (effect === 'start') sfx.go();
-        else if (effect === 'skill') sfx.skill();
-        else if (effect) playSfx(effect);
-      }, () => {
-        pending.current = null;
-        setAutomatic(false);
-        setPhase('');
-        setReady(false);
-        setUnavailable(true);
+      instance = createStage(host, mode, reveal, changePhase, () => {
+        queueMicrotask(() => {
+          if (!mounted) return;
+          instance.dispose();
+          instance = useCompatibleStage();
+          stage.current = instance;
+          if (pending.current) instance.play(pending.current.id);
+        });
       });
     } catch {
-      setUnavailable(true);
-      return;
+      instance = useCompatibleStage();
     }
     stage.current = instance;
     setReady(true);
     return () => {
+      mounted = false;
       instance.dispose();
       stage.current = null;
       pending.current = null;
@@ -134,7 +150,7 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
           <div className="draw-canvas" ref={canvasHost} aria-hidden="true" />
           <div className="draw-progress">{winners.length} / {limit}명 추첨</div>
           {fullMessage && <div className="draw-notice" role="status">{fullMessage}</div>}
-          {unavailable && <div className="draw-error" role="alert">3D 화면을 열 수 없습니다. 페이지를 새로고침해 주세요.</div>}
+          {compatible && <div className="draw-notice" role="status" title="이 환경에서 WebGL을 사용할 수 없어 호환 화면을 표시합니다.">호환 모드</div>}
           <div className="draw-status" aria-live="polite">
             {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase}</div>
               : lastWinner && <div key={winners.length} className="draw-winner"><Avatar def={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.name}</b></div></div>}
