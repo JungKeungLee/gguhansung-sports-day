@@ -1,7 +1,7 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
-import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL, buildEntries, parseLines } from '../pinball/entries';
+import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL, buildEntries } from '../pinball/entries';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { Avatar } from './Avatar';
 import { type MapId, PINBALL_MAPS } from '../pinball/maps';
@@ -17,8 +17,6 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[], keepOrder: boolean) => void; onHome: () => void;
 }) {
   const members = useMemo(() => memberLines(picks), [picks]);
-  const manualBalls = useMemo(() => [...members.lines, ...parseLines(text).lines]
-    .reduce((sum, row) => sum + row.count, 0), [members, text]);
   const collected = useMemo(() => Object.values(soopEntries.participants).filter(row => row.count > 0), [soopEntries.participants]);
   const parsed = useMemo(() => {
     const named = collected.map(row => ({ name: row.name.trim(), count: row.count }));
@@ -26,6 +24,7 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
       ? [...members.errors, 'SOOP 수집 참가자의 공 이름을 확인해 주세요'] : members.errors;
     return buildEntries([...members.lines, ...named], text, errors);
   }, [members, collected, text]);
+  const manualBalls = parsed.total - collected.reduce((sum, row) => sum + row.count, 0);
   const collectedText = useMemo(() => collected.map(({ name, count }) => `${name.trim()}*${count}`).join('\n'), [collected]);
   const separator = text && collectedText ? '\n' : '';
   const visibleText = text + separator + collectedText;

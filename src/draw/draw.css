@@ -1,4 +1,3 @@
-.draw-loading { position: fixed; inset: 0; display: grid; place-content: center; color: #ffd68b; }
 .draw-screen {
   --draw-gold: #f7d187;
   --draw-border: #81543b;

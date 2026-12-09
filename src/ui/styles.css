@@ -685,3 +685,5 @@ input.ladder-player::placeholder { color: #d8b6c3; }
   .home-cards .ec-ladder { bottom: 0; scale: none; transform: translateX(-50%) rotate(-13deg) scale(.36); transform-origin: center bottom; }
   .home-cards .ec-draw-art, .home-cards .ec-cannon-art { transform-origin: center bottom; }
 }
+
+.draw-loading { position: fixed; inset: 0; display: grid; place-content: center; color: #ffd68b; }
