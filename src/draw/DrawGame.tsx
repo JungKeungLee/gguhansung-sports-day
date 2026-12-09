@@ -24,7 +24,7 @@ function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
     : <span className="draw-custom-icon" aria-hidden="true">{entry.name.slice(0, 1)}</span>;
 }
 
-export const drawTitles = { lotto: '로또 추첨기', cannon: '대포 추첨기' };
+export const drawTitles = { lotto: '꾸한성 행운볼', cannon: '대포 추첨기' };
 
 export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoopEntries, onSoopSlot, onManualCount }: SoopInputProps & {
   mode: DrawMode; selected: CharId[]; onSelect: (ids: CharId[]) => void;
@@ -166,7 +166,7 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
               : lastWinner && <div key={winners.length} className="draw-winner"><EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.label}</b></div></div>}
           </div>
           <div className="draw-controls">
-            <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canDraw} onClick={startDraw}>{mode === 'lotto' ? '공 추첨' : '공 발사'}</button>
+            <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canDraw} onClick={startDraw}>{mode === 'lotto' ? '공 뽑기' : '공 발사'}</button>
             <button className="btn ghost" aria-pressed={automatic && !done} disabled={done || (!automatic && (!ready || !canDraw))} onClick={() => setAutomatic(!automatic)}>{automatic && !done ? '자동 중지' : '자동 연속'}</button>
             <button className="btn ghost" disabled={!locked && !automatic} onClick={reset}>{done ? '다시 시작' : '초기화'}</button>
           </div>

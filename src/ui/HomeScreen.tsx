@@ -44,9 +44,9 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
         </button>
         <button type="button" className="event-card lotto" onClick={() => onDraw('lotto')}>
           <div className="ec-visual" aria-hidden="true"><div className="ec-draw-art" aria-hidden="true"><i>01</i><i>07</i><i>10</i></div></div>
-          <div className="ec-title">로또 추첨기</div>
+          <div className="ec-title">꾸한성 행운볼</div>
           <div className="ec-desc">유리 추첨통에서<br />당첨 공을 뽑아요.</div>
-          <div className="ec-go">로또 추첨 ▶</div>
+          <div className="ec-go">공 뽑기 ▶</div>
         </button>
         <button type="button" className="event-card cannon" onClick={() => onDraw('cannon')}>
           <div className="ec-visual" aria-hidden="true"><div className="ec-cannon-art" aria-hidden="true"><i /><i /></div></div>
