@@ -645,3 +645,41 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .ladder-summary th, .ladder-summary td { padding: 8px 10px; border-bottom: 1px solid #794252; text-align: left; overflow-wrap: anywhere; }
 .ladder-summary thead { background: #341321; color: #ffd166; }
 .ladder-summary td { color: #ffe3a6; }
+
+/* Five events share the original home stage. */
+.home-cards { gap: 20px; }
+.home-cards .event-card { width: 327px; height: 408px; padding: 22px 12px; }
+.home-cards .ec-title { font-size: 38px; }
+.home-cards .ec-desc { font-size: 20px; min-height: 58px; }
+.home-cards .ec-go { font-size: 21px; padding-inline: 17px; }
+.event-card.lotto, .event-card.cannon { cursor: pointer; transition: transform .15s, box-shadow .15s; }
+.event-card.lotto:hover, .event-card.cannon:hover { transform: translateY(-6px); box-shadow: 0 16px 40px rgba(212,160,23,.35), inset 0 0 0 3px #c62828; }
+.ec-draw-art, .ec-cannon-art { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); width: 168px; height: 168px; }
+.ec-draw-art { border: 5px double #cbbbc9; border-radius: 50%; background: radial-gradient(circle at 27% 22%, #ffffff9c, #b6bcda35 24%, #372f4e77 63%, #9fb4d175); box-shadow: 0 19px 0 -10px #bc8640, 0 0 30px #a7c0ea45; }
+.ec-draw-art i { position: absolute; top: 48px; left: 24px; border-radius: 50%; width: 55px; height: 55px; display: grid; place-items: center; font-size: 23px; font-style: normal; font-weight: 900; color: #481a29; background: radial-gradient(circle at 30% 20%, #fff, #f9ba69 41%, #bd6934 82%); }
+.ec-draw-art i:nth-child(2) { left: 76px; top: 61px; background: radial-gradient(circle at 30% 20%, #fff, #ed91b9 41%, #ab4377 82%); }
+.ec-draw-art i:nth-child(3) { left: 50px; top: 100px; background: radial-gradient(circle at 30% 20%, #fff, #8fdef7 41%, #436aab 82%); }
+.ec-cannon-art i:first-child { position: absolute; width: 154px; height: 58px; left: 7px; top: 53px; transform: rotate(-24deg); border-radius: 24px 10px 10px 24px; border: 4px solid #9a5736; background: linear-gradient(#fff0ad, #b97728 34%, #fce3a1 50%, #633116 91%); }
+.ec-cannon-art i:first-child::after { content: ''; position: absolute; right: -7px; top: -9px; bottom: -9px; width: 29px; border-radius: 9px; background: linear-gradient(#fef3c3, #7f4429 85%); border: 3px solid #e7ae66; }
+.ec-cannon-art i:nth-child(2) { position: absolute; width: 84px; height: 84px; left: 17px; top: 82px; border: 10px ridge #d6a568; border-radius: 50%; background: radial-gradient(circle, #ffe4a4 0 17%, transparent 20%), repeating-conic-gradient(#302028 0 23deg, #ce9159 24deg 35deg); box-shadow: 0 6px 12px #16090e; }
+@media (max-width: 680px) and (orientation: portrait) {
+  .viewport:has(.home-screen) .stage { inset: 0; width: 100%; height: 100%; transform: none !important; }
+  .home-screen { display: block; padding: 55px 12px 20px; overflow-y: auto; }
+  .home-sound { top: 10px; right: 12px; font-size: 12px !important; }
+  .home-badge { font-size: 13px; padding: 4px 13px; }
+  .home-header .title-main { font-size: clamp(25px, 8vw, 48px); letter-spacing: -.04em; }
+  .home-intro { font-size: 13px; }
+  .home-parade { justify-content: center; gap: 1px; padding: 3px; margin-top: 16px; }
+  .home-parade .avatar { width: min(9vw, 42px) !important; height: min(9vw, 42px) !important; }
+  .home-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 15px; }
+  .home-cards .event-card { width: 100%; height: 141px; gap: 4px; border-width: 2px; border-radius: 15px; padding: 7px; }
+  .home-cards .ec-title { font-size: clamp(15px, 4.2vw, 24px); }
+  .home-cards .ec-desc, .home-cards .ec-ribbon { display: none; }
+  .home-cards .ec-go { font-size: 12px; margin-top: 0; padding: 4px 8px; border-radius: 5px; }
+  .home-cards .ec-art { top: 8px; height: 65px; }
+  .home-cards .ec-ball { top: 4px; font-size: 54px; }
+  .home-cards .ec-ladder { top: 3px; scale: .42; transform-origin: 50% 18%; }
+  .ec-draw-art, .ec-cannon-art { top: 6px; transform: translateX(-50%) scale(.41); transform-origin: top center; }
+  .viewport:has(.home-screen) .sound-panel { width: calc(100% - 28px); padding: 14px; }
+  .viewport:has(.home-screen) .sp-row { flex-wrap: wrap; font-size: 15px; }
+}

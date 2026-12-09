@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
 import type { Race } from '../game/sim/race';
@@ -17,9 +17,16 @@ import { restoreSoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
 
+import type { DrawMode } from '../draw/stage';
+import { CHARACTERS } from '../game/characters';
+
+const DrawGame = lazy(() => import('../draw/DrawGame').then((module) => ({ default: module.DrawGame })));
+const allCharacters = CHARACTERS.map(({ id }) => id);
+
 type Screen =
   | { kind: 'home' }
   | { kind: 'ladder' }
+  | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
   | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; keepOrder?: boolean }
   | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[] }
@@ -56,10 +63,10 @@ export function App() {
   useEffect(() => { installAudioUnlock(); }, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
-    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', select: 'main', race: 'race', result: 'victory', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
+    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'victory', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
     playBgm(map[screen.kind]);
   }, [screen.kind]);
-  const [lastLineup, setLastLineup] = useState<CharId[]>([]);
+  const [lastLineup, setLastLineup] = useState<CharId[]>();
   const [theme, setTheme] = useState<StadiumTheme>('day'); // 기본: 낮 경기장
 
   const start = (lineup: CharId[]) => {
@@ -68,11 +75,20 @@ export function App() {
     setScreen({ kind: 'race', lineup, seed: seedFromUrl() ?? randomSeed(), key: Date.now() });
   };
 
+  if (screen.kind === 'draw') {
+    return (
+      <Suspense fallback={<div className="draw-loading" role="status">3D 화면 준비 중…</div>}>
+        <DrawGame mode={screen.mode} selected={lastLineup ?? allCharacters} onSelect={setLastLineup}
+          onHome={() => setScreen({ kind: 'home' })} />
+      </Suspense>
+    );
+  }
+
   return (
     <div className="viewport">
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {screen.kind === 'home' && (
-          <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onSettings={() => setSoundOpen(true)} />
+          <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
         )}
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
@@ -89,7 +105,7 @@ export function App() {
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'select' && (
-          <SelectScreen initial={lastLineup} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
+          <SelectScreen initial={lastLineup ?? []} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'race' && (
           <RaceScreen

@@ -1,9 +1,10 @@
 import { CHARACTERS } from '../game/characters';
 import { GATE_IMAGES, assetUrl } from '../game/images';
+import type { DrawMode } from '../draw/stage';
 import { Avatar } from './Avatar';
 
 /** 운동회 메인 화면: 종목 선택 + 사운드 설정 */
-export function HomeScreen({ onRun100, onPinball, onLadder, onSettings }: { onRun100: () => void; onPinball: () => void; onLadder: () => void; onSettings: () => void }) {
+export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }: { onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
     <div className="home-screen">
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
@@ -40,6 +41,18 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onSettings }: { onRu
           <div className="ec-title">사다리타기</div>
           <div className="ec-desc">최대 12명까지 등록하고<br />사다리를 따라 결과를 확인하세요.</div>
           <div className="ec-go">사다리 만들기 ▶</div>
+        </button>
+        <button type="button" className="event-card lotto" onClick={() => onDraw('lotto')}>
+          <div className="ec-draw-art" aria-hidden="true"><i>01</i><i>07</i><i>10</i></div>
+          <div className="ec-title">로또 추첨기</div>
+          <div className="ec-desc">유리 추첨통에서<br />당첨 공을 뽑아요.</div>
+          <div className="ec-go">로또 추첨 ▶</div>
+        </button>
+        <button type="button" className="event-card cannon" onClick={() => onDraw('cannon')}>
+          <div className="ec-cannon-art" aria-hidden="true"><i /><i /></div>
+          <div className="ec-title">대포 추첨기</div>
+          <div className="ec-desc">대포를 쏘아<br />당첨 공을 확인하세요.</div>
+          <div className="ec-go">대포 추첨 ▶</div>
         </button>
       </div>
     </div>

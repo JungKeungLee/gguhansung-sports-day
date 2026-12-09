@@ -1,0 +1,221 @@
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { CHARACTERS } from '../game/characters';
+import type { CharId } from '../game/types';
+import { Avatar } from '../ui/Avatar';
+import { toggleSelect } from '../ui/selection';
+import { SoundPanel } from '../ui/SoundPanel';
+import { initAudio, playSfx, sfx } from '../ui/sound';
+import { buildEntries, MAX_BALLS } from '../pinball/entries';
+import { copyToClipboard } from '../pinball/result';
+import { drawOne } from './lot';
+import type { DrawEntry, DrawMode, DrawStage } from './stage';
+import type { SfxName } from '../ui/sound';
+import { createCannonShow } from './cannonShow';
+import { createLottoStage } from './lottoStage';
+import './draw.css';
+import './lotto.css';
+import './cannonShow.css';
+
+function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
+  const character = CHARACTERS.find(({ name }) => name === entry.name);
+  return character ? <Avatar def={character} size={size} />
+    : <span className="draw-custom-icon" aria-hidden="true">{entry.name.slice(0, 1)}</span>;
+}
+
+export const drawTitles = { lotto: '로또 추첨기', cannon: '대포 추첨기' };
+
+export function DrawGame({ mode, selected, onSelect, onHome }: {
+  mode: DrawMode; selected: CharId[]; onSelect: (ids: CharId[]) => void;
+  onHome: () => void;
+}) {
+  const root = useRef<HTMLElement>(null);
+  const canvasHost = useRef<HTMLDivElement>(null);
+  const stage = useRef<DrawStage | null>(null);
+  const pending = useRef<DrawEntry | null>(null);
+  const [soundOpen, setSoundOpen] = useState(false);
+  const [extraNames, setExtraNames] = useState('');
+  const [memberCounts, setMemberCounts] = useState<Partial<Record<CharId, string>>>({});
+  const namesId = useId();
+  const [ready, setReady] = useState(false);
+  const [winnerLimit, setWinnerLimit] = useState(3);
+  const [automatic, setAutomatic] = useState(false);
+  const [winners, setWinners] = useState<DrawEntry[]>([]);
+  const [phase, setPhase] = useState('');
+  const [copied, setCopied] = useState('');
+  const [fullMessage, setFullMessage] = useState('');
+  const [isFull, setIsFull] = useState(false);
+  const { roster, errors, total } = useMemo(() => {
+    const memberErrors: string[] = [];
+    const members = CHARACTERS.filter(({ id }) => selected.includes(id)).flatMap(({ id, name }) => {
+      const count = (memberCounts[id] ?? '1').trim();
+      if (!/^\d+$/.test(count) || Number(count) < 1) {
+        memberErrors.push(`${name}: 공 개수는 1 이상의 숫자로 입력해주세요.`);
+        return [];
+      }
+      return [{ name, count: Number(count) }];
+    });
+    const parsed = buildEntries(members, extraNames, memberErrors, mode === 'lotto' ? 1 : 2);
+    return {
+      errors: parsed.errors,
+      total: parsed.total,
+      roster: parsed.balls.map(({ id, name, ordinal, sameNameCount, color }) => ({
+        id, name, label: sameNameCount > 1 ? `${name} ${ordinal}번` : name,
+        color: CHARACTERS.find((character) => character.name === name)?.color
+          ?? `#${color.toString(16).padStart(6, '0')}`,
+      })),
+    };
+  }, [selected, memberCounts, extraNames, mode]);
+  const canDraw = roster.length > 0 && errors.length === 0;
+  const limit = Math.min(winnerLimit, roster.length);
+  const done = limit > 0 && winners.length >= limit;
+  const locked = Boolean(phase || winners.length);
+  const lastWinner = winners.at(-1);
+  useEffect(() => {
+    const host = canvasHost.current;
+    if (!host) return;
+    const reveal = () => {
+      const winner = pending.current;
+      if (!winner) return;
+      pending.current = null;
+      sfx.winner();
+      setCopied('');
+      setWinners((previous) => [...previous, winner]);
+      setPhase('');
+    };
+    const changePhase = (label: string, effect?: SfxName) => {
+      setPhase(label);
+      if (effect === 'ultimate') sfx.ult();
+      else if (effect === 'start') sfx.go();
+      else if (effect === 'skill') sfx.skill();
+      else if (effect) playSfx(effect);
+    };
+    const instance = mode === 'lotto' ? createLottoStage(host, reveal, changePhase)
+      : createCannonShow(host, reveal, changePhase);
+    stage.current = instance;
+    setReady(true);
+    return () => {
+      instance.dispose();
+      stage.current = null;
+      pending.current = null;
+    };
+  }, [mode]);
+
+  useEffect(() => {
+    stage.current?.setRoster(roster);
+  }, [roster, ready]);
+
+  useEffect(() => {
+    const update = () => setIsFull(document.fullscreenElement === root.current);
+    document.addEventListener('fullscreenchange', update);
+    return () => document.removeEventListener('fullscreenchange', update);
+  }, []);
+
+  function startDraw() {
+    if (!stage.current || !ready || pending.current || done || !canDraw) return;
+    const winner = drawOne(roster.filter((character) => !winners.includes(character)));
+    pending.current = winner;
+    initAudio();
+    stage.current.play(winner.id);
+  }
+
+  useEffect(() => {
+    if (!automatic || phase || done || !ready || !canDraw) return;
+    const timer = window.setTimeout(startDraw, winners.length ? 1800 : 250);
+    return () => window.clearTimeout(timer);
+  });
+
+  function reset() {
+    pending.current = null;
+    setAutomatic(false);
+    setWinners([]);
+    setPhase('');
+    setCopied('');
+    stage.current?.setRoster(roster);
+  }
+
+  async function fullscreen() {
+    setFullMessage('');
+    try {
+      if (document.fullscreenElement === root.current) await document.exitFullscreen();
+      else if (root.current?.requestFullscreen) await root.current.requestFullscreen();
+      else setFullMessage('이 브라우저에서 전체화면을 지원하지 않습니다.');
+    } catch {
+      setFullMessage('전체화면을 열 수 없습니다.');
+    }
+  }
+
+  return (
+    <section ref={root} className={`draw-screen draw-${mode}`}>
+      <header className="draw-header">
+        <button className="btn ghost" onClick={onHome}>← 메인</button>
+        <h1><span>꾸한성 대환장 운동회</span>{drawTitles[mode]}</h1>
+        <div>
+          <button className="btn ghost" aria-pressed={isFull} onClick={fullscreen}>{isFull ? '전체화면 닫기' : '전체화면'}</button>
+          <button className="btn ghost" onClick={() => setSoundOpen(true)}>사운드 설정</button>
+        </div>
+      </header>
+      <div className="draw-layout">
+        <div className="draw-arena">
+          <div className="draw-canvas" ref={canvasHost} aria-hidden={mode === 'cannon' || undefined} />
+          <div className="draw-progress">{winners.length} / {limit}{mode === 'lotto' ? '개 공개' : '개 추첨'}</div>
+          {fullMessage && <div className="draw-notice" role="status">{fullMessage}</div>}
+          <div className="draw-status" aria-live="polite">
+            {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase}</div>
+              : lastWinner && <div key={winners.length} className="draw-winner"><EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.label}</b></div></div>}
+          </div>
+          <div className="draw-controls">
+            <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canDraw} onClick={startDraw}>{mode === 'lotto' ? '공 추첨' : '공 발사'}</button>
+            <button className="btn ghost" aria-pressed={automatic && !done} disabled={done || (!automatic && (!ready || !canDraw))} onClick={() => setAutomatic(!automatic)}>{automatic && !done ? '자동 중지' : '자동 연속'}</button>
+            <button className="btn ghost" disabled={!locked && !automatic} onClick={reset}>{done ? '다시 시작' : '초기화'}</button>
+          </div>
+        </div>
+        <aside className="draw-sidebar">
+          <div className="draw-panel">
+            <div className="draw-panel-heading"><h2>참가자</h2><b>공 {Number.isFinite(total) ? total : `최대 ${MAX_BALLS}`}개</b></div>
+            <div className="draw-roster">
+              {CHARACTERS.map((character) => (
+                <div className="draw-member-pick" key={character.id}>
+                  <button aria-label={character.name} aria-pressed={selected.includes(character.id)} disabled={locked || automatic}
+                    onClick={() => onSelect(toggleSelect(selected, character.id))}>
+                    <Avatar def={character} size={45} /><span>{character.name}</span>
+                  </button>
+                  <input type="number" inputMode="numeric" min={1} max={MAX_BALLS}
+                    aria-label={`${character.name} 공 개수`} value={memberCounts[character.id] ?? '1'}
+                    disabled={locked || automatic || !selected.includes(character.id)}
+                    onChange={(event) => setMemberCounts((previous) => ({ ...previous, [character.id]: event.target.value }))} />
+                </div>
+              ))}
+            </div>
+            <div className="draw-roster-actions">
+              <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect(CHARACTERS.map(({ id }) => id))}>전체 선택</button>
+              <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect([])}>전체 해제</button>
+            </div>
+            <div className="draw-custom-balls">
+              <label htmlFor={namesId}>자유 닉네임</label>
+              <textarea id={namesId} value={extraNames} rows={3} placeholder={'난워니*2\n시청자A, 시청자B*3'}
+                aria-describedby={`${namesId}-hint`} disabled={locked || automatic}
+                onChange={(event) => setExtraNames(event.target.value)} />
+              <p className="draw-hint" id={`${namesId}-hint`}>줄바꿈이나 쉼표로 구분하세요. 이름*3은 공 3개입니다.</p>
+            </div>
+            <label className="draw-limit">추첨 개수
+              <select value={limit} disabled={locked || automatic || !canDraw} onChange={(event) => setWinnerLimit(Number(event.target.value))}>
+                {!roster.length && <option value={0}>0개</option>}
+                {roster.map((entry, index) => <option key={entry.id} value={index + 1}>{index + 1}개</option>)}
+              </select>
+            </label>
+            {errors.length > 0 ? <ul className="draw-input-errors" role="alert">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>
+              : !canDraw && <p className="draw-hint">멤버를 선택하거나 자유 닉네임을 입력하세요.</p>}
+          </div>
+          <div className="draw-panel draw-ranking">
+            <div className="draw-panel-heading"><h2>당첨 순위</h2>
+              <button className="btn ghost" disabled={!winners.length} onClick={async () => setCopied(await copyToClipboard(winners.map(({ label }, index) => `${index + 1}위 ${label}`).join('\n')) ? '복사됨' : '복사 실패')}>{copied || '복사'}</button>
+            </div>
+            <ol>{winners.map((winner, index) => <li key={winner.id}><b>{index + 1}위</b><EntryAvatar entry={winner} size={37} />{winner.label}</li>)}</ol>
+            {done && <p role="status">추첨 완료</p>}
+          </div>
+        </aside>
+      </div>
+      {soundOpen && <SoundPanel onClose={() => setSoundOpen(false)} />}
+    </section>
+  );
+}
