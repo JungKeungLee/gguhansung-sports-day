@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BALLS, MAX_NAME_LEN } from '../pinball/entries';
 import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, isValidSoopName, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
@@ -5,7 +6,8 @@ import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopB
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
 
-export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
+export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
+  slot: HTMLElement | null;
   entries: SoopEntries;
   setEntries: Dispatch<SetStateAction<SoopEntries>>;
   manualBalls: number;
@@ -121,17 +123,17 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
     }
   }
 
-  return (
+  return slot && createPortal(
     <>
       <button type="button" className="btn big pb-soop-launch" onClick={() => dialog.current?.showModal()}>
-        SOOP 핀볼 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}
+        SOOP 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}
       </button>
       <dialog className="pb-soop" ref={dialog} aria-labelledby="pb-soop-title">
         <header className="pb-soop-row">
-          <h2 id="pb-soop-title">SOOP 핀볼 자동 수집</h2>
+          <h2 id="pb-soop-title">SOOP 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>일반 별풍선, 도전 미션, 대결 미션 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
+        <p>일반 별풍선, 도전 미션, 대결 미션 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 로또·대포·핀볼이 수집 목록을 함께 사용합니다. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>
@@ -215,6 +217,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls }: {
           </li>)}
         </ul>
       </dialog>
-    </>
+    </>,
+    slot,
   );
 }

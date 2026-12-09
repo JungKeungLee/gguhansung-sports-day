@@ -4,8 +4,9 @@ import type { CharId } from '../game/types';
 import { Avatar } from '../ui/Avatar';
 import { toggleSelect } from '../ui/selection';
 import { SoundPanel } from '../ui/SoundPanel';
+import { useSoopBallInput, type SoopInputProps } from '../ui/useSoopBallInput';
 import { initAudio, playSfx, sfx } from '../ui/sound';
-import { buildEntries, MAX_BALLS } from '../pinball/entries';
+import { MAX_BALLS } from '../pinball/entries';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { copyToClipboard } from '../pinball/result';
 import { drawOne } from './lot';
@@ -25,7 +26,7 @@ function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
 
 export const drawTitles = { lotto: '로또 추첨기', cannon: '대포 추첨기' };
 
-export function DrawGame({ mode, selected, onSelect, onHome }: {
+export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoopEntries, onSoopSlot, onManualCount }: SoopInputProps & {
   mode: DrawMode; selected: CharId[]; onSelect: (ids: CharId[]) => void;
   onHome: () => void;
 }) {
@@ -45,25 +46,29 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   const [copied, setCopied] = useState('');
   const [fullMessage, setFullMessage] = useState('');
   const [isFull, setIsFull] = useState(false);
-  const { roster, errors, total } = useMemo(() => {
+  const [round, setRound] = useState<{ roster: DrawEntry[]; limit: number } | null>(null);
+  const members = useMemo(() => {
     const picks: MemberPick = {};
     for (const id of selected) picks[id] = { on: true, count: memberCounts[id] ?? '1' };
-    const members = memberLines(picks);
-    const parsed = buildEntries(members.lines, extraNames, members.errors, mode === 'lotto' ? 1 : 2);
-    return {
-      errors: parsed.errors,
-      total: parsed.total,
-      roster: parsed.balls.map(({ id, name, ordinal, sameNameCount, color }) => ({
-        id, name, label: sameNameCount > 1 ? `${name} ${ordinal}번` : name,
-        color: CHARACTERS.find((character) => character.name === name)?.color
-          ?? `#${color.toString(16).padStart(6, '0')}`,
-      })),
-    };
-  }, [selected, memberCounts, extraNames, mode]);
+    return memberLines(picks);
+  }, [selected, memberCounts]);
+  const { parsed, manualBalls, visibleText, editNames } = useSoopBallInput(
+    members, extraNames, setExtraNames, soopEntries, setSoopEntries, mode === 'lotto' ? 1 : 2,
+  );
+  useEffect(() => { onManualCount(manualBalls); }, [manualBalls, onManualCount]);
+  useEffect(() => () => onManualCount(0), [onManualCount]);
+  const nextRoster = useMemo(() => parsed.balls.map(({ id, name, ordinal, sameNameCount, color }) => ({
+    id, name, label: sameNameCount > 1 ? `${name} ${ordinal}번` : name,
+    color: CHARACTERS.find((character) => character.name === name)?.color
+      ?? `#${color.toString(16).padStart(6, '0')}`,
+  })), [parsed.balls]);
+  const roster = round?.roster ?? nextRoster;
+  const errors = round ? [] : parsed.errors;
+  const total = round?.roster.length ?? parsed.total;
   const canDraw = roster.length > 0 && errors.length === 0;
-  const limit = Math.min(winnerLimit, roster.length);
+  const limit = round?.limit ?? Math.min(winnerLimit, roster.length);
   const done = limit > 0 && winners.length >= limit;
-  const locked = Boolean(phase || winners.length);
+  const locked = round !== null;
   const lastWinner = winners.at(-1);
   useEffect(() => {
     const host = canvasHost.current;
@@ -108,6 +113,7 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
   function startDraw() {
     if (!stage.current || !ready || pending.current || done || !canDraw) return;
     const winner = drawOne(roster.filter((character) => !winners.includes(character)));
+    if (!round) setRound({ roster, limit });
     pending.current = winner;
     initAudio();
     stage.current.play(winner.id);
@@ -125,7 +131,8 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
     setWinners([]);
     setPhase('');
     setCopied('');
-    stage.current?.setRoster(roster);
+    setRound(null);
+    stage.current?.setRoster(nextRoster);
   }
 
   async function fullscreen() {
@@ -185,11 +192,13 @@ export function DrawGame({ mode, selected, onSelect, onHome }: {
               <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect(CHARACTERS.map(({ id }) => id))}>전체 선택</button>
               <button className="btn ghost" disabled={locked || automatic} onClick={() => onSelect([])}>전체 해제</button>
             </div>
+            <div ref={onSoopSlot} />
+            {round && <p className="draw-hint">이번 회차는 공 {total}개로 진행합니다. 새 수집 공은 다음 회차에 들어갑니다.</p>}
             <div className="draw-custom-balls">
               <label htmlFor={namesId}>자유 닉네임</label>
-              <textarea id={namesId} value={extraNames} rows={3} placeholder={'난워니*2\n시청자A, 시청자B*3'}
+              <textarea id={namesId} value={visibleText} rows={3} placeholder={'난워니*2\n시청자A, 시청자B*3'}
                 aria-describedby={`${namesId}-hint`} disabled={locked || automatic}
-                onChange={(event) => setExtraNames(event.target.value)} />
+                onChange={(event) => editNames(event.target.value)} />
               <p className="draw-hint" id={`${namesId}-hint`}>줄바꿈이나 쉼표로 구분하세요. 이름*3은 공 3개입니다.</p>
             </div>
             <label className="draw-limit">추첨 개수

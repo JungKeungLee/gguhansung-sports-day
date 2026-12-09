@@ -217,3 +217,4 @@
 .draw-member-pick button { padding-inline: 2px; }
 .draw-member-pick button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .draw-member-pick .avatar { width: clamp(21px, 2.25vw, 34px); height: clamp(21px, 2.25vw, 34px); }
+.draw-panel .pb-soop-launch { width: 100%; margin: 7px 0 0; font-size: 14px; }

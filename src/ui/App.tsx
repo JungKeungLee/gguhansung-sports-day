@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
 import type { Race } from '../game/sim/race';
@@ -21,6 +21,7 @@ const LadderScreen = lazy(() => import('./LadderScreen').then((module) => ({ def
 const PinballSetup = lazy(() => import('./PinballSetup').then((module) => ({ default: module.PinballSetup })));
 const PinballScreen = lazy(() => import('./PinballScreen').then((module) => ({ default: module.PinballScreen })));
 const PinballResult = lazy(() => import('./PinballResult').then((module) => ({ default: module.PinballResult })));
+const SoopPanel = lazy(() => import('./SoopPinballPanel').then((module) => ({ default: module.SoopPinballPanel })));
 const DrawGame = lazy(() => import('../draw/DrawGame').then((module) => ({ default: module.DrawGame })));
 const allCharacters = CHARACTERS.map(({ id }) => id);
 
@@ -29,8 +30,8 @@ type Screen =
   | { kind: 'ladder' }
   | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
-  | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; keepOrder?: boolean }
-  | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[] }
+  | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; keepOrder?: boolean; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'select' }
   | { kind: 'race'; lineup: CharId[]; seed: number; key: number }
   | { kind: 'result'; race: Race; lineup: CharId[] };
@@ -58,6 +59,13 @@ export function App() {
   const [soundOpen, setSoundOpen] = useState(false);
   const [pbText, setPbText] = useState(''); // 자유 입력 기본값은 빈 칸 (예시는 placeholder로 안내)
   const [soopEntries, setSoopEntries] = useState(restoreSoopEntries);
+  const [soopSlot, setSoopSlot] = useState<HTMLDivElement | null>(null);
+  const [manualCount, setManualCount] = useState(0);
+  const [showSoopPanel, setShowSoopPanel] = useState(false);
+  const connectSoopSlot = useCallback((node: HTMLDivElement | null) => {
+    setSoopSlot(node);
+    if (node) setShowSoopPanel(true);
+  }, []);
   const [pbMode, setPbMode] = useState<WinMode>('first');
   const [pbPicks, setPbPicks] = useState<MemberPick>({});
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
@@ -76,16 +84,19 @@ export function App() {
     setScreen({ kind: 'race', lineup, seed: seedFromUrl() ?? randomSeed(), key: Date.now() });
   };
 
-  if (screen.kind === 'draw') {
-    return (
-      <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
-        <DrawGame mode={screen.mode} selected={lastLineup ?? allCharacters} onSelect={setLastLineup}
-          onHome={() => setScreen({ kind: 'home' })} />
-      </Suspense>
-    );
-  }
-
+  const soopInput = { soopEntries, setSoopEntries, onSoopSlot: connectSoopSlot, onManualCount: setManualCount };
+  const loading = <div className="draw-loading" role="status">화면 준비 중…</div>;
   return (
+    <>
+      <Suspense fallback={null}>
+        {showSoopPanel && <SoopPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualCount} slot={soopSlot} />}
+      </Suspense>
+      {screen.kind === 'draw' ? (
+        <Suspense fallback={loading}>
+          <DrawGame {...soopInput} mode={screen.mode} selected={lastLineup ?? allCharacters} onSelect={setLastLineup}
+            onHome={() => setScreen({ kind: 'home' })} />
+        </Suspense>
+      ) : (
     <div className="viewport">
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {screen.kind === 'home' && (
@@ -94,16 +105,18 @@ export function App() {
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
-          <PinballSetup soopEntries={soopEntries} setSoopEntries={setSoopEntries} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
-            onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder })} />
+          <PinballSetup {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
+            onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder, collectedAtStart: soopEntries.participants })} />
         )}
         {screen.kind === 'pinball' && (
           <PinballScreen key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} keepOrder={screen.keepOrder} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
-            onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, records })} />
+            onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, records, collectedAtStart: screen.collectedAtStart })} />
         )}
         {screen.kind === 'pbResult' && (
           <PinballResult records={screen.records} mode={screen.mode} mapId={screen.mapId}
-            onReplay={() => setScreen({ kind: 'pinball', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, key: Date.now() })}
+            onReplay={() => setScreen(screen.collectedAtStart !== soopEntries.participants ? { kind: 'pbSetup' } : {
+              kind: 'pinball', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, key: Date.now(), collectedAtStart: screen.collectedAtStart,
+            })}
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'select' && (
@@ -132,5 +145,7 @@ export function App() {
         {soundOpen && <SoundPanel onClose={() => setSoundOpen(false)} />}
       </div>
     </div>
+      )}
+    </>
   );
 }
