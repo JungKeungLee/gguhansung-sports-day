@@ -212,3 +212,9 @@
 .draw-custom-balls label { font-size: 14px; font-weight: 800; }
 .draw-custom-balls textarea { display: block; width: 100%; margin-top: 5px; padding: 7px; resize: vertical; }
 .draw-input-errors { margin: 7px 0 0; padding-left: 17px; font-size: 13px; color: #ffb9ac; }
+.draw-winner b, .draw-ranking li, .draw-member-pick { word-break: keep-all; overflow-wrap: anywhere; }
+.draw-winner { max-width: 100%; }
+.draw-winner > div { min-width: 0; }
+.draw-member-pick button { padding-inline: 2px; }
+.draw-member-pick button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.draw-member-pick .avatar { width: clamp(21px, 2.25vw, 34px); height: clamp(21px, 2.25vw, 34px); }

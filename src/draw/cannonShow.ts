@@ -126,7 +126,15 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
               { left: '57%', top: '43%', transform: 'translate(-50%, -50%) scale(2.65) rotateY(360deg)' },
             ], 510, 'cubic-bezier(.16,1,.3,1)');
             later(390, () => {
-              ball.textContent = winner.label;
+              const name = document.createElement('span');
+              name.className = 'cannon-ball-name';
+              name.textContent = winner.name;
+              if (winner.label === winner.name) ball.replaceChildren(name);
+              else {
+                const number = document.createElement('small');
+                number.textContent = winner.label.slice(winner.name.length + 1);
+                ball.replaceChildren(name, number);
+              }
               ball.classList.add('cannon-ball-revealed');
               roster.delete(winnerId);
               running = false;

@@ -77,7 +77,10 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
         ball.className = 'lotto-drawn-ball';
         ball.disabled = true;
         ball.setAttribute('aria-label', '배출된 공 열기');
-        ball.textContent = '?';
+        const face = document.createElement('span');
+        face.className = 'lotto-drawn-face';
+        face.textContent = '?';
+        ball.append(face);
         machine.append(ball);
         token = ball;
         const positions = [
@@ -85,7 +88,7 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
           [66, 48, .71], [66, 58, .76], [60, 65, .84], [54, 73, .92], [49, 76, 1],
         ];
         animation = ball.animate(positions.map(([x, y, scale], index) => ({
-          left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${index * 78}deg)`,
+          left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${index * 90}deg)`,
         })), { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 100 : 1570, fill: 'forwards', easing: 'linear' });
         animation.onfinish = () => {
           if (token !== ball) return;

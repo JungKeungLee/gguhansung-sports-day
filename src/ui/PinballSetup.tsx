@@ -1,30 +1,13 @@
 import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
-import { type BallSpec, type EntryLine, MAX_BALLS, type WinMode, WIN_MODE_LABEL, ballLabel, buildEntries, parseLines } from '../pinball/entries';
+import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL, buildEntries, parseLines } from '../pinball/entries';
+import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { Avatar } from './Avatar';
 import { type MapId, PINBALL_MAPS } from '../pinball/maps';
-import type { SoopEntries } from '../pinball/soopEntries';
+import { isValidSoopName, type SoopEntries } from '../pinball/soopEntries';
 import { SoopPinballPanel } from './SoopPinballPanel';
 import { PinballMapPreview } from './PinballMapPreview';
-
-/** 꾸한성 멤버 선택 상태: 체크 여부 + 공 개수 입력값(문자열 그대로 보관해 잘못된 값도 안내) */
-export type MemberPick = Partial<Record<CharId, { on: boolean; count: string }>>;
-
-/** 체크된 멤버 → `이름*개수` 줄 + 개수 오류 */
-export function memberLines(picks: MemberPick): { lines: EntryLine[]; errors: string[] } {
-  const lines: EntryLine[] = [];
-  const errors: string[] = [];
-  for (const c of CHARACTERS) {
-    const p = picks[c.id];
-    if (!p?.on) continue;
-    if (!/^\d+$/.test(p.count.trim()) || Number(p.count) < 1) errors.push(`${c.name}: 공 개수는 1 이상의 숫자로 입력해주세요`);
-    else lines.push({ name: c.name, count: Number(p.count) });
-  }
-  return { lines, errors };
-}
-
-const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
 export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: {
@@ -39,15 +22,41 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
   const collected = useMemo(() => Object.values(soopEntries.participants).filter(row => row.count > 0), [soopEntries.participants]);
   const parsed = useMemo(() => {
     const named = collected.map(row => ({ name: row.name.trim(), count: row.count }));
-    const errors = named.some(row => !row.name)
-      ? [...members.errors, 'SOOP 수집 참가자의 닉네임을 입력해 주세요'] : members.errors;
+    const errors = named.some(row => !isValidSoopName(row.name))
+      ? [...members.errors, 'SOOP 수집 참가자의 공 이름을 확인해 주세요'] : members.errors;
     return buildEntries([...members.lines, ...named], text, errors);
   }, [members, collected, text]);
+  const collectedText = useMemo(() => collected.map(({ name, count }) => `${name.trim()}*${count}`).join('\n'), [collected]);
+  const separator = text && collectedText ? '\n' : '';
+  const visibleText = text + separator + collectedText;
+
+  function editNames(next: string) {
+    if (!collectedText) {
+      onText(next);
+    } else if (next.endsWith(separator + collectedText)) {
+      onText(next.slice(0, -(separator.length + collectedText.length)));
+    } else {
+      // Editing collected rows in the text box takes ownership of them as manual entries.
+      onText(next);
+      setSoopEntries(current => {
+        const participants = { ...current.participants };
+        for (const row of collected) {
+          const latest = participants[row.id];
+          if (!latest) continue;
+          const remaining = latest.count - row.count;
+          if (remaining > 0) participants[row.id] = { ...latest, count: remaining };
+          else delete participants[row.id];
+        }
+        return { ...current, participants };
+      });
+    }
+  }
+
   const setPick = (id: CharId, patch: Partial<{ on: boolean; count: string }>) =>
     onPicks({ ...picks, [id]: { on: false, count: '1', ...picks[id], ...patch } });
   const ok = parsed.errors.length === 0 && parsed.balls.length > 0;
   // 공 섞기: 공 목록(ID·이름)이 바뀌면 서명이 달라져 자동으로 원래 순서로 돌아감
-  const sig = parsed.balls.map((b) => `${b.id}:${b.name}`).join('|');
+  const sig = useMemo(() => JSON.stringify(parsed.lines), [parsed.lines]);
   const [shuf, setShuf] = useState<{ sig: string; order: number[] } | null>(null);
   const shuffled = shuf && shuf.sig === sig ? shuf.order.map((i) => parsed.balls[i]) : null;
   const shown = shuffled ?? parsed.balls;
@@ -95,13 +104,8 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
 
         <section className="pb-input">
           <label htmlFor="pb-names" className="pb-label">자유 닉네임 입력 (쉼표·줄바꿈 구분, 이름*개수)</label>
-          <textarea id="pb-names" value={text} onChange={(e) => onText(e.target.value)} spellCheck={false}
+          <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
             placeholder={'예시)\n돈까스*3, 피자*3, 햄버거*3\n난워니*3\n김옥독*2, 야뿌, 다뮤*2'} />
-          {collected.length > 0 && (
-            <ul className="pb-soop-names" aria-label="SOOP에서 추가된 참가 공">
-              {collected.map(row => <li key={row.id}>{row.name.trim()} * {row.count}</li>)}
-            </ul>
-          )}
           <div className={`pb-total${parsed.total > MAX_BALLS ? ' over' : ''}`}>
             참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS.toLocaleString('ko-KR')}개
           </div>
@@ -132,15 +136,9 @@ export function PinballSetup({ soopEntries, setSoopEntries, text, onText, picks,
               </button>
             ))}
           </div>
-          <div className="pb-label pb-prev-head">
-            <span>참가 공 미리보기{shuffled && <em className="pb-shuffled"> · 섞인 순서로 출발</em>}</span>
-            <button type="button" className="btn small ghost" disabled={parsed.balls.length < 2} onClick={shuffle}>🎲 공 섞기</button>
-          </div>
-          <div className="pb-preview">
-            {shown.map((b) => (
-              <span key={b.id} className="pb-chip"><i style={{ background: hex(b.color) }} />{ballLabel(b)}</span>
-            ))}
-            {!parsed.balls.length && <span className="pb-empty">닉네임을 입력하면 공이 표시돼요</span>}
+          <div className="pb-prev-head">
+            <button type="button" className="btn small ghost" disabled={parsed.balls.length < 2} aria-pressed={!!shuffled} onClick={shuffle}>🎲 공 섞기</button>
+            {shuffled && <span className="pb-shuffled" role="status">섞인 순서로 출발</span>}
           </div>
         </section>
       </div>

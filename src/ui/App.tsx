@@ -2,16 +2,10 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
 import type { Race } from '../game/sim/race';
-import { SelectScreen } from './SelectScreen';
-import { RaceScreen } from './RaceScreen';
-import { ResultScreen } from './ResultScreen';
 import { type BgmName, initAudio, installAudioUnlock, playBgm } from './sound';
 import { HomeScreen } from './HomeScreen';
-import { LadderScreen } from './LadderScreen';
 import { SoundPanel } from './SoundPanel';
-import { type MemberPick, PinballSetup } from './PinballSetup';
-import { PinballScreen } from './PinballScreen';
-import { PinballResult } from './PinballResult';
+import type { MemberPick } from '../pinball/memberEntries';
 import { type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
 import { restoreSoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
@@ -20,6 +14,13 @@ import type { StadiumTheme } from '../game/images';
 import type { DrawMode } from '../draw/stage';
 import { CHARACTERS } from '../game/characters';
 
+const SelectScreen = lazy(() => import('./SelectScreen').then((module) => ({ default: module.SelectScreen })));
+const RaceScreen = lazy(() => import('./RaceScreen').then((module) => ({ default: module.RaceScreen })));
+const ResultScreen = lazy(() => import('./ResultScreen').then((module) => ({ default: module.ResultScreen })));
+const LadderScreen = lazy(() => import('./LadderScreen').then((module) => ({ default: module.LadderScreen })));
+const PinballSetup = lazy(() => import('./PinballSetup').then((module) => ({ default: module.PinballSetup })));
+const PinballScreen = lazy(() => import('./PinballScreen').then((module) => ({ default: module.PinballScreen })));
+const PinballResult = lazy(() => import('./PinballResult').then((module) => ({ default: module.PinballResult })));
 const DrawGame = lazy(() => import('../draw/DrawGame').then((module) => ({ default: module.DrawGame })));
 const allCharacters = CHARACTERS.map(({ id }) => id);
 
@@ -77,7 +78,7 @@ export function App() {
 
   if (screen.kind === 'draw') {
     return (
-      <Suspense fallback={<div className="draw-loading" role="status">3D 화면 준비 중…</div>}>
+      <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         <DrawGame mode={screen.mode} selected={lastLineup ?? allCharacters} onSelect={setLastLineup}
           onHome={() => setScreen({ kind: 'home' })} />
       </Suspense>
@@ -90,6 +91,7 @@ export function App() {
         {screen.kind === 'home' && (
           <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
         )}
+        <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
           <PinballSetup soopEntries={soopEntries} setSoopEntries={setSoopEntries} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
@@ -126,6 +128,7 @@ export function App() {
             onHome={() => setScreen({ kind: 'home' })}
           />
         )}
+        </Suspense>
         {soundOpen && <SoundPanel onClose={() => setSoundOpen(false)} />}
       </div>
     </div>

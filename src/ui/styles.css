@@ -439,10 +439,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-mode { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px; border-radius: 18px; border: 3px solid #5a2a35; background: #1e0a10; color: #fff; }
 .pb-mode.on { border-color: #ffd166; background: linear-gradient(180deg, #4a1020, #1e0a10); box-shadow: 0 0 18px rgba(255,209,102,.35); }
 .pm-icon { font-size: 40px; } .pm-title { font-size: 22px; font-weight: 900; } .pm-desc { font-size: 16px; color: #e8cfd8; }
-.pb-preview { flex: 1; min-height: 0; overflow: auto; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px; padding: 14px; border-radius: 18px; background: rgba(0,0,0,.3); }
-.pb-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #2b1520; font-size: 18px; font-weight: 700; }
-.pb-chip i { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #fff; }
-.pb-empty { color: #a99; font-size: 18px; }
 .pb-foot { margin-top: 20px; }
 .pb-screen { position: absolute; inset: 0; background: #04070a; }
 .pb-host { position: absolute; left: 350px; top: 76px; width: 1000px; height: 1000px; border: 2px solid #526571; border-radius: 6px; overflow: hidden; }
@@ -532,7 +528,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-side .pb-mode { display: grid; grid-template-columns: 40px 1fr; grid-template-rows: auto auto; column-gap: 8px; row-gap: 2px; align-items: center; padding: 8px 12px; text-align: left; }
 .pb-side .pb-mode .pm-icon { grid-row: 1 / 3; font-size: 28px; }
 .pb-side .pb-mode .pm-desc { font-size: 13px; }
-.pb-side .pb-preview { min-height: 60px; }
 .pb-mapview-svg { height: 116px; }
 
 /* SOOP collection uses a viewport-sized dialog above the scaled game stage. */
@@ -561,11 +556,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-soop-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 2px; border-bottom: 1px solid #4a1a24; }
 .pb-soop-list li > :first-child { flex: 1 1 130px; }
 .pb-soop .pb-soop-warning { color: #ffb3b3; }
-.pb-soop-names {
-  list-style: none; max-height: 128px; flex-shrink: 0; overflow: auto;
-  padding: 8px 14px; border: 1px solid #794252; border-radius: 10px;
-  background: #160709; color: #f2dfe6; font-size: 20px; line-height: 1.55;
-}
 
 /* 사다리타기 */
 .event-card.ladder { transition: transform .15s, box-shadow .15s; }
@@ -682,4 +672,16 @@ input.ladder-player::placeholder { color: #d8b6c3; }
   .ec-draw-art, .ec-cannon-art { top: 6px; transform: translateX(-50%) scale(.41); transform-origin: top center; }
   .viewport:has(.home-screen) .sound-panel { width: calc(100% - 28px); padding: 14px; }
   .viewport:has(.home-screen) .sp-row { flex-wrap: wrap; font-size: 15px; }
+}
+
+.home-cards .ec-visual { position: relative; width: 100%; flex: 1; min-height: 0; pointer-events: none; }
+.home-cards .ec-art { top: auto; bottom: 2px; width: 92%; height: 96%; object-fit: contain; }
+.home-cards .ec-ball { top: auto; bottom: 0; left: 50%; transform: translateX(-50%); line-height: 1.05; }
+.home-cards .ec-ladder { top: auto; bottom: 9px; left: 50%; transform: translateX(-50%) rotate(-13deg) scale(.86); }
+.home-cards .ec-draw-art, .home-cards .ec-cannon-art { top: auto; bottom: 3px; }
+.home-cards .ec-title, .home-cards .ec-desc, .pb-setup { word-break: keep-all; overflow-wrap: anywhere; }
+@media (max-width: 680px) and (orientation: portrait) {
+  .home-cards .ec-ball { font-size: 51px; }
+  .home-cards .ec-ladder { bottom: 0; scale: none; transform: translateX(-50%) rotate(-13deg) scale(.36); transform-origin: center bottom; }
+  .home-cards .ec-draw-art, .home-cards .ec-cannon-art { transform-origin: center bottom; }
 }

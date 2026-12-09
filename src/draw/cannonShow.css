@@ -27,3 +27,10 @@
   background: linear-gradient(transparent, #ffe9a012 34%, #ffe8a457 100%); pointer-events: none;
 }
 .cannon-ball-featured::before { opacity: .35; }
+.cannon-ball-muted { opacity: .23 !important; transition: opacity .3s; }
+.cannon-ball-revealed {
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: .16em;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+.cannon-ball-name { max-width: 100%; }
+.cannon-ball-revealed small { white-space: nowrap; font-size: .78em; }
