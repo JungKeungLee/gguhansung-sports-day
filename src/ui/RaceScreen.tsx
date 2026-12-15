@@ -189,7 +189,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
   const remain = finishedCount === n ? 0 : Math.max(0, Math.ceil(finishLine - leadPos));
 
   return (
-    <div className="race-screen">
+    <div className={`race-screen${finishedCount || remain <= 18 ? " final-stretch" : ""}${reversed ? " returning" : ""}`}>
       <header className="race-header">
         <div className="race-title">꾸한성 대환장 운동회</div>
         <div className="race-clock">⏱ {time.toFixed(2)}<small>s</small></div>
@@ -224,6 +224,11 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       </div>
 
       <div className="track-host" ref={hostRef} style={{ width: VIEW_W, height: VIEW_H }} />
+      {leader && time > 0 && <div className="stadium-board">
+        <span>{finishedCount ? "우승" : "선두"}</span>
+        <strong>{leader.name}</strong>
+        <b>{finishedCount ? leader.finishTime?.toFixed(2)+"초" : (reversed ? "◀ " : "") + remain+"m"}</b>
+      </div>}
 
       {count !== null && (
         <div className="countdown-wrap">

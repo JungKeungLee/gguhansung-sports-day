@@ -725,3 +725,30 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .dense .st-ic {height:15px}
 .dense .rk-name,.dense .rk-pos {line-height:1.1}
 .rk-name .runner-label {overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+.stadium-board {
+  position:absolute;top:155px;left:750px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:16px;pointer-events:none;
+  padding:7px 18px 7px 9px;border:3px solid #6a849f;border-radius:12px;
+  background:linear-gradient(#162949,#07152e);color:white;
+  box-shadow:0 4px 0 #071329,0 6px 14px #10182c77,inset 0 1px #cadbff80;
+  font-size:24px;font-weight:900;white-space:nowrap;
+}
+.stadium-board span {font-size:19px;padding:3px 12px;border-radius:5px;background:#ffcf55;color:#272349}
+.stadium-board strong {max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.stadium-board b {font-variant-numeric:tabular-nums;color:#7af4ff;border-left:1px solid #536284;padding-left:15px}
+
+/* Reserve the whole track for the finish. Mirror the inset on the return leg. */
+.final-stretch .cutin {
+  top:149px;left:12px;width:900px;transform:scale(.55);transform-origin:top left;
+}
+.final-stretch.returning .cutin {left:992px}
+.final-stretch .cutin-ult {right:58px;height:78px}
+.final-stretch .cutin-band {padding-left:80px}
+.final-stretch .toasts {display:none}
+.final-stretch .notices {
+  top:910px;right:438px;transform:scale(.79);transform-origin:top right;
+}
+.final-stretch .notice-text {max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.final-stretch .notice-text b {overflow:hidden;text-overflow:ellipsis}
+.final-stretch .commentary .cm-side {padding-right:420px}

@@ -53,7 +53,7 @@ export function imageCandidates(id: CharId, pose: Pose): string[] {
 
 // ───────────── 경기장·장애물·이펙트 에셋 ─────────────
 export type StadiumTheme = 'day' | 'night';
-export const STADIUM: Record<StadiumTheme, string> = { day: 'backgrounds/stadium_day.webp', night: 'backgrounds/stadium_night.webp' };
+export const STADIUM: Record<StadiumTheme, string> = { day: 'backgrounds/grandstand_day.webp', night: 'backgrounds/grandstand_night.webp' };
 export const VICTORY_STAGE = 'backgrounds/victory_stage.webp';
 
 export const OBSTACLE_IMAGES = {
