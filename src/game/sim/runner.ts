@@ -25,6 +25,7 @@ export interface Runner {
   bottomTimer: number;
   dodgeCharges: number;
   dodgeUntil: number;
+  frozenUntil?: number;
   protectUntil: number;
   lastCdBonusAt: number;
   wobble: number;

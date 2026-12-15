@@ -1,3 +1,5 @@
+import { tricks, hitLabels, type Trick, type TrickHit } from '../game/kkuro';
+import './kkuro.css';
 import { RaceGame } from '../scenes/RaceGame';
 import type { FinishPhoto } from '../game/finish';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -19,9 +21,8 @@ import { UiImg } from './UiImg';
 /** 컷인 대기열: 필살기와 꾸로의 괴롭힘을 같은 대기열에서 1개씩 표시 (겹치지 않음) */
 type Cutin =
   | { kind: 'ult'; id: number; actor: number }
-  | { kind: 'kkuro'; id: number; hits: { actor: number; effect: 'slow' | 'push' | 'blocked' }[] }
+  | { kind: 'kkuro'; id: number; trick: Trick; hits: { actor: number; effect: TrickHit; partner?:number }[] }
   | { kind: 'reverse'; id: number };
-const KKURO_EFFECT = { slow: '😈 발 묶임', push: '💥 밀려남', blocked: '🛡️ 막음' } as const;
 const KKURO_COMMENT_MAX = 3; // 꾸로 개별 중계는 최대 3줄 (나머지는 요약 1줄 + 컷인 목록) → 중계창 도배 방지
 interface SkillCard { id: number; actor: number; name: string }
 /** 이미지 배너 알림: overtake=선두 추월, first=1위 골인 */
@@ -76,7 +77,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
     cutinBusy.current = true;
     setCutin(next);
     setSkillCard(null);
-    cutinTimer.current = window.setTimeout(showNextCutin, next.kind==='ult' ? 1450 : CUTIN_MS);
+    cutinTimer.current = window.setTimeout(showNextCutin, next.kind==='ult' ? 1450 : next.kind==='kkuro' ? 2400 : CUTIN_MS);
   };
 
   const pushNotice = (kind: Notice['kind'], actor: number, text: string, ms = 1800) => {
@@ -126,12 +127,14 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
         case 'cheer': play('cheer'); break;
         case 'kkuroHit': play('debuff'); break;
         case 'kkuro': {
-          // 경기당 1회: 같은 묶음의 개별 결과로 대상 목록 구성. 필살기 컷인 대기열 맨 앞에 넣어 반드시 1회 표시 (진행 중 컷인 뒤)
-          const hits = evs.filter((x) => x.type === 'kkuroHit' && x.t === e.t)
-            .map((x) => ({ actor: x.target!, effect: x.label as 'slow' | 'push' | 'blocked' }));
-          play('kkuro', 0);
-          cutinQueue.current.unshift({ kind: 'kkuro', id: idRef.current++, hits });
-          if (!cutinBusy.current) showNextCutin();
+          const hits=evs.filter(x=>x.type==='kkuroHit' && x.t===e.t)
+            .map(x=>({actor:x.target!,effect:x.label as TrickHit,partner:x.partner}));
+          play('kkuro',0);
+          // Sync the announcement with the live effect. Preserve a reverse-world notice.
+          if(cutin?.kind==='reverse')cutinQueue.current.unshift(cutin);
+          cutinQueue.current.unshift({kind:'kkuro',id:idRef.current++,hits,trick:e.trick!});
+          window.clearTimeout(cutinTimer.current);
+          showNextCutin();
           break;
         }
         case 'reverseWorld':
@@ -259,7 +262,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
         </div>
       </div>
 
-      <div className="track-host" ref={hostRef} style={{ width: VIEW_W, height: VIEW_H }} />
+      <div className={'track-host'+(cutin?.kind==='kkuro' && cutin.trick==='clock'?' time-stop':'')} ref={hostRef} style={{ width: VIEW_W, height: VIEW_H }} />
       {leader && time > 0 && <div className="stadium-board">
         {finishedCount ? <><span>판독 중</span><strong>결승선 통과</strong><b>{finishedCount} / {n}</b></>
           : slow ? <><span>접전</span><strong>슬로모션</strong><b>×0.4</b></>
@@ -302,19 +305,20 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       )}
 
       {cutin?.kind === 'kkuro' && (
-        <div className={cutin.hits.length>8?'cutin kkuro many':'cutin kkuro'} key={cutin.id}>
-          <div className="cutin-band">
-            <img className="kkuro-img" src={assetUrl(KKURO_IMAGE)} alt="꾸로" onError={(ev) => { ev.currentTarget.style.display = 'none'; }} />
-            <div className="cutin-text">
-              <div className="cutin-name">꾸로의 괴롭힘!</div>
-              <div className="kkuro-hits">
-                {cutin.hits.map((h) => (
-                  <span key={h.actor} className={`kkuro-hit ${h.effect}`} style={{ borderColor: defs[h.actor].color }}>
-                    <b>{defs[h.actor].name}</b> {KKURO_EFFECT[h.effect]}
-                  </span>
-                ))}
-              </div>
-            </div>
+        <div className="trick-banner" key={cutin.id} data-trick={cutin.trick}
+          style={{'--accent':tricks[cutin.trick].color} as React.CSSProperties}>
+          <img src={assetUrl('kkuro/'+cutin.trick+'.webp')} alt="꾸로" onError={e=>{
+            e.currentTarget.onerror=null;
+            if(!e.currentTarget.src.endsWith(KKURO_IMAGE))e.currentTarget.src=assetUrl(KKURO_IMAGE);
+          }}/>
+          <div className="trick-title"><small>꾸로의 괴롭힘　·　{cutin.hits.length}명</small>
+            <strong>{tricks[cutin.trick].name}</strong>
+          </div>
+          <div className="trick-list" style={{gridTemplateColumns:'repeat('+Math.min(4,Math.ceil(cutin.hits.length/3))+',minmax(0,1fr))'}}>
+            {cutin.hits.map(h=><span key={h.actor} className={'trick-tag '+h.effect}>
+              <b style={{borderColor:defs[h.actor].color}}>{defs[h.actor].name}</b>
+              <em>{h.partner===undefined?hitLabels[h.effect]:'↔ '+defs[h.partner].name}</em>
+            </span>)}
           </div>
         </div>
       )}

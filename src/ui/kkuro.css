@@ -1,0 +1,131 @@
+.trick-banner {
+  position: absolute;
+  z-index: 32;
+  left: 16px;
+  top: 150px;
+  width: 1468px;
+  height: 146px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  padding: 8px 24px 8px 10px;
+  pointer-events: none;
+  isolation: isolate;
+  border-radius: 22px;
+  background: linear-gradient(
+    105deg,
+    color-mix(in srgb, var(--accent) 34%, #11142a),
+    #16132bfa 33%,
+    #10152cf2
+  );
+  border: 3px solid var(--accent);
+  box-shadow: 0 6px 22px #02051377;
+  animation: trick-reveal 2.4s both;
+}
+.trick-banner img {
+  width: 128px;
+  height: 128px;
+  border-radius: 17px;
+  object-fit: contain;
+  background: #fff;
+  box-shadow: 0 3px 0 #0b0e23;
+  animation: trick-hop 0.6s ease-out;
+}
+.trick-title {
+  display: grid;
+  gap: 6px;
+  width: 282px;
+  font-weight: 900;
+}
+.trick-title small {
+  font-size: 20px;
+  color: #fff;
+}
+.trick-title strong {
+  font-size: 43px;
+  line-height: 1.15;
+  color: var(--accent);
+  text-shadow: 0 3px 0 #0b091c;
+}
+.trick-list {
+  display: grid;
+  flex: 1;
+  gap: 4px 8px;
+  max-height: 126px;
+}
+.trick-tag {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  padding: 3px 10px;
+  background: #ffffff12;
+  border-radius: 6px;
+  font-size: 17px;
+  min-width: 0;
+  height: 28px;
+}
+.trick-tag b,
+.trick-tag em {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trick-tag b {
+  border-left: 4px solid;
+  padding-left: 8px;
+  color: white;
+}
+.trick-tag em {
+  font-style: normal;
+  font-weight: 900;
+  color: var(--accent);
+  flex-shrink: 0;
+  max-width: 52%;
+}
+.trick-tag.blocked em {
+  color: #71ffd0;
+}
+.trick-tag.exchange {
+  background: #d449b540;
+}
+.track-host.time-stop canvas {
+  animation: trick-clock 0.72s;
+}
+@keyframes trick-clock {
+  0%,
+  100% {
+    filter: none;
+  }
+  10%,
+  73% {
+    filter: grayscale(1) contrast(1.12);
+  }
+}
+@keyframes trick-hop {
+  0% {
+    transform: translateY(30px) rotate(-14deg) scale(0.7);
+  }
+  55% {
+    transform: translateY(-5px) rotate(5deg) scale(1.07);
+  }
+}
+@keyframes trick-reveal {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  7%,
+  90% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .trick-banner,
+  .trick-banner img,
+  .track-host.time-stop canvas {
+    animation: none;
+  }
+}

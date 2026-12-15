@@ -1,5 +1,5 @@
 // 밸런스 설정값 — 테스트 결과에 따라 이 파일만 조정
-import type { CharId, ObstacleType } from './types';
+import type { CharId, ObstacleFamily } from './types';
 
 export const CONFIG = {
   dt: 1 / 60,                 // 고정 시뮬레이션 간격(초)
@@ -59,7 +59,7 @@ export const CONFIG = {
     { from: 30, to: 100, gap: [21, 31] as [number, number] },
     { from: 100, to: 150, gap: [21, 31] as [number, number] },
   ],
-  obstacleWeights: { banana: 26, pit: 18, rock: 24, gust: 12, zone: 20 } as Record<ObstacleType, number>,
+  obstacleWeights: { banana: 26, pit: 18, rock: 24, gust: 12, zone: 20 } as Record<ObstacleFamily, number>,
   obstacle: {
     banana: { slow: 0.4, dur: 1.4 },
     pit: { slow: 0.55, dur: 1.8 },

@@ -66,6 +66,9 @@ export const STADIUM = Object.fromEntries(themes.map(t=>[t, 'backgrounds/grandst
 export const VICTORY_STAGE = 'backgrounds/victory_stage.webp';
 
 export const OBSTACLE_IMAGES = {
+  ice: 'obstacles/obstacle_ice.webp',
+  bolt: 'obstacles/obstacle_bolt.webp',
+  glove: 'obstacles/obstacle_glove.webp',
   banana: 'obstacles/obstacle_banana.webp',
   rock: 'obstacles/obstacle_rock.webp',
   pit: 'obstacles/obstacle_pit.webp',

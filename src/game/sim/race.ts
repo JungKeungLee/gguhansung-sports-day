@@ -90,7 +90,7 @@ export class Race {
       const profile=def.profile??def.id;
       return fieldSpeed(profile,ids.length,cfg.normalSpeedFactor[profile]);
     });
-    this.obstaclesByLane = generateObstacles(this.rng, ids.length, cfg);
+    this.obstaclesByLane = generateObstacles(this.rng, ids.length, cfg, 1, seed);
     const fm = cfg.finishMove;
     const to = this.rng.weighted(fm.outcomes.filter((o) => o.to <= cfg.maxFinish), (o) => o.w).to;
     const win = to === -1 ? cfg.reverseWorld.window : to < cfg.baseFinish ? fm.shortenWindow : fm.extendWindow;
@@ -147,6 +147,7 @@ export class Race {
     for (const r of order) {
       if (r.finished) continue;
       pruneEffects(r, t0);
+      if ((r.frozenUntil??0)>t0) continue;
       tickCooldowns(r, dt);
       addGauge(r, cfg.gauge.perSecond * dt, cfg);
       if (isBottomHalf(this, r)) {
@@ -170,6 +171,7 @@ export class Race {
     for (const r of order) {
       if (r.finished) continue;
       r.prevPos = r.pos;
+      if ((r.frozenUntil??0)>t0) { r.speed=0; continue; }
       let next: number;
       // 진행 방향별 속도 미세 보정. 우승자 지정이 아니라 실제 이동/장애물/스킬 판정에 반영.
       const speedFactor = this.reversed ? cfg.reverseWorld.speedFactor[r.def.profile ?? r.def.id] : this.speeds[r.index];

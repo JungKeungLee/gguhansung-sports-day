@@ -45,6 +45,8 @@ for (let i = 0; i < total; i++) {
   if (rows.length !== n || race.forcedEnd || rows.some((r) => !Number.isFinite(r.timeMs)))
     throw Error('failed seed ' + seed);
   const outcome = race.reversed ? 'reverse' : String(race.finishLine);
+  const trick=race.events.find(e=>e.type==='kkuro')?.trick;
+  if(trick)add('kkuro_'+trick);
   add(outcome);
   const hits = new Set(
     race.events.filter((e) => e.type === 'kkuroHit' && e.label !== 'blocked').map((e) => e.target),
@@ -58,6 +60,7 @@ for (let i = 0; i < total; i++) {
     if (row.rank === 1) {
       const share = 1 / winners.length;
       a.w += share;
+      if(trick)add('kkuro_'+trick+'_'+(all[lineup[row.index]].profile??row.id),share);
       if (hits.has(row.index)) add('winnerAffected', share);
       if (row.index < m) add('memberWins', share);
       add(outcome + '_' + (all[lineup[row.index]].profile ?? row.id), share);
