@@ -6,8 +6,9 @@ import { type Pose, imageCandidates, isFlipped } from '../game/images';
 export function Avatar({ def, size, pose = 'run' }: { def: CharDef; size: number; pose?: Pose }) {
   const urls = imageCandidates(def.id, pose);
   const [failed, setFailed] = useState(0);
-  const src = urls[failed];
-  const usedPose: Pose = failed === 0 ? pose : 'run'; // 대체 이미지는 run
+  if (def.portrait && pose === "run" && !failed) return <img className="avatar race-portrait" src={def.portrait} alt={def.name} width={size} height={size} onError={()=>setFailed(-1)} />;
+  const src = urls[Math.max(0,failed)];
+  const usedPose: Pose = failed <= 0 ? pose : 'run'; // 대체 이미지는 run
   if (src) {
     return (
       <img
@@ -16,7 +17,7 @@ export function Avatar({ def, size, pose = 'run' }: { def: CharDef; size: number
         alt={def.name}
         width={size}
         height={size}
-        onError={() => setFailed((n) => n + 1)}
+        onError={() => setFailed((n) => Math.max(0,n) + 1)}
         style={{ borderColor: def.color, transform: isFlipped(def.id, usedPose) ? 'scaleX(-1)' : undefined }}
       />
     );

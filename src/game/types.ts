@@ -49,6 +49,7 @@ export interface SkillDef {
 
 export interface CharDef {
   profile?: CharId;
+  portrait?: string;
   id: CharId;
   name: string;
   type: string;         // 캐릭터 유형 (예: 탄산 폭주형)

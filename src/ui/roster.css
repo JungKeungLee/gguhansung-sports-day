@@ -1,0 +1,65 @@
+.select-screen.lobby{isolation:isolate;background:#0c142d;padding:34px 54px}
+.lobby::before{content:"";position:absolute;inset:0 0 40%;z-index:-1;background:linear-gradient(#07133199,#0c142d 95%),var(--stands) center/cover}
+.lobby .select-header,.lobby-tools,.roster-heading,.card-ultimate,.roster-dialog header,.edit-name,.photo-actions,.saved-row,.saved-rosters form{display:flex;align-items:center;gap:12px}
+.lobby .select-header,.roster-dialog header{justify-content:space-between;text-align:left}
+.lobby h1{font-size:56px;align-items:start;text-shadow:0 4px 10px #070926}
+.race-brand{font-size:20px;color:#ffe185;font-weight:900}
+.lobby-tools>button,.lobby .roster-heading button,.roster-dialog button{position:static;border:1px solid #ffffff38;background:#273659;color:white;border-radius:12px;font-size:18px;font-weight:700;padding:10px 15px}
+.lobby-tools>button{font-size:22px;padding:17px 25px;background:#101938e6}
+.lobby-tools>button:hover,.lobby .roster-heading button:hover,.roster-dialog button:hover,.lobby .guest-row:hover{background:#374e79}
+.member-panel,.lobby .guest-panel{display:flex;flex-direction:column;background:#141e3aef;border:1px solid #97baff47;border-radius:26px;padding:22px}
+.member-panel{flex:1;min-width:0}
+.lobby .guest-panel{width:610px}
+.roster-heading{margin-bottom:18px;min-height:48px}
+.roster-heading h2{font-size:30px;margin-right:auto;display:flex;align-items:center;gap:16px}
+.roster-heading b{font-size:22px;color:#ffdc82}
+.lobby .char-grid{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,1fr)}
+.lobby .char-card{height:auto;min-height:0;justify-content:center;background:radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--c) 32%,#192748),#202e50 68%);border:3px solid #ffffff15}
+.lobby .char-card.on{border-color:#ffda68;box-shadow:inset 0 0 24px #ffda6826}
+.lobby .pick-badge{width:32px;height:32px;background:#111d38;border:2px solid #ffffff52;z-index:1}
+.lobby .on .pick-badge{background:#ffda68;color:#121938;border:none}
+.lobby .char-type{color:#d6e1ff}
+.card-ultimate{background:#0e1932ab;color:#ffe192;border-radius:20px;font-size:16px;padding:6px 12px;gap:6px}
+.lobby .guest-input button{font-size:23px;padding:18px}
+.lobby .guest-note{color:#b8c9f2}
+.lobby .error{color:#ffab99}
+.lobby .mascots{padding-top:105px}
+.mascots>div{display:flex;justify-content:center;align-items:end}
+.lobby .mascots img{margin:0 -5px}
+.lobby .mascots p{line-height:1.7}
+.lobby .edit-guest{flex:1;text-align:left;display:flex;align-items:center;gap:14px;min-width:0}
+.edit-guest span:not(.emblem){flex:1;min-width:0}
+.edit-guest strong,.saved-row small,.animal-catalog small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.edit-guest strong{font-size:23px}
+.edit-guest b,.lobby .guest-row small{font-size:16px}
+.profile,.avatar.race-portrait{border-radius:50%;object-fit:cover;vertical-align:middle}
+.profile{width:56px;height:56px}
+.lobby .select-footer{background:#192641;gap:20px}
+.lobby .theme-pick{margin-left:40px}
+.lobby .count{text-align:right;margin-left:auto}
+.lobby .count small{font-size:17px;color:#b8c9f2}
+.roster-dialog{margin:auto;color:#fff;background:#111c38;border:1px solid #53709c;border-radius:22px;padding:22px;max-width:96vw;max-height:94vh;overflow:auto}
+.roster-dialog::backdrop{background:#02081dcc}
+.roster-dialog header{margin-bottom:16px}
+.roster-dialog button{font-size:14px;padding:10px 12px}
+.edit-grid{display:grid;grid-template-columns:minmax(460px,580px) 365px;gap:20px}
+.animal-catalog{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.animal-catalog button{padding:6px 2px;min-width:0}
+.animal-catalog button[aria-pressed=true]{background:#51412a;border-color:#ffda68;box-shadow:inset 0 0 0 1px #ffda68}
+.animal-catalog .avatar{display:block;margin:auto;background:none;border:none;object-fit:contain}
+.roster-dialog small{color:#b8c9f2;line-height:1.5}
+.animal-info,.animal-stage>div{display:flex;flex-direction:column;gap:12px}
+.animal-stage{display:flex;align-items:center;justify-content:space-evenly;background:radial-gradient(ellipse at 30% 50%,#405b94,#233154 65%);border-radius:16px;padding:12px 0}
+.animal-stage strong{font-size:23px}
+.animal-stage b,.roster-dialog [role=status]{color:#ffe088}
+.roster-dialog input:not([hidden]){min-width:0;flex:1;background:#08122b;border:1px solid #62749a;border-radius:10px;padding:12px;color:white;font:inherit}
+.photo-actions{gap:5px}
+.photo-actions button:last-child{margin-left:auto}
+.roster-dialog .confirm{background:#ffda68;color:#191a32;font-size:17px;margin-top:auto;padding:13px}
+.roster-dialog .confirm:hover{background:#ffe99c}
+.roster-dialog button:disabled{opacity:.5}
+.saved-rosters{width:min(640px,80vw)}
+.saved-rosters p,.empty-save{margin:18px 0;color:#bdcbec}
+.saved-row{padding:12px 0;border-top:1px solid #ffffff24}
+.saved-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
+@media(max-width:940px){.edit-grid{grid-template-columns:minmax(0,1fr)}.animal-info{grid-row:1}.animal-catalog .avatar{max-width:100%}}

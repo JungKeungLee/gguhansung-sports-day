@@ -104,7 +104,7 @@ export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: 
               return (
                 <tr key={r.index} className={`rank${r.rank}`}>
                   <td className="t-rank">{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : ''} {r.rank}등{tie && <small> (공동)</small>}</td>
-                  <td className="t-name"><span className="dot" style={{ background: CHAR_BY_ID[r.id].color }} />{r.name}</td>
+                  <td className="t-name"><span className="dot" style={{ background: CHAR_BY_ID[r.id].color }} />{CHAR_BY_ID[r.id].portrait && <Avatar def={CHAR_BY_ID[r.id]} size={22} />}{r.name}</td>
                   <td className="t-time">{formatTime(r.timeMs)}초</td>
                   <td>{r.stats.skillUses}회</td>
                   <td>{r.stats.ultUsed ? `💥 ${r.stats.ultTime!.toFixed(1)}s` : '—'}</td>

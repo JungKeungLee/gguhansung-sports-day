@@ -36,8 +36,8 @@ export const guests: CharDef[] = animals.map((entry, i) => {
 });
 
 export const isGuest = (id: CharId) => id.startsWith('guest');
-export function registerGuest(def: CharDef, name: string) {
-  CHAR_BY_ID[def.id] = { ...def, name };
+export function registerGuest(def: CharDef, name: string, portrait?: string) {
+  CHAR_BY_ID[def.id] = { ...def, name, portrait };
 }
 
 export function parseNames(text: string, selected: CharId[], capacity: number) {

@@ -4,19 +4,21 @@ import type { CharDef } from '../game/types';
 import { bakeStride, FRAME, nextPhase } from '../scenes/stride';
 import { Avatar } from './Avatar';
 
-export function RunnerPreview({ def, size }: { def: CharDef; size: number }) {
+export function RunnerPreview({ def, size, running=false }: { def: CharDef; size: number; running?:boolean }) {
   const host = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState(false);
   useEffect(() => {
     const node = host.current;
     const card = node?.closest('.char-card, .guest-row');
-    if (!card || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (running) { setActive(true); return; }
+    if (!card) return;
     const sync = () => setActive(card.matches(':hover, :focus-within'));
     const events = ['mouseenter', 'mouseleave', 'focusin', 'focusout'];
     events.forEach(type => card.addEventListener(type,sync));
     sync();
     return () => events.forEach(type => card.removeEventListener(type,sync));
-  }, []);
+  }, [running]);
   useEffect(() => {
     const image = host.current?.querySelector('img');
     const canvas = host.current?.querySelector('canvas');
