@@ -1,3 +1,4 @@
+import { gameCanvas } from './gameCanvas';
 import './ceremony.css';
 import { disasters } from '../game/images';
 import { hazard } from '../game/sim/disaster';
@@ -179,14 +180,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
     }, theme);
     // 경기마다 새 캔버스 사용: Phaser 전역 캔버스 풀 재사용 시 이전 경기 정리 과정이 새 경기 WebGL 컨텍스트를 깨뜨려
     // '다시 하기' 직후 탭이 충돌하는 문제가 있었음
-    // Phaser.AUTO rejects a supplied canvas. Probe the actual game canvas once.
-    let canvas = document.createElement('canvas');
-    let webgl = false;
-    try {
-      const context = canvas.getContext('webgl',{alpha:false,stencil:true,antialias:false,failIfMajorPerformanceCaveat:true});
-      webgl = !!context && !context.isContextLost();
-    } catch { /* GPU disabled by browser policy */ }
-    if (!webgl) canvas = document.createElement('canvas');
+    const { canvas, webgl } = gameCanvas();
     const game = new RaceGame({
       type: webgl ? Phaser.WEBGL : Phaser.CANVAS,
       canvas,

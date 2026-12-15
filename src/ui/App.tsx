@@ -71,7 +71,7 @@ export function App() {
   const [pbMode, setPbMode] = useState<WinMode>('first');
   const [pbPicks, setPbPicks] = useState<MemberPick>({});
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
-  useEffect(() => { installAudioUnlock(); }, []);
+  useEffect(installAudioUnlock, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
     const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };

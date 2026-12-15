@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { memo, useId, useMemo, useState } from 'react';
 import { type MapId, mapInfo } from '../pinball/maps';
 import { pinballPreview } from '../pinball/PinballScene';
 
@@ -7,7 +7,7 @@ const SEGS = 5;   // 세로로 긴 맵을 5구간으로 잘라 나란히 표시
 const GAP = 40;
 
 /** 맵 미리보기: 실제 경기 배치 함수를 그대로 실행해 SVG 로 축소 표시 (물리 없음). 클릭하면 크게 보기 */
-export function PinballMapPreview({ mapId }: { mapId: MapId }) {
+export const PinballMapPreview = memo(function PinballMapPreview({ mapId }: { mapId: MapId }) {
   const [big, setBig] = useState(false);
   const uid = useId().replace(/:/g, '');
   const pv = useMemo(() => pinballPreview(mapId, 1), [mapId]); // 랜덤 맵은 대표 배치(seed 1)
@@ -86,4 +86,4 @@ export function PinballMapPreview({ mapId }: { mapId: MapId }) {
       )}
     </>
   );
-}
+});

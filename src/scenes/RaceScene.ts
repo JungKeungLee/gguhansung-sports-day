@@ -95,6 +95,8 @@ export class RaceScene extends Phaser.Scene {
   private evCursor = 0;
   private snapTimer = 0;
   private endTimer = 0;
+  private snapshotStep = -1;
+  private snapshot: PublicRunner[] = [];
   private bodyR = 20;
   private riskFx?: Phaser.GameObjects.Graphics;
   private theme: StadiumTheme;
@@ -136,7 +138,9 @@ export class RaceScene extends Phaser.Scene {
     this.load.image('gate_start', assetUrl(GATE_IMAGES.start));
     this.load.image('gate_finish', assetUrl(GATE_IMAGES.finish));
     for (const [k, path] of Object.entries(OBSTACLE_IMAGES)) this.load.image(`ob_${k}`, assetUrl(path));
-    for (const [k, path] of Object.entries(EFFECT_IMAGES)) if (k !== 'cutin') this.load.image(`fx_${k}`, assetUrl(path));
+    for (const k of ['speedlines','shield','confusion','impact','teleport','wave','heart'] as const) {
+      this.load.image('fx_'+k, assetUrl(EFFECT_IMAGES[k]));
+    }
   }
 
   private laneY(lane: number): number {
@@ -627,7 +631,12 @@ export class RaceScene extends Phaser.Scene {
       }
     }
 
-    const pub = race.getPublic();
+    // Several render frames can share a simulation step during slow motion.
+    if (this.snapshotStep !== race.stepCount) {
+      this.snapshot = race.getPublic();
+      this.snapshotStep = race.stepCount;
+    }
+    const pub = this.snapshot;
     const alpha = this.phaseState === 'running' ? Math.min(1, this.acc / race.cfg.dt) : 1;
     if (capture) {
       const instant = Math.min(...pub.map(p=>p.finishTime ?? Infinity));

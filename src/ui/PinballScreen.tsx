@@ -1,3 +1,4 @@
+import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL, rankBalls } from '../pinball/entries';
@@ -31,6 +32,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
   useEffect(() => {
     setPhase('ready'); setRecords([]); setTick({ t: 0, finished: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
     let first = true;
+    let resultTimer: number | undefined;
     // 도착 기록은 ref 에 모으고 화면 갱신은 0.3초마다 한 번, 완주음도 0.15초에 최대 1번
     const recs: BallRecord[] = [];
     let dirty = false, lastFlush = 0, lastSfx = 0;
@@ -48,18 +50,19 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
       },
       onAllFinished: (all) => {
         setRecords(all); setPhase('done'); if (mode === 'last') sfx.winner();
-        setTimeout(() => doneRef.current(all), 1600); // 잠시 보여준 뒤 결과 화면으로
+        resultTimer = window.setTimeout(() => doneRef.current(all), 1600); // 잠시 보여준 뒤 결과 화면으로
       },
     }, mode, mapId, keepOrder);
     sceneRef.current = scene;
-    const canvas = document.createElement('canvas'); // 경기마다 새 캔버스 (100m와 동일한 정리 방식)
+    const { canvas, webgl } = gameCanvas(); // 경기마다 새 캔버스 (100m와 동일한 정리 방식)
     const game = new Phaser.Game({
-      type: Phaser.WEBGL, canvas, parent: hostRef.current!, width: PB_VIEW_W, height: PB_VIEW_H,
+      type: webgl ? Phaser.WEBGL : Phaser.CANVAS, canvas, parent: hostRef.current!, width: PB_VIEW_W, height: PB_VIEW_H,
       backgroundColor: '#140608', scale: { mode: Phaser.Scale.NONE }, audio: { noAudio: true }, banner: false,
       physics: { default: 'matter', matter: { gravity: { x: 0, y: 1 }, enableSleeping: true, /* 움직임이 멈춘 공은 물리 연산 생략 (충돌·이동 시 자동 활성화) */ runner: { isFixed: true, delta: 1000 / 60 } } },
       scene: [scene],
     } as Phaser.Types.Core.GameConfig);
     return () => {
+      window.clearTimeout(resultTimer);
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
       game.destroy(true);
       sceneRef.current = null;
@@ -72,8 +75,8 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
 
   const changeSpeed = (v: number) => { setSpeed(v); sceneRef.current?.setSpeed(v); };
   const start = () => { sceneRef.current?.startRace(); setPhase('running'); sfx.go(); };
-  const ranking = rankBalls(records, mode);
-  const arrivalsAll = [...records].filter((r) => r.finishOrder !== null).sort((a, b) => a.finishOrder! - b.finishOrder!);
+  const ranking = useMemo(() => rankBalls(records, mode), [records, mode]);
+  const arrivalsAll = useMemo(() => records.filter((r) => r.finishOrder !== null).sort((a, b) => a.finishOrder! - b.finishOrder!), [records]);
   const arrivals = arrivalsAll.slice(0, 100); // 경기 중 목록은 앞 100개만 (전체는 결과 화면)
 
   return (

@@ -58,12 +58,17 @@ export function initAudio(): void {
 }
 
 /** 첫 사용자 입력에서 오디오 활성화 + 버튼 클릭음 (전역 1회 등록) */
-export function installAudioUnlock(): void {
-  window.addEventListener('pointerdown', () => initAudio(), { capture: true });
-  window.addEventListener('click', (e) => {
+export function installAudioUnlock() {
+  const click = (e: MouseEvent) => {
     const el = (e.target as HTMLElement | null)?.closest('button, [role="radio"]');
     if (el && !(el as HTMLButtonElement).disabled) playSfx('click');
-  }, { capture: true });
+  };
+  window.addEventListener('pointerdown', initAudio, true);
+  window.addEventListener('click', click, true);
+  return () => {
+    window.removeEventListener('pointerdown', initAudio, true);
+    window.removeEventListener('click', click, true);
+  };
 }
 
 // ───────────── BGM ─────────────

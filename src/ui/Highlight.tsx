@@ -1,5 +1,5 @@
 import { CHAR_BY_ID } from '../game/characters';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { sampleFinish, type Frame } from '../game/highlight';
 import type { Race } from '../game/sim/race';
 import type { ResultRow } from '../game/types';
@@ -84,13 +84,16 @@ export function Highlight({
   const progress = elapsed / duration;
   const time = first + (last - first) * progress;
   const gap = rows[1].timeMs - rows[0].timeMs;
-  const winners = rows.filter((r) => r.rank === 1);
+  const winners = useMemo(() => rows.filter((r) => r.rank === 1), [rows]);
   const sign = race.reversed ? -1 : 1;
-  const zoom = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const [reduced] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const zoom = reduced
     ? 1
     : 1 + 0.56 * Math.max(0, (progress - 0.62) / 0.38) ** 2;
-  const pair = rows.slice(0, 2).sort((a, b) => race.runners[a.index].lane - race.runners[b.index].lane);
-  const farthest = Math.max(...pair.map(r=>sampleFinish(frames,time,r.index)));
+  const pair = useMemo(() => rows.slice(0, 2).sort((a, b) =>
+    race.runners[a.index].lane - race.runners[b.index].lane), [rows, race]);
+  const distances = pair.map(r => sampleFinish(frames,time,r.index));
+  const farthest = Math.max(...distances);
   const span = Math.min(12*zoom, 68/Math.max(1,farthest));
   return (
     <section className="finish-clip" role="dialog" aria-label="결승 하이라이트">
@@ -102,7 +105,7 @@ export function Highlight({
       </header>
       <div className="clip-field">
         {pair.map((r, i) => {
-          const distance = sampleFinish(frames, time, r.index);
+          const distance = distances[i];
           const x = 50 + sign * (29 - distance * span);
           const frame = Math.floor((race.finishLine - distance) * 3) % 8;
           return (

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/optimize-assets.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "balance": "vite-node scripts/balance.ts",
@@ -25,6 +25,7 @@
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
     "playwright-core": "^1.65.1",
+    "sharp": "^0.35.6",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vite-node": "^6.0.0",

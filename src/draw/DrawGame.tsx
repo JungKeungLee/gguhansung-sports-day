@@ -18,8 +18,10 @@ import './draw.css';
 import './lotto.css';
 import './cannonShow.css';
 
+const memberByName = new Map<string, (typeof CHARACTERS)[number]>(CHARACTERS.map(c=>[c.name,c]));
+
 function EntryAvatar({ entry, size }: { entry: DrawEntry; size: number }) {
-  const character = CHARACTERS.find(({ name }) => name === entry.name);
+  const character = memberByName.get(entry.name);
   return character ? <Avatar def={character} size={size} />
     : <span className="draw-custom-icon" aria-hidden="true">{entry.name.slice(0, 1)}</span>;
 }
@@ -59,10 +61,13 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
   useEffect(() => () => onManualCount(0), [onManualCount]);
   const nextRoster = useMemo(() => parsed.balls.map(({ id, name, ordinal, sameNameCount, color }) => ({
     id, name, label: sameNameCount > 1 ? `${name} ${ordinal}번` : name,
-    color: CHARACTERS.find((character) => character.name === name)?.color
+    color: memberByName.get(name)?.color
       ?? `#${color.toString(16).padStart(6, '0')}`,
   })), [parsed.balls]);
   const roster = round?.roster ?? nextRoster;
+  // The count options depend only on roster length, not draw phases or winners.
+  const countOptions = useMemo(() => Array.from({length: roster.length}, (_, i) =>
+    <option key={i} value={i+1}>{i+1}개</option>), [roster.length]);
   const errors = round ? [] : parsed.errors;
   const total = round?.roster.length ?? parsed.total;
   const canDraw = roster.length > 0 && errors.length === 0;
@@ -204,7 +209,7 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
             <label className="draw-limit">추첨 개수
               <select value={limit} disabled={locked || automatic || !canDraw} onChange={(event) => setWinnerLimit(Number(event.target.value))}>
                 {!roster.length && <option value={0}>0개</option>}
-                {roster.map((entry, index) => <option key={entry.id} value={index + 1}>{index + 1}개</option>)}
+                {countOptions}
               </select>
             </label>
             {errors.length > 0 ? <ul className="draw-input-errors" role="alert">{errors.map((error, index) => <li key={index}>{error}</li>)}</ul>

@@ -26,8 +26,13 @@ export function recordFinish(race: Race) {
 }
 
 export function sampleFinish(frames: Frame[], time: number, index: number) {
-  const end = frames.findIndex((f) => f.time >= time);
-  if (end < 0) return frames[frames.length - 1].remaining[index];
+  let end = 0, high = frames.length;
+  while (end < high) {
+    const mid = (end + high) >>> 1;
+    if (frames[mid].time < time) end = mid + 1;
+    else high = mid;
+  }
+  if (end === frames.length) return frames[frames.length - 1].remaining[index];
   if (!end) return frames[0].remaining[index];
   const a = frames[end - 1],
     b = frames[end];
