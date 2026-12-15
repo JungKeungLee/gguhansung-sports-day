@@ -1,3 +1,4 @@
+import { isGuest } from '../game/guests';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
@@ -76,11 +77,13 @@ export function App() {
     playBgm(map[screen.kind]);
   }, [screen.kind]);
   const [lastLineup, setLastLineup] = useState<CharId[]>();
+  const [raceGuests, setRaceGuests] = useState<CharId[]>([]);
   const [theme, setTheme] = useState<StadiumTheme>('day'); // 기본: 낮 경기장
 
   const start = (lineup: CharId[]) => {
     initAudio();
-    setLastLineup(lineup);
+    setLastLineup(lineup.filter(id => !isGuest(id)));
+    setRaceGuests(lineup.filter(isGuest));
     setScreen({ kind: 'race', lineup, seed: seedFromUrl() ?? randomSeed(), key: Date.now() });
   };
 
@@ -120,7 +123,7 @@ export function App() {
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'select' && (
-          <SelectScreen initial={lastLineup ?? []} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
+          <SelectScreen initial={[...(lastLineup ?? []).slice(0, 20 - raceGuests.length), ...raceGuests]} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'race' && (
           <RaceScreen

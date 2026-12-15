@@ -11,7 +11,7 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
       <header className="home-header">
         <div className="home-badge">🏅 꾸한성 체육대회 🏅</div>
         <h1 className="title-main">꾸한성 대환장 운동회</h1>
-        <p className="home-intro">꾸한성 멤버 10명이 펼치는 예측불가 운동회! 종목을 고르고 응원만 하세요 📣</p>
+        <p className="home-intro">꾸한성 멤버와 함께하는 예측불가 운동회! 종목을 고르고 응원만 하세요 📣</p>
       </header>
 
       <div className="home-parade" aria-hidden="true">
@@ -26,7 +26,7 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
         <button type="button" className="event-card run" onClick={onRun100}>
           <div className="ec-visual" aria-hidden="true"><img className="ec-art" src={assetUrl(GATE_IMAGES.finish)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /></div>
           <div className="ec-title">🏃 100m 달리기</div>
-          <div className="ec-desc">스킬과 장애물을 뚫고<br />도망가는 결승선을 잡으세요.</div>
+          <div className="ec-desc">꾸한성 멤버와 외부 참가자<br />최대 20명이 함께 달려요.</div>
           <div className="ec-go">참가 선수 고르기 ▶</div>
         </button>
         <button type="button" className="event-card pinball" onClick={onPinball}>

@@ -399,6 +399,10 @@ export class RaceScene extends Phaser.Scene {
       fontFamily: 'Malgun Gothic, sans-serif', fontSize: `${Math.max(13, Math.round(R * 0.62))}px`, color: '#ffffff',
       fontStyle: 'bold', stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5, 1);
+    if (this.race.runners.length > 10) {
+      name.setOrigin(1, 0.5).setPosition(-R * 1.8, 0);
+      if (name.width > 100) name.setScale(100 / name.width);
+    }
     const badge = this.add.text(R * 1.3, -R * 0.4, '', {
       fontFamily: 'Arial Black, sans-serif', fontSize: `${Math.round(R * 0.8)}px`, color: '#ffd600',
       stroke: '#000000', strokeThickness: 4,

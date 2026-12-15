@@ -687,3 +687,41 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 }
 
 .draw-loading { position: fixed; inset: 0; display: grid; place-content: center; color: #ffd68b; }
+
+.roster {display:flex;gap:28px;margin:26px 0;min-height:0;flex:1}
+.roster .char-grid {margin:0;flex:1;grid-template-columns:repeat(5,1fr);gap:16px;align-content:center}
+.roster .char-card {height:312px}
+.guest-panel {width:570px;display:flex;flex-direction:column;padding:24px;border-radius:26px;border:2px solid #858bf755;background:linear-gradient(155deg,#29295a,#151730);box-shadow:0 12px 30px #07072155}
+.guest-panel h2 {font-size:30px;display:flex;justify-content:space-between}
+.guest-panel b,.guest-row small {color:#ffdc82}
+.guest-panel p,.guest-note {font-size:18px;color:#c0c4ee;margin:10px 0 16px}
+.guest-input,.guest-row {display:flex;gap:10px;align-items:center}
+.guest-input textarea,.guest-row select {background:#10122b;color:white;border:1px solid #838cce;border-radius:12px;padding:10px;font:inherit;font-size:19px}
+.guest-input textarea {resize:none;flex:1}
+.guest-note {color:#ffc2ac}
+.guest-list {overflow:auto;flex:1;scrollbar-color:#787bb3 transparent}
+.guest-row {padding:9px 6px;border-top:1px solid #ffffff25}
+.guest-row div {flex:1;min-width:0;font-size:21px;overflow-wrap:anywhere}
+.guest-row small {display:block;font-size:14px;margin-top:4px}
+.guest-row select {width:110px}
+.guest-panel button:not(.btn) {color:#e1e3ff;background:transparent;font-size:30px;padding:6px;border:none;cursor:pointer}
+.guest-panel button.guest-clear {font-size:18px;margin-top:8px}
+.mascots {text-align:center;padding:90px 0 0}
+.mascots .avatar {border:none;background:none;margin:5px;object-fit:contain}
+.mascots strong {display:block;font-size:24px;margin-top:20px}
+.race-results {overflow:auto;max-height:100%;scrollbar-color:#d69954 #321b28}
+.race-results th {position:sticky;top:0;background:#21101a;z-index:1}
+.dense .rk-name {font-size:17px}
+.dense .rk-pos {font-size:14px}
+.dense .rk-status {font-size:14px;line-height:16px}
+.dense .rk {font-size:21px}
+.rank-panel .rank-rows {margin-top:34px}
+.select-screen .title-main {font-size:72px}
+.select-screen .btns .btn.ghost {font-size:20px;padding:14px 18px}
+.select-screen .guest-list {scrollbar-gutter:stable}
+.race-results .t-name {overflow-wrap:anywhere}
+.spot-label {overflow-wrap:anywhere}
+.dense .rank-row {transition:none}
+.dense .st-ic {height:15px}
+.dense .rk-name,.dense .rk-pos {line-height:1.1}
+.rk-name .runner-label {overflow:hidden;text-overflow:ellipsis;min-width:0}

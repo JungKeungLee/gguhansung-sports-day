@@ -306,7 +306,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
 
       <aside className="rank-panel" style={{ borderImageSource: `url(${uiUrl('leaderboard')})` }}>
         <h2><span className="rp-title">실시간 순위</span> {leader && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
-        <div className="rank-rows" style={{ height: rowH * n }}>
+        <div className={n > 14 ? "rank-rows dense" : "rank-rows"} style={{ height: rowH * n }}>
           {pub.map((p) => {
             const d = CHAR_BY_ID[p.id];
             const gap = leader && !p.finished && leader.index !== p.index && !leader.finished ? leader.pos - p.pos : null;
@@ -317,7 +317,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
                 <Avatar def={d} size={Math.min(52, rowH - 18)} />
                 <div className="rk-info">
                   <div className="rk-name">
-                    {p.name}
+                    <span className="runner-label" title={p.name}>{p.name}</span>
                     <span className="rk-status">
                       {p.boosted && <UiImg name="lightning" className="st-ic" alt="가속" />}
                       {p.immune && <UiImg name="shield" className="st-ic" alt="면역" />}

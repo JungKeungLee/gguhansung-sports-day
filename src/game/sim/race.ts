@@ -8,6 +8,12 @@ import { aiTick, isBottomHalf } from './skills';
 import { crossObstacles, crossTraps, generateObstacles, zoneSlows } from './obstacles';
 import { tickRandomEvents } from './events';
 
+// Full field calibration by action set, shared by members and guests.
+const largeField: Partial<Record<CharId, number>> = {
+  yappu: 1.006, harunotsuki: .991, manjo: 1.012, moya: 1.011, yuntami: .990,
+  yamuji: 1.009, nanwony: 1.010, kkutinho: 1, kimokdok: .995, damyu: .983,
+};
+
 const HARD_LIMIT_EXTRA = 120;
 
 export class Race {
@@ -41,7 +47,7 @@ export class Race {
   private lastLeadEventT = -99;
 
   constructor(ids: CharId[], seed: number, cfg: GameConfig = CONFIG) {
-    if (ids.length < 2 || ids.length > 10) throw new Error('참가 인원은 2~10명');
+    if (ids.length < 2 || ids.length > 20) throw new Error('참가 인원은 2~20명');
     if (new Set(ids).size !== ids.length) throw new Error('중복 참가 불가');
     this.cfg = cfg;
     this.seed = seed;
@@ -143,7 +149,10 @@ export class Race {
       r.prevPos = r.pos;
       let next: number;
       // 진행 방향별 속도 미세 보정. 우승자 지정이 아니라 실제 이동/장애물/스킬 판정에 반영.
-      const speedFactor = this.reversed ? cfg.reverseWorld.speedFactor[r.def.id] : this.runners.length === 10 ? cfg.normalSpeedFactor[r.def.id] : 1;
+      const profile = r.def.profile ?? r.def.id;
+      const speedFactor = this.reversed ? cfg.reverseWorld.speedFactor[profile] : this.runners.length > 10
+        ? 1 + ((largeField[profile] ?? 1) - 1) * (this.runners.length - 10) / 10
+        : this.runners.length === 10 ? cfg.normalSpeedFactor[profile] : 1;
       if (r.dash) {
         const cap = this.finishLine - 0.5;
         const move = Math.min(r.dash.speed * speedFactor * dt, r.dash.remaining);

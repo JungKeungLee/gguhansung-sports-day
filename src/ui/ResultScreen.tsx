@@ -89,7 +89,7 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
       </div>
 
       <div className="result-bottom">
-        <table className="result-table">
+        <div className="race-results"><table className="result-table">
           <thead>
             <tr><th>순위</th><th>캐릭터</th><th>완주 시간</th><th>스킬 사용</th><th>필살기</th><th>장애물 피격</th><th>회피</th></tr>
           </thead>
@@ -109,7 +109,7 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         <div className="result-side">
           <button className="btn primary big" onClick={onCopy}>📋 순위 복사</button>
           <button className="btn big" onClick={onReplay}>🔁 다시 하기</button>

@@ -41,7 +41,7 @@ function baseUrl(): string {
 
 /** 해당 포즈의 이미지 URL (없으면 null) */
 export function imageUrl(id: CharId, pose: Pose): string | null {
-  const file = CHARACTER_IMAGES[id]?.[pose];
+  const file = id.startsWith('guest') ? standardSet(id)[pose] : CHARACTER_IMAGES[id]?.[pose];
   return file ? baseUrl() + IMAGE_DIR + file : null;
 }
 
