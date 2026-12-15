@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CHARACTERS, CHAR_BY_ID } from '../game/characters';
 import type { CharId } from '../game/types';
 import { guests, isGuest, parseNames, registerGuest } from '../game/guests';
-import { assetUrl, STADIUM, themes, venues, type StadiumTheme } from '../game/images';
+import { assetUrl, disasters, STADIUM, themes, venues, type StadiumTheme } from '../game/images';
 import { Avatar } from './Avatar';
 import { RunnerPreview } from './RunnerPreview';
 import { Emblem } from './Signature';
@@ -110,7 +110,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
       <button className="btn ghost" onClick={()=>{update([]);setInput('');}}>초기화</button>
       <div className="theme-pick" role="radiogroup" aria-label="경기장">
         <span>경기장</span>
-        {themes.map(t=><button key={t} role="radio" aria-checked={theme===t} className={'theme-btn'+(theme===t?' on':'')} onClick={()=>onTheme(t)}>
+        {themes.map(t=><button key={t} title={disasters[t]} role="radio" aria-checked={theme===t} className={'theme-btn'+(theme===t?' on':'')} onClick={()=>onTheme(t)}>
           <img src={assetUrl(STADIUM[t])} alt=""/><span>{venues[t].label}</span>
         </button>)}
       </div>

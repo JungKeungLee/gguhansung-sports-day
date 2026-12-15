@@ -19,7 +19,7 @@ describe('사진 판독',()=>{
   });
   it('고정 스텝은 슬로모션 전후에 동일한 기록과 순위를 만든다',()=>{
     const ids=CHARACTERS.map(c=>c.id);
-    for(const seed of [1,2,3,4,17,20,316,1115,93]){
+    for(const seed of [1,2,3,4,17,20,316,1115,93,1153]){
       const expected=buildResults(new Race(ids,seed).runToEnd());
       const race=new Race(ids,seed);
       let acc=0, left=SLOW_MS, slow=false, crossings=0;
@@ -37,7 +37,7 @@ describe('사진 판독',()=>{
       }
       expect(crossings).toBe(1);
       expect(buildResults(race)).toEqual(expected);
-      if(seed===93)expect(expected.slice(0,3).map(r=>r.rank)).toEqual([1,1,3]);
+      if(seed===1153)expect(expected.slice(0,3).map(r=>r.rank)).toEqual([1,1,3]);
     }
   });
 });

@@ -135,3 +135,8 @@ export const UI_IMAGES = {
 } as const;
 export type UiImage = keyof typeof UI_IMAGES;
 export const uiUrl = (name: UiImage) => assetUrl(UI_IMAGES[name]);
+
+export const disasters: Record<StadiumTheme,string> = {
+  day:'거대 축구공', night:'정전 · 스포트라이트', blossom:'벚꽃 폭풍',
+  winter:'눈사태 · 빙판길', volcano:'화산 폭발 · 용암 분출', space:'운석 충돌 · 무중력',
+};

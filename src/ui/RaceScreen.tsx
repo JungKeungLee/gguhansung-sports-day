@@ -1,3 +1,5 @@
+import { disasters } from '../game/images';
+import { hazard } from '../game/sim/disaster';
 import { tricks, hitLabels, type Trick, type TrickHit } from '../game/kkuro';
 import './kkuro.css';
 import { RaceGame } from '../scenes/RaceGame';
@@ -210,6 +212,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
 
   const n = lineup.length;
   const rowH = Math.min(86, 880 / n);
+  const warning = time >= hazard.warning && time < hazard.at + 1.5;
   const leader = pub.find((p) => p.rank === 1);
   const finishedCount = pub.filter((p) => p.finished).length;
   const leadPos = pub.reduce((m, p) => (p.finished ? m : Math.max(m, p.pos)), 0);
@@ -263,7 +266,11 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       </div>
 
       <div className={'track-host'+(cutin?.kind==='kkuro' && cutin.trick==='clock'?' time-stop':'')} ref={hostRef} style={{ width: VIEW_W, height: VIEW_H }} />
-      {leader && time > 0 && <div className="stadium-board">
+      {warning && <div className="stadium-board disaster" data-theme={theme} data-active={!!race.disaster}>
+        <span>{race.disaster?'발동':'재난 예고'}</span><strong>{disasters[theme]}</strong>
+        <b>{race.disaster ? [race.disaster.hit.length+'명 감속',race.disaster.blocked.length?race.disaster.blocked.length+'명 방어':''].filter(Boolean).join(' · ') : '잠시 후 발동'}</b>
+      </div>}
+      {leader && !warning && time > 0 && <div className="stadium-board">
         {finishedCount ? <><span>판독 중</span><strong>결승선 통과</strong><b>{finishedCount} / {n}</b></>
           : slow ? <><span>접전</span><strong>슬로모션</strong><b>×0.4</b></>
           : <><span>선두</span><strong>{leader.name}</strong><b>{reversed ? '◀ ' : ''}{remain}m</b></>}
@@ -324,7 +331,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       )}
 
       {cutin?.kind === 'ult' && <Signature key={cutin.id} def={defs[cutin.actor]} />}
-      {!cutin && skillCard && <Signature key={skillCard.id} def={defs[skillCard.actor]} skill={skillCard.name} />}
+      {!warning && !cutin && skillCard && <Signature key={skillCard.id} def={defs[skillCard.actor]} skill={skillCard.name} />}
 
       <aside className="rank-panel" style={{ borderImageSource: `url(${uiUrl('leaderboard')})` }}>
         <h2><span className="rp-title">실시간 순위</span> {leader && !finishedCount && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
