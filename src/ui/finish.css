@@ -1,0 +1,44 @@
+.shutter-flash {position:absolute;left:0;top:140px;width:1500px;height:740px;pointer-events:none;z-index:35;background:white;opacity:0;animation:shutter .22s ease-out}
+@keyframes shutter {from{opacity:.52}to{opacity:0}}
+.review {position:absolute;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:center;gap:38px;padding:64px 78px;background:radial-gradient(ellipse at 75% 10%,#39294c,transparent 60%),linear-gradient(145deg,#141b36,#090f20);font-variant-numeric:tabular-nums}
+.review header,.review footer,.review-winner,.review-caption,.review-row,.review-gap {display:flex;align-items:center;gap:24px}
+.review header {font-size:26px;color:#c1c8e5}
+.review h1 {font-size:50px;letter-spacing:-2px;margin-right:auto;color:white}
+.review-label {font-weight:900;letter-spacing:3px;color:#112037;background:#ffda67;border-radius:7px;padding:10px 18px;font-size:23px;transform:skew(-6deg)}
+.review-direction {padding-right:25px;border-right:1px solid #ffffff4d}
+.review-content {display:grid;grid-template-columns:1160px 1fr;gap:34px}
+.review-left,.review-data {border:1px solid #ffffff30;background:#10172b;border-radius:24px;overflow:hidden}
+.review-still,.review-empty {position:relative;width:100%;aspect-ratio:1500/740}
+.review-still img {display:block;width:100%}
+.review-still i {position:absolute;top:0;bottom:0;width:3px;transform:translateX(-50%);background:#ffdd4b;box-shadow:0 0 8px #401900}
+.review-still b {position:absolute;transform:translateY(-50%);color:#ffdf71;background:#121934ef;padding:1px 10px;border-radius:5px;font-size:17px}
+.review-caption {justify-content:space-between;padding:20px 26px;font-size:22px;color:#c3d4e9}
+.review-empty,.review-await {display:grid;place-content:center;font-size:38px}
+.review-data {display:flex;flex-direction:column;justify-content:center;gap:16px;padding:28px 34px;min-width:0}
+.review-winner {background:radial-gradient(circle at 16% 48%,#ffb62e55,transparent 38%);min-height:158px;animation:champ .42s ease-out}
+.review-winner b {color:#ffe17b;font-size:24px}
+.review-winner strong {display:block;font-size:35px;overflow-wrap:anywhere;line-height:1.2;max-height:150px;overflow:auto}
+.review-gap {justify-content:space-between;background:#273154;padding:12px 20px;border-radius:14px;font-size:24px}
+.review-gap strong {color:#ffdf76;font-size:48px}
+.review-gap small {font-size:26px;margin-left:5px}
+.review-row {min-height:71px;gap:18px;border-bottom:1px solid #ffffff20;font-size:24px}
+.review-row b {color:#ffdf76;white-space:nowrap}
+.review-row span {flex:1;min-width:0;overflow-wrap:anywhere}
+.review-row small {display:block;color:#a9b5d0;font-size:16px}
+.review-row strong {font-size:26px;white-space:nowrap}
+.review-meter {margin-top:24px;height:5px;border-radius:3px;background:linear-gradient(90deg,transparent,#ffda67,transparent);background-size:50% 100%;background-repeat:no-repeat;animation:meter .85s ease-in-out infinite alternate}
+.review footer span {font-size:23px;color:#c1c8e5;margin-right:auto}
+.review footer button {min-width:190px;font-size:25px}
+.review-again {position:absolute;right:42px;top:34px;z-index:7;background:#141530e6;border:2px solid #ffd874;border-radius:14px;color:#ffdf87;font-size:25px;padding:14px 24px;font-weight:800}
+@keyframes meter {from{background-position:0}to{background-position:100%}}
+@keyframes champ {from{opacity:.3;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.review-meter,.review-winner,.shutter-flash {animation:none}}
+.review-strip {position:relative;height:50%;overflow:hidden;background:#11192c}
+.review-strip+.review-strip {border-top:3px solid #11192c}
+.review-strip img {position:absolute;max-width:none}
+.review-strip i {left:50%;z-index:1}
+.review-strip b {left:18px;top:50%;font-size:24px;padding:9px 14px;max-width:390px;overflow-wrap:anywhere}
+.review-zoom {font:inherit;font-weight:700;border:1px solid #7287af;background:#263657;color:white;border-radius:10px;padding:6px 20px}
+.win-art {display:flex;align-items:center;flex-wrap:wrap;width:148px;flex-shrink:0;justify-content:center}
+.win-art img+img {margin-left:-26px}
+.review-caption {height:78px}

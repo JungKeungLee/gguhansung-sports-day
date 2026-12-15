@@ -1,3 +1,4 @@
+import { crossingProgress, isSprint, SLOW_MS, SLOW_RATE, type FinishPhoto } from '../game/finish';
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
 import { bakeStride, FRAME, READY, REST, nextPhase } from './stride';
 import { frameRace, laneOffset } from './framing';
@@ -30,7 +31,8 @@ export interface SceneHooks {
   onCountdown(n: number): void;
   onEvents(events: RaceEvent[]): void;
   onSnapshot(pub: PublicRunner[], t: number, finishLine: number): void;
-  onDone(): void;
+  onDone(photo: FinishPhoto | null): void;
+  onSlow(active:boolean): void;
   getSpeed(): number;
 }
 
@@ -87,7 +89,12 @@ export class RaceScene extends Phaser.Scene {
   private crowdLights: Phaser.GameObjects.Graphics[] = [];
   private lastImpact = -Infinity;
   private activeFx = 0;
-  private winnerShown = false;
+  private photo: FinishPhoto | null = null;
+  private slowMs = 0;
+  private sprint = false;
+  private slow = false;
+  private gateMove?: Phaser.Tweens.Tween;
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(race: Race, hooks: SceneHooks, theme: StadiumTheme = 'day') {
     super('race');
@@ -475,6 +482,8 @@ export class RaceScene extends Phaser.Scene {
   // ───────────── 루프 ─────────────
   update(_time: number, delta: number): void {
     const race = this.race;
+    let capture = false;
+    let rate = 1;
     if (this.phaseState === 'countdown') {
       this.cdMs -= delta;
       const n = Math.max(0, Math.ceil(this.cdMs / 1000));
@@ -487,33 +496,71 @@ export class RaceScene extends Phaser.Scene {
         this.flushEvents();
       }
     } else if (this.phaseState === 'running') {
-      this.acc += (Math.min(delta, 250) / 1000) * this.hooks.getSpeed();
+      if (!this.sprint && !this.reduced && !race.finishedCount && isSprint(race.runners.map(r=>r.pos),race.finishLine)) {
+        this.sprint = true;
+        this.slowMs = SLOW_MS;
+      }
+      if (this.slowMs > 0 && !race.finishedCount) {
+        this.slowMs -= delta;
+        rate = SLOW_RATE;
+      }
+      if (this.slow !== (rate < 1)) {
+        this.slow = rate < 1;
+        this.hooks.onSlow(this.slow);
+      }
+      this.acc += (Math.min(delta, 250) / 1000) * this.hooks.getSpeed() * rate;
       let guard = 0;
       while (this.acc >= race.cfg.dt && !race.done && guard++ < 120) {
+        const before = race.finishedCount;
         race.step();
         this.acc -= race.cfg.dt;
+        if (!before && race.finishedCount && !race.forcedEnd) {
+          capture = true;
+          this.gateMove?.stop();
+          this.finishVisM = race.physicalPos(race.finishLine);
+          this.finishVis.x = xOf(this.finishVisM);
+          this.finishVis.getData('label').setText(this.finishVisM+'m');
+          break;
+        }
       }
       this.flushEvents();
       if (race.done) {
         this.phaseState = 'ending';
-        this.endTimer = 2200;
+        this.endTimer = 680;
+        if (this.slow) this.hooks.onSlow(false);
       }
     } else if (this.phaseState === 'ending') {
       this.endTimer -= delta;
       if (this.endTimer <= 0) {
         this.phaseState = 'done';
-        this.hooks.onDone();
+        this.hooks.onDone(this.photo);
+        return;
       }
     }
 
     const pub = race.getPublic();
     const alpha = this.phaseState === 'running' ? Math.min(1, this.acc / race.cfg.dt) : 1;
-    this.renderRunners(pub, alpha, delta);
+    if (capture) {
+      const instant = Math.min(...pub.map(p=>p.finishTime ?? Infinity));
+      const still = pub.map(p=>({...p,finished:false,
+        pos:crossingProgress(p.prevPos,p.pos,p.finishTime,race.t-race.cfg.dt,race.cfg.dt,instant)}));
+      this.renderRunners(still,1,delta*rate);
+    } else this.renderRunners(pub, alpha, delta*rate);
     this.renderTraps();
     this.renderObstacles();
     this.updateCamera(pub, delta);
     this.renderEdges(pub);
     this.scrollBg();
+    if (capture) {
+      // Snapshot the WebGL track only. DOM banners never cover the photo.
+      const cam = this.cameras.main;
+      const line = .5 + (this.finishVis.x-cam.scrollX-VIEW_W/2)*cam.zoom/VIEW_W;
+      const lanes = pub.map(p=>.5+(this.laneY(p.lane)-cam.scrollY-VIEW_H/2)*cam.zoom/VIEW_H);
+      this.game.renderer.snapshot(image=>{
+        if (image instanceof HTMLImageElement && image.naturalWidth) this.photo = {src:image.src,line,lanes};
+      },'image/png');
+      this.snapTimer = 0;
+    }
 
     this.snapTimer -= delta;
     if (this.snapTimer <= 0) {
@@ -540,7 +587,7 @@ export class RaceScene extends Phaser.Scene {
       const waiting = this.phaseState === 'countdown';
       if (p.finished && v.finishAt === null) v.finishAt = now;
       const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
-      const podium = p.finished && p.rank <= 3;
+      const podium = p.finished && this.race.done && p.rank <= 3;
       const stepping = running && !p.fallen && !podium;
       if (stepping) v.phase = nextPhase(v.phase, spd, delta);
       const frame = waiting ? READY : stepping ? Math.floor(v.phase * 8) : REST;
@@ -603,7 +650,7 @@ export class RaceScene extends Phaser.Scene {
           g.fillCircle(Math.cos(a) * R * 0.9, -R * 1.4 + Math.sin(a) * R * 0.3, R * 0.14);
         }
       }
-      v.badge.setText(p.finished ? `${p.rank}위` : '');
+      v.badge.setText(p.finished ? '✓' : '');
       v.root.setDepth(10 + p.lane);
     }
   }
@@ -822,7 +869,7 @@ export class RaceScene extends Phaser.Scene {
       }
       case 'finishMove': {
         const label = this.finishVis.getData('label') as Phaser.GameObjects.Text;
-        this.tweens.addCounter({
+        this.gateMove = this.tweens.addCounter({
           from: e.from!, to: e.to!, duration: 1800, ease: 'Back.easeOut',
           onUpdate: (tw) => {
             this.finishVisM = tw.getValue() ?? e.to!;
@@ -844,11 +891,8 @@ export class RaceScene extends Phaser.Scene {
       }
       case 'finish': {
         const r = this.race.runners[e.actor!];
-        this.burst(xOf(this.race.physicalPos(this.race.finishLine)), this.laneY(r.lane), 0xffd600, 18, R * 3);
-        if (!this.winnerShown) { // 1등 결승 통과: 승리 효과
-          this.winnerShown = true;
-          this.fxImg('victory', xOf(this.race.physicalPos(this.race.finishLine)) + R * 2, this.laneY(r.lane) - R, { size: R * 7, to: 1.3, dur: 1600, force: true, depth: 36 });
-        }
+        // Keep the first crossing unobstructed, then celebrate on the lane.
+        this.time.delayedCall(90,()=>this.burst(xOf(this.race.physicalPos(this.race.finishLine)), this.laneY(r.lane), 0xffd600, 8, R * 2));
         break;
       }
     }

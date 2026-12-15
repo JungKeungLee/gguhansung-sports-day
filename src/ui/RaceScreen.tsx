@@ -1,3 +1,4 @@
+import type { FinishPhoto } from '../game/finish';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { CHAR_BY_ID } from '../game/characters';
@@ -27,13 +28,14 @@ interface Notice { id: number; kind: 'overtake' | 'first'; who: string; text: st
 const CUTIN_MS = 1600;
 
 export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: {
-  lineup: CharId[]; seed: number; theme: StadiumTheme; onDone: (race: Race) => void; onExit: () => void; onSettings: () => void;
+  lineup: CharId[]; seed: number; theme: StadiumTheme; onDone: (race: Race, photo: FinishPhoto | null) => void; onExit: () => void; onSettings: () => void;
 }) {
   const race = useMemo(() => new Race(lineup, seed), [lineup, seed]);
   const defs = useMemo(() => race.runners.map((r) => r.def), [race]);
   const hostRef = useRef<HTMLDivElement>(null);
   const { muted } = useSoundSettings();
   const [pub, setPub] = useState<PublicRunner[]>([]);
+  const [slow,setSlow] = useState(false);
   const [time, setTime] = useState(0);
   const [finishLine, setFinishLine] = useState(race.finishLine);
   const [reversed, setReversed] = useState(false);
@@ -81,7 +83,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
     const newComments: Comment[] = [];
     let kkuroLines = 0;
     for (const e of evs) {
-      const c = commentFor(e, defs);
+      const c = e.type === 'finish' ? null : commentFor(e, defs);
       if (c && !(e.type === 'kkuroHit' && ++kkuroLines > KKURO_COMMENT_MAX)) newComments.push({ ...c, id: idRef.current++ });
       switch (e.type) {
         case 'ult': {
@@ -111,8 +113,8 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
         case 'obstacleDodge': case 'obstacleImmune': play('dodge'); break;
         case 'debuff': case 'push': case 'swap': play('debuff'); break;
         case 'finish':
-          if (!firstShown.current) { sfx.winner(); } else play('finish', 60); // 1등 골인은 finish.mp3
-          if (!firstShown.current) { firstShown.current = true; pushNotice('first', e.actor!, `${e.value!.toFixed(3)}초 골인!`, 2600); }
+          if (!firstShown.current) { firstShown.current=true; sfx.shutter(); }
+          else play('finish', 120);
           break;
         case 'cheer': play('cheer'); break;
         case 'kkuroHit': play('debuff'); break;
@@ -158,7 +160,8 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       },
       onEvents: (evs) => handlerRef.current(evs),
       onSnapshot: (p, t, fl) => { setPub(p); setTime(t); setFinishLine(fl); setReversed(race.reversed); },
-      onDone: () => doneRef.current(race),
+      onSlow: active => {setSlow(active); if(active) sfx.heartbeat();},
+      onDone: photo => doneRef.current(race, photo),
       getSpeed: () => 1, // 배속 선택 삭제: 기본 1배속 고정
     }, theme);
     // 경기마다 새 캔버스 사용: Phaser 전역 캔버스 풀 재사용 시 이전 경기 정리 과정이 새 경기 WebGL 컨텍스트를 깨뜨려
@@ -230,10 +233,11 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
 
       <div className="track-host" ref={hostRef} style={{ width: VIEW_W, height: VIEW_H }} />
       {leader && time > 0 && <div className="stadium-board">
-        <span>{finishedCount ? "우승" : "선두"}</span>
-        <strong>{leader.name}</strong>
-        <b>{finishedCount ? leader.finishTime?.toFixed(2)+"초" : (reversed ? "◀ " : "") + remain+"m"}</b>
+        {finishedCount ? <><span>판독 중</span><strong>결승선 통과</strong><b>{finishedCount} / {n}</b></>
+          : slow ? <><span>접전</span><strong>슬로모션</strong><b>×0.4</b></>
+          : <><span>선두</span><strong>{leader.name}</strong><b>{reversed ? '◀ ' : ''}{remain}m</b></>}
       </div>}
+      {finishedCount > 0 && <div className="shutter-flash" />}
 
       {count !== null && (
         <div className="countdown-wrap">
@@ -291,15 +295,15 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       {!cutin && skillCard && <Signature key={skillCard.id} def={defs[skillCard.actor]} skill={skillCard.name} />}
 
       <aside className="rank-panel" style={{ borderImageSource: `url(${uiUrl('leaderboard')})` }}>
-        <h2><span className="rp-title">실시간 순위</span> {leader && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
+        <h2><span className="rp-title">실시간 순위</span> {leader && !finishedCount && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
         <div className={n > 14 ? "rank-rows dense" : "rank-rows"} style={{ height: rowH * n }}>
           {pub.map((p) => {
             const d = CHAR_BY_ID[p.id];
             const gap = leader && !p.finished && leader.index !== p.index && !leader.finished ? leader.pos - p.pos : null;
             return (
               <div key={p.index} className={`rank-row${p.finished ? ' done' : ''}`}
-                style={{ transform: `translateY(${(p.rank - 1) * rowH}px)`, height: rowH - 6, borderColor: d.color }}>
-                <span className={`rk rk${p.rank}`}>{p.rank}</span>
+                style={{ transform: `translateY(${(finishedCount ? p.lane : p.rank - 1) * rowH}px)`, height: rowH - 6, borderColor: d.color }}>
+                <span className={`rk rk${finishedCount ? 0 : p.rank}`}>{finishedCount ? (p.finished ? "✓" : "·") : p.rank}</span>
                 <Avatar def={d} size={Math.min(52, rowH - 18)} />
                 <div className="rk-info">
                   <div className="rk-name">
@@ -314,7 +318,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
                     </span>
                   </div>
                   <div className="rk-pos">
-                    {p.finished ? `✅ ${p.finishTime!.toFixed(3)}초` : `${reversed ? `↩ ${race.physicalPos(p.pos).toFixed(1)}m 남음` : `${p.pos.toFixed(1)}m`}${gap !== null ? ` (-${gap.toFixed(1)}m)` : ''}`}
+                    {p.finished ? `레인 ${p.lane+1} · 완주` : `${reversed ? `↩ ${race.physicalPos(p.pos).toFixed(1)}m 남음` : `${p.pos.toFixed(1)}m`}${gap !== null ? ` (-${gap.toFixed(1)}m)` : ''}`}
                   </div>
                 </div>
               </div>

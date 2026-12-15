@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CHAR_BY_ID } from '../game/characters';
 import { buildResults, formatCopyText, formatTime } from '../game/result';
 import type { Race } from '../game/sim/race';
 import { Avatar } from './Avatar';
-import { sfx } from './sound';
+import { playBgm } from './sound';
+import { FinishReview } from './FinishReview';
+import type { FinishPhoto } from '../game/finish';
 import { EFFECT_IMAGES, VICTORY_STAGE, assetUrl } from '../game/images';
 import { UiImg } from './UiImg';
 
@@ -36,10 +38,11 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; onReplay: () => void; onMenu: () => void; onHome: () => void }) {
+export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: Race; photo: FinishPhoto|null; onReplay: () => void; onMenu: () => void; onHome: () => void }) {
   const rows = useMemo(() => buildResults(race), [race]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => { sfx.winner(); }, []); // 시상식 BGM(victory)과 함께 1회
+  const [review,setReview] = useState<'auto'|'again'|null>('auto');
+  const closeReview = useCallback(()=>{playBgm('victory');setReview(null);},[]);
 
   // 시상대 배치: 완주 순서(동기록이면 기존 순위 판정과 같은 정렬) 1~3번째를 중앙·왼쪽·오른쪽 단상에
   const top3 = rows.slice(0, 3);
@@ -53,8 +56,10 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
     setTimeout(() => setMsg(null), 3000);
   };
 
+  if (review) return <FinishReview photo={photo} race={race} rows={rows} replay={review==='again'} onClose={closeReview}/>;
   return (
     <div className="result-screen stage-mode">
+      {photo && <button className="review-again" onClick={()=>setReview('again')}>결승 사진 다시 보기</button>}
       <div className="ceremony" style={{ backgroundImage: `url(${assetUrl(VICTORY_STAGE)})` }}>
         {/* 결과 요약 카드: race_result_panel(빈 패널, 상단 '경기 결과' 장식) 위에 동적 텍스트. 하단 잔여 문구 줄은 덮어씀 */}
         <div className="result-card">

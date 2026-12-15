@@ -214,6 +214,8 @@ function noise(dur: number, vol = 0.08, delay = 0): void {
 
 /** 게임 이벤트용 효과음 (MP3 우선, 없으면 합성음 대체 — 중복 재생 없음) */
 export const sfx = {
+  heartbeat: () => { for (const t of [0,.15,.56,.71]) tone(105,.14,"sine",.14,t,46); },
+  shutter: () => { noise(.055,.07); noise(.1,.045,.09); tone(1200,.05,"triangle",.03); },
   countdown: () => { playSfx('countdown'); },              // 3초 길이 1회 → 3·2·1 표시와 맞춤
   go: () => { if (!playSfx('start')) { tone(990, 0.35, 'square', 0.08); tone(1320, 0.35, 'triangle', 0.05, 0.05); } },
   skill: () => { if (!playSfx('skill')) tone(520, 0.12, 'triangle', 0.05, 0, 880); },
