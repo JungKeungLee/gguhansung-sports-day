@@ -228,9 +228,11 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private atmosphere?: Phaser.GameObjects.Graphics;
+  private atmosphereAt = -Infinity;
   private drawAtmosphere(): void {
     const g = this.atmosphere;
-    if (!g) return;
+    if (!g || this.time.now - this.atmosphereAt < 32) return;
+    this.atmosphereAt = this.time.now;
     g.clear();
     const t = this.time.now * .001, h = this.trackTop - 22;
     // Deterministic decoration behind the runners, independent of simulation RNG.
@@ -612,7 +614,7 @@ export class RaceScene extends Phaser.Scene {
     this.renderEdges(pub);
     this.scrollBg();
     if (capture) {
-      // Snapshot the WebGL track only. DOM banners never cover the photo.
+      // Snapshot the rendered track only. DOM banners never cover the photo.
       const cam = this.cameras.main;
       const line = .5 + (this.finishVis.x-cam.scrollX-VIEW_W/2)*cam.zoom/VIEW_W;
       const lanes = pub.map(p=>.5+(this.laneY(p.lane)-cam.scrollY-VIEW_H/2)*cam.zoom/VIEW_H);
@@ -717,6 +719,9 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private renderObstacles(): void {
+    const cam = this.cameras.main;
+    const half = VIEW_W/(2*cam.zoom) + 200;
+    const center = cam.scrollX + VIEW_W/2;
     for (const lane of this.race.obstaclesByLane) {
       for (const ob of lane) {
         const c = this.obViews.get(ob.id)!;
@@ -724,7 +729,12 @@ export class RaceScene extends Phaser.Scene {
         const visualPos = this.race.reversed
           ? this.race.physicalPos(ob.pos + (ob.type === 'zone' ? ob.len : 0))
           : ob.pos;
-        c.setX(xOf(visualPos));
+        const x = xOf(visualPos);
+        if (Math.abs(x-center)>half+xOf(ob.len)-xOf(0)) {
+          if (c.visible) c.setVisible(false);
+          continue;
+        }
+        if (c.x !== x) c.setX(x);
         const beyond = this.race.reversed
           ? ob.pos >= this.race.finishLine - 0.5 || ob.pos < 0
           : ob.pos >= this.finishVisM - 0.5;

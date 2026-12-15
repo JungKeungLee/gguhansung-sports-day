@@ -85,8 +85,8 @@ export const CONFIG = {
   },
   // 일반 경기도 10인 우승 확률을 좁히기 위한 작은 이동속도 배율. 스킬/필살기 수치는 보존.
   normalSpeedFactor: {
-    yappu: 0.9978, harunotsuki: 1, manjo: 0.999, moya: 0.9991, yuntami: 0.9985,
-    yamuji: 1.0028, nanwony: 1.0005, kkutinho: 1.0005, kimokdok: 0.9852, damyu: 1.001,
+    yappu: 0.9978, harunotsuki: 0.9991, manjo: 0.999, moya: 0.9991, yuntami: 0.9985,
+    yamuji: 1.0016, nanwony: 1.001, kkutinho: 1.0007, kimokdok: 0.9848, damyu: 1.0019,
   } as Record<CharId, number>,
 
   // 반전 세계는 결승선 이동과 상호 배타적. 모든 선수가 20m 이상 달렸을 때만 발동.
@@ -106,7 +106,10 @@ export const CONFIG = {
   // 대상 수: 경기 시작 인원 기준 범위 내 균등 (완주자 제외·남은 인원으로 제한), 대상마다 감속/밀치기 50:50
   kkuro: {
     window: [45, 60] as [number, number],
-    targets: { 2: [1, 1], 3: [1, 2], 4: [2, 3], 5: [3, 3], 6: [3, 4], 7: [4, 5], 8: [4, 5], 9: [5, 7], 10: [7, 8] } as Record<number, [number, number]>,
+    targets: { 2: [1, 1], 3: [1, 2], 4: [2, 3], 5: [3, 3], 6: [3, 4], 7: [4, 5], 8: [4, 5], 9: [5, 7], 10: [7, 8],
+      11: [7, 9], 12: [8, 9], 13: [9, 10], 14: [9, 11], 15: [10, 12],
+      16: [11, 12], 17: [11, 13], 18: [12, 14], 19: [13, 15], 20: [14, 16],
+    } as Record<number, [number, number]>,
     slowChance: 0.5,
     slow: 0.35,      // 감속 35%
     slowDur: 1.8,    // 1.8초
