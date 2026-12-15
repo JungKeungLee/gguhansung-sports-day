@@ -43,6 +43,7 @@ export interface SceneHooks {
 }
 
 interface RunnerView {
+  ghost: Phaser.GameObjects.Image | null;
   impact?: Impact;
   mischief?: Mischief;
   shell: Phaser.GameObjects.Image;
@@ -119,6 +120,9 @@ export class RaceScene extends Phaser.Scene {
     this.load.on('loaderror', () => undefined);
     for (const r of this.race.runners) {
       this.laneRunners[r.lane]=r;
+      if (!r.def.id.startsWith('guest')) {
+        this.load.spritesheet('sprint_'+r.def.id, assetUrl('strides/'+r.def.id+'.webp'), {frameWidth:160,frameHeight:160});
+      }
       for (const pose of POSES) {
         const url = imageUrl(r.def.id, pose);
         if (url) this.load.image(texKey(r.def.id, pose), url);
@@ -487,7 +491,9 @@ export class RaceScene extends Phaser.Scene {
       img = this.add.image(0, -R * 0.2, texKey(r.def.id, 'run')).setFlipX(isFlipped(r.def.id, 'run') !== this.race.reversed);
       this.fitImage(img);
       body.add(img);
-      const canvas = bakeStride(r.def.id, img.texture.getSourceImage() as HTMLImageElement | HTMLCanvasElement);
+      const sprint = 'sprint_'+r.def.id;
+      if (this.textures.exists(sprint)) sheet = sprint;
+      const canvas = sheet ? null : bakeStride(r.def.id, img.texture.getSourceImage() as HTMLImageElement | HTMLCanvasElement);
       if (canvas) {
         const key = 'stride_' + r.def.id;
         const texture = this.textures.addCanvas(key, canvas);
@@ -512,14 +518,11 @@ export class RaceScene extends Phaser.Scene {
     const lines = sprite('speedlines', -R * 1.7, -R * 0.2, R * 3.4, R * 2.2, 0.85);
     const shield = sprite('shield', 0, -R * 0.2, R * 3.4, R * 3.4, 0.6);
     const dizzy = sprite('confusion', 0, -R * 1.9, R * 2, R * 2, 0.95);
-    const name = this.add.text(0, img ? -R * 1.75 : -R * 1.45, r.def.name, {
+    const name = this.add.text(-this.runnerSize()/2-6, 0, r.def.name, {
       fontFamily: 'Malgun Gothic, sans-serif', fontSize: `${Math.max(13, Math.round(R * 0.62))}px`, color: '#ffffff',
       fontStyle: 'bold', stroke: '#000000', strokeThickness: 4,
-    }).setOrigin(0.5, 1);
-    if (this.race.runners.length > 10) {
-      name.setOrigin(1, 0.5).setPosition(-R * 1.8, 0);
-      if (name.width > 100) name.setScale(100 / name.width);
-    }
+    }).setOrigin(1, .5);
+    if (name.width > 100) name.setScale(100 / name.width);
     const badge = this.add.text(R * 1.3, -R * 0.4, '', {
       fontFamily: 'Arial Black, sans-serif', fontSize: `${Math.round(R * 0.8)}px`, color: '#ffd600',
       stroke: '#000000', strokeThickness: 4,
@@ -528,12 +531,21 @@ export class RaceScene extends Phaser.Scene {
     const icon = this.textures.exists('signatures') ? this.add.image(0,0,'signatures',style.frame).setVisible(false) : null;
     const cast = { style, icon, level:0, start:-Infinity };
     const shell=this.add.image(0,0,'__WHITE').setVisible(false);
-    root.add([shadow, ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, shell, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
-    return { root, shell, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+    const ghost = sheet && !this.reduced ? this.add.image(0,0,sheet,0).setVisible(false) : null;
+    shadow.y=this.runnerSize()*.45;
+    root.add([shadow, ...(ghost ? [ghost] : []), ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, shell, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
+    return { ghost, root, shell, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+  }
+
+  private runnerSize() {
+    const n=this.race.runners.length;
+    const factor=n<=5 ? 1.4 : n<=10 ? 1.25 : 1;
+    return Math.min(this.bodyR*3.2*factor, this.laneH*(n<=4 ? 1.04 : .99));
   }
 
   private fitImage(img: Phaser.GameObjects.Image): void {
-    img.setScale((this.bodyR * 3.2) / Math.max(img.frame.width, img.frame.height));
+    img.y=0;
+    img.setScale(this.runnerSize() / Math.max(img.frame.width, img.frame.height));
   }
 
   /** 포즈 이미지 전환 (해당 포즈가 없으면 run 유지) */
@@ -625,6 +637,7 @@ export class RaceScene extends Phaser.Scene {
     for (const v of this.views) {
       v.name.setVisible(!capture);
       if (capture) {
+        v.ghost?.setVisible(false);
         v.shell.setVisible(false);
         v.cast.icon?.setVisible(false);
         v.fx.clear();
@@ -697,20 +710,26 @@ export class RaceScene extends Phaser.Scene {
       const waiting = this.phaseState === 'countdown';
       if (p.finished && v.finishAt === null) v.finishAt = now;
       const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
-      const podium = p.finished && this.race.done && p.rank <= 3;
+      const podium = p.finished && p.rank <= 3 && (elapsed > 520 || this.race.done);
       if(v.impact && (p.finished || this.race.t-v.impact.start>=impacts[v.impact.kind][2]))v.impact=undefined;
       const stepping = running && (this.race.runners[p.index].frozenUntil??0)<=this.race.t && !p.fallen && !podium && (!v.impact || v.impact.kind==='zone');
       v.shell.setVisible(false);
       v.body.setScale(1).setX(0);
       if (stepping) v.phase = nextPhase(v.phase, spd, delta);
-      const frame = waiting ? READY : stepping ? Math.floor(v.phase * 8) : REST;
+      const drawn = v.sheet?.startsWith('sprint_');
+      const frame = stepping ? Math.floor(v.phase * 8) : drawn ? (waiting ? 1 : 2) : waiting ? READY : REST;
       const wave = Math.sin(v.phase * Math.PI * 2);
       const breath = Math.sin(now * .005 + p.index);
       const bounce = podium && elapsed < 1400 ? Math.abs(Math.sin(elapsed * Math.PI / 700)) : 0;
       const bob = waiting ? breath * R * .05 : podium ? -bounce * R * .52 : 0;
       v.body.y = bob + (p.fallen ? R * .35 : 0);
       v.shadow.setScale(1 - bounce * .3,1).setAlpha(.25 - bounce * .12);
-      const lean = waiting ? .04 * breath : p.dashing ? .21 : p.boosted ? .12 : 0;
+      const launch = Math.max(0,1-this.race.t/.42);
+      const lean = waiting ? .17 + .03 * breath : p.dashing ? .21 : p.slowed ? .14*wave : p.boosted ? .12 : .19*launch;
+      if (waiting || launch>0) {
+        v.body.scaleY=1-.12*launch;
+        v.body.y+=this.runnerSize()*.06*launch;
+      }
       v.body.setRotation(dir * (p.fallen ? 1.3 : p.confused ? Math.sin(now / 80) * .25 : lean));
       v.legs.clear();
       if (v.img) {
@@ -718,7 +737,7 @@ export class RaceScene extends Phaser.Scene {
         if (pose === 'run' && v.sheet) {
           if (v.img.texture.key !== v.sheet) {
             v.pose = 'run';
-            v.img.setTexture(v.sheet, String(frame)).setFlipX(isFlipped(p.id, 'run') !== this.race.reversed);
+            v.img.setTexture(v.sheet, String(frame)).setFlipX(drawn ? this.race.reversed : isFlipped(p.id, 'run') !== this.race.reversed);
             this.fitImage(v.img);
           } else if (v.img.frame.name !== String(frame)) v.img.setFrame(String(frame));
         } else this.applyPose(v, p.id, pose);
@@ -728,6 +747,12 @@ export class RaceScene extends Phaser.Scene {
           .lineBetween(0, R*.55, swing, R*.95).lineBetween(0, R*.55, -swing, R*.95);
       }
 
+      if (v.ghost) {
+        const trail = stepping && !p.finished && (p.boosted || p.dashing) && v.img?.texture.key===v.sheet;
+        v.ghost.setVisible(!!trail);
+        if (trail && v.img) v.ghost.setFrame(String((frame+7)%8)).setScale(v.img.scaleX)
+          .setFlipX(v.img.flipX).setPosition(-dir*R*1.4,bob).setAlpha(p.dashing ? .34 : .21);
+      }
       // 상태 효과
       const g = v.fx.clear();
       if (stepping && spd > 2) {
@@ -765,7 +790,15 @@ export class RaceScene extends Phaser.Scene {
       }
       if(v.impact)animateImpact(v.impact,this.race.t,v.body,v.shell,g,R,this.views.length>10);
       if(v.mischief)drawMischief(v.mischief,age,R,dir,v.body,g);
-      v.badge.setText(p.finished ? '✓' : '');
+      // Keep labels in the runner's lane, switching sides near the camera edges.
+      const camera = this.cameras.main;
+      const inset = VIEW_W*(1-1/camera.zoom)/2;
+      const sx = v.root.x-camera.scrollX;
+      const gap = this.runnerSize()/2+6;
+      const needed = (gap+v.name.displayWidth)*v.root.scaleX;
+      const right = sx-inset < needed || (dir<0 && VIEW_W-inset-sx >= needed);
+      v.name.setOrigin(right ? 0 : 1,.5).setX(right ? gap : -gap);
+      v.badge.setOrigin(right ? 1 : 0,.5).setX(right ? -gap : gap).setText(p.finished ? '✓' : '');
       v.root.setDepth(10 + p.lane);
     }
   }
@@ -994,7 +1027,6 @@ export class RaceScene extends Phaser.Scene {
         // 화면에 보이는 모든 캐릭터의 얼굴 방향을 즉시 반전한다.
         for (const v of this.views) {
           if (v.img) v.img.setFlipX(!v.img.flipX);
-          if (this.views.length > 10) v.name.setOrigin(0, .5).setX(R * 1.8);
         }
         this.cameras.main.flash(650, 130, 80, 230, false);
         this.cameras.main.shake(520, 0.01);
