@@ -66,7 +66,8 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
               style={{'--c':c.color,'--a':c.accent} as React.CSSProperties}
               onClick={()=>update(on?entries.filter(e=>e.id!==c.id):[...entries,{id:c.id,name:c.name}])}>
               <span className="pick-badge">{on?'✓':''}</span>
-              <RunnerPreview def={c} size={140}/>
+              <span className="portrait"><img alt="" src={assetUrl("portraits/"+c.id+".webp")} draggable={false}
+                onError={e=>{ if (!e.currentTarget.dataset.fallback) { e.currentTarget.dataset.fallback="1"; e.currentTarget.src=assetUrl("characters/"+c.id+"_run.webp"); } }}/></span>
               <strong className="char-name">{c.name}</strong>
               <span className="char-type">{c.type}</span>
               <span className="card-ultimate" title={c.ult.desc}><Emblem id={c.id}/>{c.ult.name}</span>
