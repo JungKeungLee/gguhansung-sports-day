@@ -548,6 +548,16 @@ export class RaceScene extends Phaser.Scene {
     } else this.renderRunners(pub, alpha, delta*rate);
     this.renderTraps();
     this.renderObstacles();
+    for (const v of this.views) {
+      v.name.setVisible(!capture);
+      if (capture) {
+        v.cast.icon?.setVisible(false);
+        v.fx.clear();
+        v.lines?.setVisible(false);
+        v.dizzy?.setVisible(false);
+        v.shield?.setVisible(false);
+      }
+    }
     this.updateCamera(pub, delta);
     this.renderEdges(pub);
     this.scrollBg();
@@ -556,8 +566,9 @@ export class RaceScene extends Phaser.Scene {
       const cam = this.cameras.main;
       const line = .5 + (this.finishVis.x-cam.scrollX-VIEW_W/2)*cam.zoom/VIEW_W;
       const lanes = pub.map(p=>.5+(this.laneY(p.lane)-cam.scrollY-VIEW_H/2)*cam.zoom/VIEW_H);
+      const heights = pub.map(p=>this.laneScale(p.lane)*this.laneH*cam.zoom);
       this.game.renderer.snapshot(image=>{
-        if (image instanceof HTMLImageElement && image.naturalWidth) this.photo = {src:image.src,line,lanes};
+        if (image instanceof HTMLImageElement && image.naturalWidth) this.photo = {src:image.src,line,lanes,heights};
       },'image/png');
       this.snapTimer = 0;
     }

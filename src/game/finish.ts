@@ -2,6 +2,7 @@ export interface FinishPhoto {
   src: string;
   line: number;
   lanes: number[];
+  heights: number[];
 }
 
 // This clock only changes how many fixed simulation steps are shown per frame.

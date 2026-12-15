@@ -42,3 +42,5 @@
 .win-art {display:flex;align-items:center;flex-wrap:wrap;width:148px;flex-shrink:0;justify-content:center}
 .win-art img+img {margin-left:-26px}
 .review-caption {height:78px}
+.review-lane {position:absolute;width:100%;top:50%;transform:translateY(-50%);overflow:hidden}
+.review-strip {background:repeating-linear-gradient(125deg,#17233e,#17233e 8px,#192740 8px,#192740 16px)}

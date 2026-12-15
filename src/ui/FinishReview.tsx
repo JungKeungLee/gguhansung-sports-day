@@ -17,7 +17,7 @@ export function FinishReview({photo,race,rows,replay,onClose}:{
   const [hold,setHold]=useState(replay);
   const [zoom,setZoom] = useState(close && rows.length >= 6);
   const detail = zoom && revealed;
-  const scale = Math.min(6.5, Math.max(1.55,rows.length*.36));
+  const scale = Math.min(4.8, Math.max(1.35,rows.length*.33));
   const winners = rows.filter(r=>r.rank===1);
   const pair = rows.slice(0,2);
   useEffect(()=>{
@@ -46,16 +46,18 @@ export function FinishReview({photo,race,rows,replay,onClose}:{
       <div className="review-left">
         {photo ? <div className="review-still">
           {detail ? pair.map(r=><div className="review-strip" key={r.index}>
+            <div className="review-lane" style={{height:Math.min(282,photo.heights[r.index]*scale*1.13)}}>
             <img src={photo.src} alt={r.name+' 결승선 확대'} style={{
               width:1500*scale, left:579-1500*scale*photo.line,
-              top:143-740*scale*photo.lanes[r.index],
+              top:`calc(50% - ${740*scale*photo.lanes[r.index]}px)`,
             }}/>
+            </div>
             <b>레인 {race.runners[r.index].lane+1}　{r.name}</b>
             <i/>
           </div>) : <>
           <img src={photo.src} alt="첫 선수가 결승선을 통과한 순간의 경기 화면"/>
           <i style={{left:photo.line*100+'%'}} />
-          {pair.map(r=><b key={r.index} style={{top:photo.lanes[r.index]*100+'%',left:race.reversed?'auto':16,right:race.reversed?16:'auto'}}>L{race.runners[r.index].lane+1}</b>)}
+          {pair.map(r=><b key={r.index} style={{top:photo.lanes[r.index]*100+'%',left:race.reversed?'auto':16,right:race.reversed?16:'auto'}}>L{race.runners[r.index].lane+1} {r.name}</b>)}
           </>}
         </div> : <div className="review-empty">공식 완주 기록을 확인합니다.</div>}
         <div className="review-caption"><span>{photo?'첫 통과 순간 · 노란 선은 판정 위치':'경기 기록'}</span>{photo && revealed && close && <button className="review-zoom" onClick={()=>{setZoom(!zoom);setHold(true);}}>{detail?'전체 사진':'두 레인 확대'}</button>}<span>기록 단위 0.001초</span></div>
