@@ -121,6 +121,7 @@ export class RaceScene extends Phaser.Scene {
     for (const r of this.race.runners) {
       this.laneRunners[r.lane]=r;
       if (!r.def.id.startsWith('guest')) {
+        this.load.image('ready_'+r.def.id, assetUrl('ceremony/'+r.def.id+'-ready.webp'));
         this.load.spritesheet('sprint_'+r.def.id, assetUrl('strides/'+r.def.id+'.webp'), {frameWidth:160,frameHeight:160});
       }
       for (const pose of POSES) {
@@ -734,7 +735,15 @@ export class RaceScene extends Phaser.Scene {
       v.legs.clear();
       if (v.img) {
         const pose: Pose = podium ? 'victory' : v.tempPose && v.tempUntil > now ? v.tempPose : 'run';
-        if (pose === 'run' && v.sheet) {
+        const readyKey = 'ready_'+p.id;
+        if (waiting && this.textures.exists(readyKey)) {
+          if (v.img.texture.key !== readyKey) {
+            v.img.setTexture(readyKey).setFlipX(false);
+            this.fitImage(v.img);
+          }
+          v.body.setRotation(0).setScale(1);
+          v.body.y = bob + this.runnerSize()*.04;
+        } else if (pose === 'run' && v.sheet) {
           if (v.img.texture.key !== v.sheet) {
             v.pose = 'run';
             v.img.setTexture(v.sheet, String(frame)).setFlipX(drawn ? this.race.reversed : isFlipped(p.id, 'run') !== this.race.reversed);
@@ -755,6 +764,13 @@ export class RaceScene extends Phaser.Scene {
       }
       // 상태 효과
       const g = v.fx.clear();
+      if (!this.reduced && stepping && launch > 0) {
+        for(let j=0;j<7;j++){
+          const t=(1-launch)*(1+j*.16);
+          g.fillStyle(j%2?0xffdfaa:0xffffff, .6*launch)
+            .fillCircle(-dir*R*(.4+2*t),R*(1.25-t*(j%3)*.32),R*(.14+t*.18));
+        }
+      }
       if (stepping && spd > 2) {
         const t = (v.phase * 2) % 1;
         g.fillStyle(0xffe6b8, .56 * (1-t)).fillCircle(-dir * R * (.5 + 1.6*t), R*(1.12 - .55*t), R*(.1+.22*t));
@@ -857,7 +873,8 @@ export class RaceScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const shot = frameRace(pub, this.race.finishLine);
     const k = 1-Math.exp(-Math.min(delta,100)*.006);
-    const zoom = cam.zoom + (shot.zoom-cam.zoom)*k;
+    const intro = this.phaseState==='countdown' && !this.reduced;
+    const zoom = intro ? 1+.09*Math.sin(Math.PI*this.cdMs/3000)**2 : cam.zoom + (shot.zoom-cam.zoom)*k;
     cam.setZoom(zoom);
     const half = VIEW_W/(2*zoom);
     const anchor = this.race.reversed ? 1-shot.anchor : shot.anchor;
