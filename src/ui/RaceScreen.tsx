@@ -1,3 +1,4 @@
+import './ceremony.css';
 import { disasters } from '../game/images';
 import { hazard } from '../game/sim/disaster';
 import { tricks, hitLabels, type Trick, type TrickHit } from '../game/kkuro';
@@ -168,7 +169,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       onCountdown: (n) => {
         setCount(n);
         // countdown.mp3(약 3초)는 3이 뜰 때 1회 재생해 3·2·1 표시와 맞추고, GO에서 start.mp3
-        if (n === 3) sfx.countdown(); else if (n === 0) { sfx.go(); later(() => setCount(null), 700); }
+        if (n === 3) sfx.countdown(); else if (n === 0) { sfx.raceLaunch(); sfx.go(); later(() => setCount(null), 700); }
       },
       onEvents: (evs) => handlerRef.current(evs),
       onSnapshot: (p, t, fl) => { setPub(p); setTime(t); setFinishLine(fl); setReversed(race.reversed); },
@@ -213,6 +214,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
   const n = lineup.length;
   const rowH = Math.min(86, 880 / n);
   const warning = time >= hazard.warning && time < hazard.at + 1.5;
+  const ready = count !== null && count>0;
   const leader = pub.find((p) => p.rank === 1);
   const finishedCount = pub.filter((p) => p.finished).length;
   const leadPos = pub.reduce((m, p) => (p.finished ? m : Math.max(m, p.pos)), 0);
@@ -279,8 +281,11 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
 
       {count !== null && (
         <div className="countdown-wrap">
-          <UiImg name="countdown" className="countdown-frame" />
-          <div className="countdown" key={count}>{count > 0 ? count : 'GO!'}</div>
+          <div className={'start-dial'+(count===0?' go':'')} key={count}>
+            <div className="start-lights">{[3,2,1].map(n=><i key={n} className={count<=n?'lit':''}/>)}</div>
+            <strong>{count || 'GO!'}</strong>
+            <span>{count ? '출발 준비' : '출발!'}</span>
+          </div>
         </div>
       )}
 
@@ -333,17 +338,17 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       {cutin?.kind === 'ult' && <Signature key={cutin.id} def={defs[cutin.actor]} />}
       {!warning && !cutin && skillCard && <Signature key={skillCard.id} def={defs[skillCard.actor]} skill={skillCard.name} />}
 
-      <aside className="rank-panel" style={{ borderImageSource: `url(${uiUrl('leaderboard')})` }}>
-        <h2><span className="rp-title">실시간 순위</span> {leader && !finishedCount && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
+      <aside className={ready?'rank-panel lineup-panel':'rank-panel'} style={{ borderImageSource: `url(${uiUrl('leaderboard')})` }}>
+        <h2><span className="rp-title">{ready ? "출발 레인" : "실시간 순위"}</span> {!ready && leader && !finishedCount && <span key={leaderFlash} className="lead-flash">👑 {leader.name}</span>}</h2>
         <div className={n > 14 ? "rank-rows dense" : "rank-rows"} style={{ height: rowH * n }}>
           {pub.map((p) => {
             const d = CHAR_BY_ID[p.id];
             const gap = leader && !p.finished && leader.index !== p.index && !leader.finished ? leader.pos - p.pos : null;
             return (
               <div key={p.index} className={`rank-row${p.finished ? ' done' : ''}`}
-                style={{ transform: `translateY(${(finishedCount ? p.lane : p.rank - 1) * rowH}px)`, height: rowH - 6, borderColor: d.color }}>
-                <span className={`rk rk${finishedCount ? 0 : p.rank}`}>{finishedCount ? (p.finished ? "✓" : "·") : p.rank}</span>
-                <Avatar def={d} size={Math.min(52, rowH - 18)} />
+                style={{ transform: `translateY(${(finishedCount || ready ? p.lane : p.rank - 1) * rowH}px)`, height: rowH - 6, borderColor: d.color }}>
+                <span className={`rk rk${finishedCount || ready ? 0 : p.rank}`}>{ready ? p.lane+1 : finishedCount ? (p.finished ? "✓" : "·") : p.rank}</span>
+                <Avatar art="profile" def={d} size={Math.min(52, rowH - 18)} />
                 <div className="rk-info">
                   <div className="rk-name">
                     <span className="runner-label" title={p.name}>{p.name}</span>
@@ -357,7 +362,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
                     </span>
                   </div>
                   <div className="rk-pos">
-                    {p.finished ? `레인 ${p.lane+1} · 완주` : `${reversed ? `↩ ${race.physicalPos(p.pos).toFixed(1)}m 남음` : `${p.pos.toFixed(1)}m`}${gap !== null ? ` (-${gap.toFixed(1)}m)` : ''}`}
+                    {ready ? "출발 준비" : p.finished ? `레인 ${p.lane+1} · 완주` : `${reversed ? `↩ ${race.physicalPos(p.pos).toFixed(1)}m 남음` : `${p.pos.toFixed(1)}m`}${gap !== null ? ` (-${gap.toFixed(1)}m)` : ''}`}
                   </div>
                 </div>
               </div>

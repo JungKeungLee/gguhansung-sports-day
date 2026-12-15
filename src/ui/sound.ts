@@ -228,6 +228,27 @@ function noise(dur: number, vol = 0.08, delay = 0): void {
 }
 
 /** 게임 이벤트용 효과음 (MP3 우선, 없으면 합성음 대체 — 중복 재생 없음) */
+function launchCrowd() {
+  if (!ctx || !sfxBus || settings.muted) return;
+  const now = ctx.currentTime;
+  const voices = ctx.createBufferSource();
+  const buffer = ctx.createBuffer(1, Math.ceil(ctx.sampleRate*1.6), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i=0;i<data.length;i++) data[i]=Math.random()*2-1;
+  voices.buffer=buffer;
+  const band=ctx.createBiquadFilter();
+  band.type='bandpass';
+  band.frequency.setValueAtTime(530,now);
+  band.frequency.linearRampToValueAtTime(1020,now+.32);
+  band.frequency.linearRampToValueAtTime(650,now+1.55);
+  const level=ctx.createGain();
+  level.gain.setValueAtTime(.001,now);
+  level.gain.linearRampToValueAtTime(.26,now+.22);
+  level.gain.exponentialRampToValueAtTime(.001,now+1.55);
+  voices.connect(band).connect(level).connect(sfxBus);
+  voices.start();
+}
+
 export const sfx = {
   kkuro: () => {
     [392,311,392,196].forEach((f,i)=>tone(f,.19,'triangle',.14,i*.115,f*.72));
@@ -244,7 +265,8 @@ export const sfx = {
   },
   heartbeat: () => { for (const t of [0,.15,.56,.71]) tone(105,.14,"sine",.14,t,46); },
   shutter: () => { noise(.055,.07); noise(.1,.045,.09); tone(1200,.05,"triangle",.03); },
-  countdown: () => { playSfx('countdown'); },              // 3초 길이 1회 → 3·2·1 표시와 맞춤
+  countdown: () => { playSfx('countdown'); tone(165,.32,'sine',.09,0,55); },              // 3초 길이 1회 → 3·2·1 표시와 맞춤
+  raceLaunch: () => { launchCrowd(); tone(185,.45,'sine',.14,0,42); },
   go: () => { if (!playSfx('start')) { tone(990, 0.35, 'square', 0.08); tone(1320, 0.35, 'triangle', 0.05, 0.05); } },
   skill: () => { if (!playSfx('skill') && !buffers.has('skill')) tone(520, 0.12, 'triangle', 0.05, 0, 880); },
   ult: () => { if (!playSfx('ultimate')) { tone(220, 0.5, 'sawtooth', 0.06, 0, 880); noise(0.3, 0.05, 0.05); } },

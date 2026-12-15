@@ -6,15 +6,8 @@ import { Avatar } from './Avatar';
 import { playBgm } from './sound';
 import { FinishReview } from './FinishReview';
 import type { FinishPhoto } from '../game/finish';
-import { EFFECT_IMAGES, VICTORY_STAGE, assetUrl } from '../game/images';
-import { UiImg } from './UiImg';
-
-/** victory_stage.webp(16:9)를 가로 1920px, 위로 260px 올려 표시했을 때 단상 위치(발 위치 y). 순서: 1등 중앙, 2등 왼쪽, 3등 오른쪽 */
-const SPOTS = [
-  { x: 962, feet: 400, size: 230 },
-  { x: 534, feet: 462, size: 190 },
-  { x: 1386, feet: 470, size: 190 },
-];
+import { assetUrl } from '../game/images';
+import './ceremony.css';
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -44,9 +37,10 @@ export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: 
   const [review,setReview] = useState<'auto'|'again'|null>('auto');
   const closeReview = useCallback(()=>{playBgm('victory');setReview(null);},[]);
 
-  // 시상대 배치: 완주 순서(동기록이면 기존 순위 판정과 같은 정렬) 1~3번째를 중앙·왼쪽·오른쪽 단상에
-  const top3 = rows.slice(0, 3);
-  const winners = rows.filter((r) => r.rank === 1);
+  const podium = rows.filter(r=>r.rank<=3);
+  const order = podium.length===3 && podium[0].rank!==podium[1].rank
+    ? [podium[1],podium[0],podium[2]] : podium;
+  const slot = Math.min(440, 1640/order.length);
 
   const onCopy = async () => {
     const ok = await copyText(formatCopyText(rows, race.reversed ? 0 : race.finishLine, race.reversed));
@@ -60,37 +54,26 @@ export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: 
   return (
     <div className="result-screen stage-mode">
       {photo && <button className="review-again" onClick={()=>setReview('again')}>결승 사진 다시 보기</button>}
-      <div className="ceremony" style={{ backgroundImage: `url(${assetUrl(VICTORY_STAGE)})` }}>
-        {/* 결과 요약 카드: race_result_panel(빈 패널, 상단 '경기 결과' 장식) 위에 동적 텍스트. 하단 잔여 문구 줄은 덮어씀 */}
-        <div className="result-card">
-          <UiImg name="result" fallback={<div className="result-card-fallback" />} />
-          <div className="rc-body">
-            <div className="rc-label">🏆 우승</div>
-            <div className="rc-winner">{winners.map((w) => w.name).join(', ')}</div>
-            <div className="rc-line">📏 결승선 <b>{race.reversed ? 0 : race.finishLine}m</b>{race.reversed ? <span className="moved-tag">🌍 반전 세계</span> : race.finishMoved && <span className={`moved-tag${race.finishLine < race.cfg.baseFinish ? ' shorten' : ''}`}>{race.finishLine < race.cfg.baseFinish ? '단축!' : '연장!'}</span>}</div>
-            <div className="rc-line">👥 참가 <b>{rows.length}명</b></div>
-          </div>
-          <div className="rc-foot">꾸한성 대환장 운동회</div>
-        </div>
-        {top3[0] && (
-          <img className="victory-glow" src={assetUrl(EFFECT_IMAGES.victory)} alt=""
-            style={{ left: SPOTS[0].x - 190, top: SPOTS[0].feet - SPOTS[0].size - 40, width: 380, height: 380 }}
-            onError={(ev) => { ev.currentTarget.style.display = 'none'; }} />
-        )}
-        {top3.map((r, i) => {
-          const sp = SPOTS[i];
-          const tie = rows.filter((x) => x.rank === r.rank).length > 1;
-          return (
-            <div key={r.index} className={`podium-spot s${i}`}
-              style={{ left: sp.x - sp.size / 2, top: sp.feet - sp.size - 62, width: sp.size }}>
-              <div className="spot-label">
-                {['🥇', '🥈', '🥉'][r.rank - 1] ?? ''} {r.name}{tie && ' (공동)'}
-                <small>{r.rank}등 · {formatTime(r.timeMs)}초</small>
+      <div className="ceremony gala" style={{backgroundImage:'url('+assetUrl('ceremony/arena.webp')+')'}}>
+        <div className="gala-info">{race.reversed?'반전 세계':race.finishLine+'m 달리기'}　·　{rows.length}명 참가</div>
+        <h1>꾸한성 운동회 <b>시상식</b></h1>
+        <div className="awards">
+          {order.map(r=>{
+            const tie=podium.filter(x=>x.rank===r.rank).length>1;
+            const size=Math.floor(Math.min(slot*.89,[0,295,245,225][r.rank]));
+            return <div className={'award place'+r.rank} key={r.index} style={{width:slot-8,animationDelay:(3-r.rank)*.48+'s'}}>
+              {r.rank===1 && <span className="laurel">♛</span>}
+              <Avatar def={CHAR_BY_ID[r.id]} size={size} pose="victory" art="win"/>
+              <div className="plinth">
+                <b>{['','🏆','🥈','🥉'][r.rank]} {tie?'공동 ':''}{r.rank}위</b>
+                <strong title={r.name} style={{fontSize:Math.min(36,(slot-32)/Math.max(1,Array.from(r.name).length))}}>{r.name}</strong>
+                <small>{formatTime(r.timeMs)}초</small>
               </div>
-              <Avatar def={CHAR_BY_ID[r.id]} size={sp.size} pose="victory" />
-            </div>
-          );
-        })}
+            </div>;
+          })}
+        </div>
+        <div className="gala-rain" aria-hidden="true">{Array.from({length:55},(_,i)=>
+          <i key={i} style={{left:(i*37%100)+'%',animationDelay:(1+(i*7%17)*.1)+'s',background:['#fff1ab','#ef5259','#67cfff','#ffbe35'][i%4]}}/>)}</div>
       </div>
 
       <div className="result-bottom">
