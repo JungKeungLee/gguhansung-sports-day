@@ -9,7 +9,8 @@ import { Avatar } from './Avatar';
 import { type Comment, commentFor } from './commentary';
 import { signature } from '../game/signatures';
 import { Emblem, Signature } from './Signature';
-import { signatureSound, sfx } from './sound';
+import { mixForRace, raceTrack } from './raceMusic';
+import { signatureSound, sfx, playBgm, mixRace } from './sound';
 import { useSoundSettings } from './SoundPanel';
 import { FINISH_LABEL, KKURO_IMAGE, type StadiumTheme, assetUrl, finishKind, uiUrl } from '../game/images';
 import { UiImg } from './UiImg';
@@ -33,7 +34,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
   const race = useMemo(() => new Race(lineup, seed), [lineup, seed]);
   const defs = useMemo(() => race.runners.map((r) => r.def), [race]);
   const hostRef = useRef<HTMLDivElement>(null);
-  const { muted } = useSoundSettings();
+  const { muted, track } = useSoundSettings();
   const [pub, setPub] = useState<PublicRunner[]>([]);
   const [slow,setSlow] = useState(false);
   const [time, setTime] = useState(0);
@@ -122,13 +123,13 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
           // 경기당 1회: 같은 묶음의 개별 결과로 대상 목록 구성. 필살기 컷인 대기열 맨 앞에 넣어 반드시 1회 표시 (진행 중 컷인 뒤)
           const hits = evs.filter((x) => x.type === 'kkuroHit' && x.t === e.t)
             .map((x) => ({ actor: x.target!, effect: x.label as 'slow' | 'push' | 'blocked' }));
-          play('finishMove', 0);
+          play('kkuro', 0);
           cutinQueue.current.unshift({ kind: 'kkuro', id: idRef.current++, hits });
           if (!cutinBusy.current) showNextCutin();
           break;
         }
         case 'reverseWorld':
-          play('finishMove', 0);
+          play('reverse', 0);
           setReversed(true);
           cutinQueue.current.unshift({ kind: 'reverse', id: idRef.current++ });
           if (!cutinBusy.current) showNextCutin();
@@ -195,6 +196,18 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
   const finishedCount = pub.filter((p) => p.finished).length;
   const leadPos = pub.reduce((m, p) => (p.finished ? m : Math.max(m, p.pos)), 0);
   const remain = finishedCount === n ? 0 : Math.max(0, Math.ceil(finishLine - leadPos));
+  const music = raceTrack(track, theme);
+  const {rate, level} = mixForRace(count !== null && count > 0, finishLine - leadPos, slow, finishedCount > 0);
+  useEffect(()=>{ playBgm(music); }, [music]);
+  useEffect(()=>{ mixRace(rate,level); }, [music,rate,level]);
+  const sprintPlayed = useRef(false);
+  useEffect(()=>{
+    if (rate>1 && !sprintPlayed.current) {
+      sprintPlayed.current = true;
+      sfx.sprint();
+    }
+  },[rate]);
+
 
   return (
     <div className={`race-screen${finishedCount || remain <= 18 ? " final-stretch" : ""}${reversed ? " returning" : ""}`}>

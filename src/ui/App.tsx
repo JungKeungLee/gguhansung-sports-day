@@ -75,7 +75,8 @@ export function App() {
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
     const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
-    playBgm(map[screen.kind]);
+    // RaceScreen controls its track through the photo finish.
+    if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
   }, [screen.kind]);
   const [lastLineup, setLastLineup] = useState<CharId[]>();
   const [raceGuests, setRaceGuests] = useState<CharId[]>([]);

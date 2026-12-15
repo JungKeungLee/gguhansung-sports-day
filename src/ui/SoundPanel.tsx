@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { tracks, type Track } from './raceMusic';
 import { type SoundSettings, getSoundSettings, onSoundSettings, setSoundSettings } from './sound';
 
 /** 사운드 설정 구독 훅 */
@@ -30,6 +31,12 @@ export function SoundPanel({ onClose }: { onClose: () => void }) {
     <div className="sound-overlay" onClick={onClose}>
       <div className="sound-panel" role="dialog" aria-label="사운드 설정" onClick={(e) => e.stopPropagation()}>
         <h2>⚙️ 사운드 설정</h2>
+        <label className="sp-row">
+          <span className="sp-label">🏁 달리기 음악</span>
+          <select aria-label="달리기 음악" value={s.track} onChange={e=>setSoundSettings({track:e.target.value as Track})}>
+            {Object.entries(tracks).map(([id,label])=><option key={id} value={id}>{label}</option>)}
+          </select>
+        </label>
         {slider('배경음악', 'bgm', '🎵')}
         {slider('효과음', 'sfx', '🔔')}
         <label className="sp-row">
