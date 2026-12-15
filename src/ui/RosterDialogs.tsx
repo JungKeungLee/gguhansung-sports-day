@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { guests } from '../game/guests';
-import type { StadiumTheme } from '../game/images';
+import { venues, type StadiumTheme } from '../game/images';
 import { Avatar } from './Avatar';
 import { RunnerPreview } from './RunnerPreview';
 import { Emblem } from './Signature';
@@ -106,7 +106,7 @@ export function Presets({entries,theme,close,load}:{entries:Entry[];theme:Stadiu
       <p role="status">{note || '불러오면 현재 명단이 교체돼요.'}</p>
       {!list.length && <div className="empty-save">저장한 명단이 없습니다.</div>}
       {list.map(p=><div className="saved-row" key={p.title}>
-        <div><strong>{p.title}</strong> · {p.entries.length}명 · {p.theme==='day'?'낮':'야간'}
+        <div><strong>{p.title}</strong> · {p.entries.length}명 · {venues[p.theme].label}
         <small>{p.entries.map(e=>e.name).join(', ')}</small></div>
         {remove===p.title ? <><button onClick={()=>setRemove('')}>취소</button><button onClick={()=>save(p.title)}>삭제 확정</button></> :
           <><button onClick={()=>{load(p);close();}}>불러오기</button><button onClick={()=>setRemove(p.title)}>삭제</button></>}

@@ -63,3 +63,11 @@
 .saved-row{padding:12px 0;border-top:1px solid #ffffff24}
 .saved-row>div{flex:1;min-width:0;overflow-wrap:anywhere}
 @media(max-width:940px){.edit-grid{grid-template-columns:minmax(0,1fr)}.animal-info{grid-row:1}.animal-catalog .avatar{max-width:100%}}
+.lobby .theme-pick{margin-left:10px;gap:10px}
+.lobby .theme-btn{position:relative;overflow:hidden;width:116px;height:78px;padding:0;border:2px solid #627799;background:#13203d}
+.theme-btn img{display:block;width:100%;height:100%;object-fit:cover;object-position:65% center}
+.theme-btn span{position:absolute;inset:auto 0 0;padding:12px 0 4px;background:linear-gradient(transparent,#060929f5 55%);color:white}
+.lobby .theme-btn.on{border:3px solid #ffdb71;box-shadow:0 0 12px #ffd16655}
+.theme-btn.on span{color:#ffdf77}
+.theme-btn.on span::before{content:'✓ '}
+.theme-btn:hover img{filter:brightness(1.2)}

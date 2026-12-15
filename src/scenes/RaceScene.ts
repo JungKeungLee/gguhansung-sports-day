@@ -7,7 +7,7 @@ import { renderCast, type Cast } from './signatureFx';
 import Phaser from 'phaser';
 import type { Race } from '../game/sim/race';
 import {
-  EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, STADIUM, type StadiumTheme, assetUrl, imageUrl,
+  EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, venues, STADIUM, type StadiumTheme, assetUrl, imageUrl,
 } from '../game/images';
 import type { CharId, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
 
@@ -20,9 +20,13 @@ const TRACK_AREA = 514;
 const MAX_FX = 28;            // 동시에 표시되는 이벤트 이펙트 상한 (화면 가림 방지)
 
 /** 배경 이미지 트랙 색과 어울리는 레인 색 */
-const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: number; line: number; sky: string }> = {
-  day: { base: 0xdd7466, alt: 0xd56b5c, edge: 0xc96151, line: 0xffffff, sky: '#8fd3ff' },
-  night: { base: 0x8a161a, alt: 0x7d1115, edge: 0x5e0b0e, line: 0xf7c9c9, sky: '#1a080b' },
+const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: number; line: number; sky: string; apron:number; accent:number }> = {
+  day: { base: 0xdd7466, alt: 0xd56b5c, edge: 0xc96151, line: 0xffffff, sky: '#8fd3ff', apron:0x218966, accent:0x3687db },
+  night: { base: 0x8a161a, alt: 0x7d1115, edge: 0x5e0b0e, line: 0xf7c9c9, sky: '#1a080b', apron:0x103950, accent:0x3687db },
+  blossom: {base:0xc65e87, alt:0xb9537e, edge:0x8c375d, line:0xffedf5, sky:'#ffdbea', apron:0x437f73, accent:0xffa5cf},
+  winter: {base:0x428bbd, alt:0x387eaf, edge:0x235680, line:0xebffff, sky:'#bcefff', apron:0x92cce0, accent:0xa1f7ff},
+  volcano: {base:0x773e43, alt:0x68353d, edge:0xd95623, line:0xffc082, sky:'#ef7743', apron:0x392337, accent:0xff5b25},
+  space: {base:0x433477, alt:0x372b68, edge:0x8262e8, line:0x9eeaff, sky:'#171249', apron:0x13193c, accent:0x65eeff},
 };
 /** 스킬 연출 키 → 공통 이펙트 이미지 */
 const HIT_TEXT: Record<ObstacleType, string> = { banana: '미끌!', pit: '쿵!', rock: '퍽!', gust: '휘잉~', zone: '끈적..' };
@@ -189,8 +193,26 @@ export class RaceScene extends Phaser.Scene {
   private createStadiumBg(): void {
     const height = this.trackTop - 16;
     const src = this.textures.get('bg').getSourceImage();
-    this.standsTile = this.add.tileSprite(0, 0, VIEW_W, Math.ceil(height), 'bg')
+    // Mirror alternate panels so the skyline joins continuously as the camera pans.
+    let key = 'bg';
+    if (this.theme !== 'day' && this.theme !== 'night' && src instanceof HTMLImageElement) {
+      const pair = this.textures.createCanvas('panorama', src.width*2, src.height);
+      if (pair) {
+        const context = pair.getContext();
+        context.drawImage(src,0,0);
+        context.save();
+        context.translate(src.width*2,0);
+        context.scale(-1,1);
+        context.drawImage(src,0,0);
+        context.restore();
+        pair.refresh();
+        key = 'panorama';
+      }
+    }
+    this.standsTile = this.add.tileSprite(0, 0, VIEW_W, Math.ceil(height), key)
       .setOrigin(0).setScrollFactor(0,1).setDepth(-4).setTileScale(height/src.height);
+    if (this.theme!=='day' && this.theme!=='night' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      this.atmosphere = this.add.graphics().setDepth(-2).setScrollFactor(0,1);
     // Two offset banks of cheering lights, batched rather than individual particles.
     for (let bank=0; bank<2; bank++) {
       const lights = this.add.graphics().setDepth(-3).setScrollFactor(0,1);
@@ -205,11 +227,39 @@ export class RaceScene extends Phaser.Scene {
     }
   }
 
+  private atmosphere?: Phaser.GameObjects.Graphics;
+  private drawAtmosphere(): void {
+    const g = this.atmosphere;
+    if (!g) return;
+    g.clear();
+    const t = this.time.now * .001, h = this.trackTop - 22;
+    // Deterministic decoration behind the runners, independent of simulation RNG.
+    for (let i=0; i<52; i++) {
+      const seed = i * 137.51;
+      const x = (seed + 35*Math.sin(t+seed) + VIEW_W) % VIEW_W;
+      const y = (seed + t*(25+i%7*6)) % h;
+      if (this.theme==='blossom') {
+        g.fillStyle(0xffd4ea,.87).fillEllipse(x,y,5+5*Math.cos(t*3+i),5);
+      } else if (this.theme==='winter') {
+        g.fillStyle(0xffffff,.84).fillCircle(x,y,1.4+i%3);
+      } else if (this.theme==='volcano') {
+        g.fillStyle(0xff9336,.32).fillCircle(x,h-y,5);
+        g.fillStyle(0xffec89,.96).fillEllipse(x,h-y,3,6);
+      } else {
+        const r = 3+2.8*Math.sin(t*3+i);
+        const sy = seed % (h*.68);
+        const sx = (seed+VIEW_W-(t*9)%VIEW_W)%VIEW_W;
+        g.fillStyle(0xe0ffff,.84).fillRect(sx-r,sy,2*r,1.6).fillRect(sx,sy-r,1.6,2*r);
+      }
+    }
+  }
+
   private scrollBg(): void {
+    this.drawAtmosphere();
     const sx = this.cameras.main.scrollX;
     if (this.standsTile) this.standsTile.tilePositionX = sx * .32 / this.standsTile.tileScaleX;
     this.crowdLights.forEach((lights,i) => {
-      lights.alpha = (.55+.4*Math.sin(this.time.now*.005+i*Math.PI))*(this.theme==='night'?1:.56);
+      lights.alpha = (.55+.4*Math.sin(this.time.now*.005+i*Math.PI))*(venues[this.theme].music==='night'?1:.56);
       lights.y = 1.8*Math.sin(this.time.now*.009+i);
     });
   }
@@ -252,9 +302,9 @@ export class RaceScene extends Phaser.Scene {
     const g = this.add.graphics();
     const top = this.trackTop, h = this.laneH * this.race.runners.length;
     const th = TRACK_THEME[this.theme];
-    const night = this.theme === 'night';
+
     const bottom = top+h;
-    g.fillStyle(night ? 0x103950 : 0x218966).fillRect(0,bottom,worldW,VIEW_H-bottom);
+    g.fillStyle(th.apron).fillRect(0,bottom,worldW,VIEW_H-bottom);
     for (let x=-100;x<worldW;x+=180) {
       g.fillStyle(0xffffff,.075).fillTriangle(x,bottom,x+90,bottom,x+90,VIEW_H)
         .fillTriangle(x+90,bottom,x+90,VIEW_H,x+180,VIEW_H);
@@ -263,7 +313,7 @@ export class RaceScene extends Phaser.Scene {
     // Repeating safety barrier and illuminated lane curb.
     g.fillStyle(0x17244a).fillRect(0,top-17,worldW,17);
     for(let x=0;x<worldW;x+=54) {
-      g.fillStyle(x%216===0 ? 0xffc549 : 0x3687db).fillRect(x,top-14,51,7);
+      g.fillStyle(x%216===0 ? 0xffc549 : th.accent).fillRect(x,top-14,51,7);
     }
     g.fillStyle(th.edge).fillRect(0,top-5,worldW,h+12);
     g.fillStyle(0xffffff,.88).fillRect(0,bottom+6,worldW,2);

@@ -1,7 +1,7 @@
 import { CHARACTERS } from '../game/characters';
 import { guests, isGuest } from '../game/guests';
 import type { CharId } from '../game/types';
-import type { StadiumTheme } from '../game/images';
+import { themes, type StadiumTheme } from '../game/images';
 import { MAX_PLAYERS } from './selection';
 
 export interface Entry {id: CharId; name:string; photo?:string}
@@ -35,7 +35,7 @@ export function savedRosters():Preset[] {
   if(!Array.isArray(list)) throw Error('명단을 읽을 수 없어요.');
   return list.filter(p=>{
     try {
-      return typeof p.title==='string' && (p.theme==='day'||p.theme==='night') &&
+      return typeof p.title==='string' && themes.includes(p.theme) &&
         Array.isArray(p.entries) && checkEntries(p.entries).length>0;
     } catch {return false;}
   });
