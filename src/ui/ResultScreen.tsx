@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { CHAR_BY_ID } from '../game/characters';
 import { buildResults, formatCopyText, formatTime } from '../game/result';
 import type { Race } from '../game/sim/race';
 import { Avatar } from './Avatar';
-import { sfx } from './sound';
+import { playBgm } from './sound';
+import { FinishReview } from './FinishReview';
+import type { FinishPhoto } from '../game/finish';
 import { EFFECT_IMAGES, VICTORY_STAGE, assetUrl } from '../game/images';
 import { UiImg } from './UiImg';
 
@@ -36,10 +38,11 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; onReplay: () => void; onMenu: () => void; onHome: () => void }) {
+export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: Race; photo: FinishPhoto|null; onReplay: () => void; onMenu: () => void; onHome: () => void }) {
   const rows = useMemo(() => buildResults(race), [race]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  useEffect(() => { sfx.winner(); }, []); // 시상식 BGM(victory)과 함께 1회
+  const [review,setReview] = useState<'auto'|'again'|null>('auto');
+  const closeReview = useCallback(()=>{playBgm('victory');setReview(null);},[]);
 
   // 시상대 배치: 완주 순서(동기록이면 기존 순위 판정과 같은 정렬) 1~3번째를 중앙·왼쪽·오른쪽 단상에
   const top3 = rows.slice(0, 3);
@@ -53,8 +56,10 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
     setTimeout(() => setMsg(null), 3000);
   };
 
+  if (review) return <FinishReview photo={photo} race={race} rows={rows} replay={review==='again'} onClose={closeReview}/>;
   return (
     <div className="result-screen stage-mode">
+      {photo && <button className="review-again" onClick={()=>setReview('again')}>결승 사진 다시 보기</button>}
       <div className="ceremony" style={{ backgroundImage: `url(${assetUrl(VICTORY_STAGE)})` }}>
         {/* 결과 요약 카드: race_result_panel(빈 패널, 상단 '경기 결과' 장식) 위에 동적 텍스트. 하단 잔여 문구 줄은 덮어씀 */}
         <div className="result-card">
@@ -89,7 +94,7 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
       </div>
 
       <div className="result-bottom">
-        <table className="result-table">
+        <div className="race-results"><table className="result-table">
           <thead>
             <tr><th>순위</th><th>캐릭터</th><th>완주 시간</th><th>스킬 사용</th><th>필살기</th><th>장애물 피격</th><th>회피</th></tr>
           </thead>
@@ -99,7 +104,7 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
               return (
                 <tr key={r.index} className={`rank${r.rank}`}>
                   <td className="t-rank">{r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : ''} {r.rank}등{tie && <small> (공동)</small>}</td>
-                  <td className="t-name"><span className="dot" style={{ background: CHAR_BY_ID[r.id].color }} />{r.name}</td>
+                  <td className="t-name"><span className="dot" style={{ background: CHAR_BY_ID[r.id].color }} />{CHAR_BY_ID[r.id].portrait && <Avatar def={CHAR_BY_ID[r.id]} size={22} />}{r.name}</td>
                   <td className="t-time">{formatTime(r.timeMs)}초</td>
                   <td>{r.stats.skillUses}회</td>
                   <td>{r.stats.ultUsed ? `💥 ${r.stats.ultTime!.toFixed(1)}s` : '—'}</td>
@@ -109,7 +114,7 @@ export function ResultScreen({ race, onReplay, onMenu, onHome }: { race: Race; o
               );
             })}
           </tbody>
-        </table>
+        </table></div>
         <div className="result-side">
           <button className="btn primary big" onClick={onCopy}>📋 순위 복사</button>
           <button className="btn big" onClick={onReplay}>🔁 다시 하기</button>

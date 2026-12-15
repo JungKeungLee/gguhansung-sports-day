@@ -2,7 +2,7 @@
 import type { CharId } from '../game/types';
 
 export const MIN_PLAYERS = 2;
-export const MAX_PLAYERS = 10;
+export const MAX_PLAYERS = 20;
 
 export function toggleSelect(selected: CharId[], id: CharId): CharId[] {
   if (selected.includes(id)) return selected.filter((x) => x !== id);

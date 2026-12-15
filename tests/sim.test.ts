@@ -468,7 +468,7 @@ describe('이미지 매니페스트', () => {
       expect(m.CHARACTER_IMAGES[id]).toEqual(want);
     }
     expect(m.imageCandidates('kkutinho', 'victory')).toEqual(['/characters/kkutinho_victory.webp', '/characters/kkutinho_run.webp']);
-    expect(m.assetUrl(m.STADIUM.night)).toBe('/backgrounds/stadium_night.webp');
+    expect(m.assetUrl(m.STADIUM.night)).toBe('/backgrounds/grandstand_night.webp');
     expect(Object.keys(m.OBSTACLE_IMAGES).sort()).toEqual(['banana', 'gust', 'pit', 'rock', 'zone']);
     expect(Object.keys(m.EFFECT_IMAGES).length).toBe(13);
     expect(Object.keys(m.UI_IMAGES).length).toBe(18); // commentary_panel은 예시 문장 제거본 사용

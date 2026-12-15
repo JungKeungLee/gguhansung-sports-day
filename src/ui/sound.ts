@@ -1,10 +1,12 @@
-// 사운드 시스템: BGM 3종(HTMLAudio, 트랙당 1개 재사용) + 효과음(MP3는 WebAudio 버퍼, 일부 합성음) + 설정 저장
+// 사운드 시스템: BGM 5종(HTMLAudio, 트랙당 1개 재사용) + 효과음(MP3는 WebAudio 버퍼, 일부 합성음) + 설정 저장
 import { assetUrl } from '../game/images';
 
+import { tracks, type Track } from './raceMusic';
+
 // ───────────── 설정 (localStorage) ─────────────
-export interface SoundSettings { bgm: number; sfx: number; muted: boolean } // 볼륨 0~1
+export interface SoundSettings { bgm: number; sfx: number; muted: boolean; track: Track } // 볼륨 0~1
 const KEY = 'gguhansung-sports-day:sound';
-const DEFAULTS: SoundSettings = { bgm: 0.6, sfx: 0.8, muted: false };
+const DEFAULTS: SoundSettings = { bgm: 0.6, sfx: 0.8, muted: false, track:'auto' };
 
 function loadSettings(): SoundSettings {
   try {
@@ -12,7 +14,7 @@ function loadSettings(): SoundSettings {
     if (!raw) return { ...DEFAULTS };
     const v = JSON.parse(raw) as Partial<SoundSettings>;
     const clamp = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d);
-    return { bgm: clamp(v.bgm, DEFAULTS.bgm), sfx: clamp(v.sfx, DEFAULTS.sfx), muted: v.muted === true };
+    return { bgm: clamp(v.bgm, DEFAULTS.bgm), sfx: clamp(v.sfx, DEFAULTS.sfx), muted: v.muted === true, track:v.track && Object.prototype.hasOwnProperty.call(tracks,v.track) ? v.track : "auto" };
   } catch { return { ...DEFAULTS }; }
 }
 
@@ -65,14 +67,24 @@ export function installAudioUnlock(): void {
 }
 
 // ───────────── BGM ─────────────
-export type BgmName = 'main' | 'race' | 'victory';
+export type BgmName = 'main' | 'race' | 'victory' | 'day' | 'night';
 const bgmEls = new Map<BgmName, HTMLAudioElement>();
 let currentBgm: BgmName | null = null;
 let wantedBgm: BgmName | null = null;
 const fades = new Map<HTMLAudioElement, number>();
 const FADE_MS = 450;
 
-const bgmTarget = () => (settings.muted ? 0 : settings.bgm);
+let level = 1;
+const bgmTarget = () => (settings.muted ? 0 : settings.bgm * level);
+
+export function mixRace(rate:number, volume:number) {
+  if (!currentBgm) return;
+  const el = bgmEl(currentBgm);
+  if (el.playbackRate !== rate) el.playbackRate = rate;
+  if (volume === level) return;
+  level = volume;
+  fadeTo(el,bgmTarget());
+}
 
 function bgmEl(name: BgmName): HTMLAudioElement {
   let el = bgmEls.get(name);
@@ -114,8 +126,10 @@ export function playBgm(name: BgmName): void {
     const old = bgmEl(currentBgm);
     fadeTo(old, 0, () => { old.pause(); });
   }
+  level = 1;
   currentBgm = name;
   const el = bgmEl(name);
+  el.playbackRate = 1;
   el.currentTime = 0;
   el.volume = 0;
   void el.play().catch(() => undefined);
@@ -126,6 +140,7 @@ export const currentBgmName = () => currentBgm;
 
 function applyVolumes(): void {
   if (sfxBus && ctx) sfxBus.gain.setValueAtTime(settings.muted ? 0 : settings.sfx, ctx.currentTime);
+  for (const el of bgmEls.values()) el.muted = settings.muted || settings.bgm===0;
   if (currentBgm) {
     const el = bgmEl(currentBgm);
     const f = fades.get(el);
@@ -214,11 +229,26 @@ function noise(dur: number, vol = 0.08, delay = 0): void {
 
 /** 게임 이벤트용 효과음 (MP3 우선, 없으면 합성음 대체 — 중복 재생 없음) */
 export const sfx = {
+  kkuro: () => {
+    [392,311,392,196].forEach((f,i)=>tone(f,.19,'triangle',.14,i*.115,f*.72));
+    tone(91,.42,'sine',.15,.33,38);
+  },
+  reverse: () => {
+    [196,294,392,588,784,588,392,294,196].forEach((f,i)=>tone(f,.21,'sine',.105,i*.075));
+    noise(.38,.045,.28);
+    tone(920,.54,'triangle',.06,.29,80);
+  },
+  sprint: () => {
+    [440,554,659,880].forEach((f,i)=>tone(f,.18,'triangle',.08,i*.065));
+    noise(.34,.032);
+  },
+  heartbeat: () => { for (const t of [0,.15,.56,.71]) tone(105,.14,"sine",.14,t,46); },
+  shutter: () => { noise(.055,.07); noise(.1,.045,.09); tone(1200,.05,"triangle",.03); },
   countdown: () => { playSfx('countdown'); },              // 3초 길이 1회 → 3·2·1 표시와 맞춤
   go: () => { if (!playSfx('start')) { tone(990, 0.35, 'square', 0.08); tone(1320, 0.35, 'triangle', 0.05, 0.05); } },
-  skill: () => { if (!playSfx('skill')) tone(520, 0.12, 'triangle', 0.05, 0, 880); },
+  skill: () => { if (!playSfx('skill') && !buffers.has('skill')) tone(520, 0.12, 'triangle', 0.05, 0, 880); },
   ult: () => { if (!playSfx('ultimate')) { tone(220, 0.5, 'sawtooth', 0.06, 0, 880); noise(0.3, 0.05, 0.05); } },
-  hit: () => { if (!playSfx('obstacle')) { noise(0.15, 0.09); tone(140, 0.15, 'square', 0.05, 0, 70); } },
+  hit: () => { if (!playSfx('obstacle') && !buffers.has('obstacle')) { noise(0.15, 0.09); tone(140, 0.15, 'square', 0.05, 0, 70); } },
   overtake: () => { playSfx('overtake'); },
   finishMove: () => { if (!playSfx('finish-change')) [523, 494, 466, 440].forEach((f, i) => tone(f, 0.18, 'square', 0.06, i * 0.14)); },
   winner: () => { if (!playSfx('finish')) { tone(880, 0.1, 'square', 0.05); tone(1175, 0.18, 'square', 0.05, 0.08); } },
@@ -227,3 +257,10 @@ export const sfx = {
   finish: () => { tone(880, 0.1, 'square', 0.04); },
   cheer: () => noise(0.6, 0.04),
 };
+
+// Short, distinct arpeggios on the existing effects bus.
+export function signatureSound(frame: number) {
+  const base = [330,392,440,494,523,587][Math.floor(frame/5)];
+  const intervals = [[0,4,7],[7,12,16],[12,7,4],[0,7,12],[4,0,12]][frame%5];
+  intervals.forEach((note,i) => tone(base*2**(note/12),.19,'triangle',.065,.07*i));
+}

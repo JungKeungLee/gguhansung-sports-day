@@ -1,78 +1,128 @@
 import { useState } from 'react';
-import { CHARACTERS } from '../game/characters';
+import { CHARACTERS, CHAR_BY_ID } from '../game/characters';
 import type { CharId } from '../game/types';
+import { guests, isGuest, parseNames, registerGuest } from '../game/guests';
+import { assetUrl, STADIUM, themes, venues, type StadiumTheme } from '../game/images';
 import { Avatar } from './Avatar';
-import type { StadiumTheme } from '../game/images';
-import { MAX_PLAYERS, MIN_PLAYERS, canStart, toggleSelect } from './selection';
+import { RunnerPreview } from './RunnerPreview';
+import { Emblem } from './Signature';
+import { SkillGallery } from './SkillGallery';
+import { MAX_PLAYERS, canStart } from './selection';
+import { GuestEditor, Presets } from './RosterDialogs';
+import { animal, changeGuest, checkEntries, type Entry } from './roster';
+import './roster.css';
 
 export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
   initial: CharId[]; onStart: (ids: CharId[]) => void; theme: StadiumTheme; onTheme: (t: StadiumTheme) => void; onHome: () => void;
 }) {
-  const [selected, setSelected] = useState<CharId[]>(initial);
-  const ok = canStart(selected);
+  const [entries,setEntries]=useState<Entry[]>(()=>initial.map(id=>({id,name:CHAR_BY_ID[id].name,photo:CHAR_BY_ID[id].portrait})));
+  const [input,setInput]=useState('');
+  const [error,setError]=useState('');
+  const [editor,setEditor]=useState<Entry|null>(null);
+  const [presets,setPresets]=useState(false);
+  const selected=entries.map(e=>e.id);
+  const outsiders=entries.filter(e=>isGuest(e.id));
+  const members=entries.filter(e=>!isGuest(e.id));
+  const ok=canStart(selected);
 
-  return (
-    <div className="select-screen">
-      <header className="select-header">
-        <h1>
-          <span className="title-main">꾸한성 대환장 운동회</span>
-          <span className="title-sub">🏁 100m 자동 달리기</span>
-        </h1>
-        <p className="howto">
-          참가할 멤버를 고르고 시작만 누르세요! 캐릭터들이 <b>자동으로</b> 달리며 고유 스킬·필살기·장애물·
-          <b>도망가는 결승선</b>으로 엎치락뒤치락 경쟁합니다. 필살기는 언제 터질지 아무도 모릅니다.
-        </p>
-      </header>
-
-      <div className="char-grid">
-        {CHARACTERS.map((c) => {
-          const idx = selected.indexOf(c.id);
-          const on = idx >= 0;
-          return (
-            <button
-              key={c.id}
-              className={`char-card${on ? ' on' : ''}`}
-              style={{ '--c': c.color, '--a': c.accent } as React.CSSProperties}
-              onClick={() => setSelected((s) => toggleSelect(s, c.id))}
-              aria-pressed={on}
-            >
-              {on && <span className="pick-badge">{idx + 1}</span>}
-              <Avatar def={c} size={112} />
-              <div className="char-name">{c.name}</div>
-              <div className="char-type">{c.type}</div>
-              <ul className="skill-list">
-                {c.skills.map((s) => (
-                  <li key={s.id} title={s.desc}>✨ {s.name}</li>
-                ))}
-                <li className="ult" title={c.ult.desc}>💥 {c.ult.name}</li>
-              </ul>
-            </button>
-          );
-        })}
+  function update(next:Entry[]) {
+    try {setEntries(checkEntries(next));setError('');}
+    catch(e){setError((e as Error).message);}
+  }
+  function add(){
+    try{
+      const incoming=parseNames(input,members.map(e=>e.id),MAX_PLAYERS-entries.length);
+      const pool=guests.filter(g=>!selected.includes(g.id));
+      const batch=incoming.map(name=>({name,id:pool.splice(Math.floor(Math.random()*pool.length),1)[0].id}));
+      setEntries(checkEntries([...entries,...batch]));setInput('');setError('');
+    }catch(e){setError((e as Error).message);}
+  }
+  function start(){
+    if(input.trim())return setError('입력한 이름을 추가하거나 지워 주세요.');
+    if(!ok)return;
+    try{checkEntries(entries);}catch(e){return setError((e as Error).message);}
+    outsiders.forEach(e=>registerGuest(animal(e.id),e.name,e.photo));
+    onStart(selected);
+  }
+  return <div className={'select-screen lobby '+theme} style={{'--stands':'url('+new URL(assetUrl(STADIUM[theme]), document.baseURI).href+')'} as React.CSSProperties}>
+    <header className="select-header">
+      <div><span className="race-brand">꾸한성 대환장 운동회　 /　100m 달리기</span>
+        <h1>출전 선수 선택</h1></div>
+      <div className="lobby-tools">
+        <SkillGallery/>
+        <button onClick={()=>input.trim()?setError('입력한 이름을 추가하거나 지워 주세요.'):setPresets(true)}>명단 저장 · 불러오기</button>
       </div>
-
-      <footer className="select-footer">
-        <div className="count">
-          선택 <b>{selected.length}</b> / {MAX_PLAYERS}명
-          {!ok && <span className="warn">최소 {MIN_PLAYERS}명을 선택하세요</span>}
+    </header>
+    <div className="roster">
+      <section className="member-panel">
+        <div className="roster-heading"><h2>꾸한성 멤버 <b>{members.length} / 10</b></h2>
+          <button onClick={()=>update([...CHARACTERS.map(({id,name})=>({id,name})),...outsiders])}>멤버 전체 선택</button>
+          <button onClick={()=>update(outsiders)}>멤버 전체 해제</button>
         </div>
-        <div className="theme-pick" role="radiogroup" aria-label="경기장">
-          <span>경기장</span>
-          {(['day', 'night'] as const).map((t) => (
-            <button key={t} role="radio" aria-checked={theme === t} className={`theme-btn${theme === t ? ' on' : ''}`} onClick={() => onTheme(t)}>
-              {t === 'day' ? '☀️ 낮' : '🌙 야간'}
-            </button>
-          ))}
+        <div className="char-grid">
+          {CHARACTERS.map(c=>{
+            const on=selected.includes(c.id);
+            return <button key={c.id} className={'char-card'+(on?' on':'')} aria-pressed={on}
+              style={{'--c':c.color,'--a':c.accent} as React.CSSProperties}
+              onClick={()=>update(on?entries.filter(e=>e.id!==c.id):[...entries,{id:c.id,name:c.name}])}>
+              <span className="pick-badge">{on?'✓':''}</span>
+              <RunnerPreview def={c} size={140}/>
+              <strong className="char-name">{c.name}</strong>
+              <span className="char-type">{c.type}</span>
+              <span className="card-ultimate" title={c.ult.desc}><Emblem id={c.id}/>{c.ult.name}</span>
+            </button>;
+          })}
         </div>
-        <div className="btns">
-          <button className="btn ghost" onClick={onHome}>← 메인</button>
-          <button className="btn ghost" onClick={() => setSelected(CHARACTERS.map((c) => c.id))}>전체 선택</button>
-          <button className="btn ghost" onClick={() => setSelected([])}>전체 해제</button>
-          <button className="btn primary big" disabled={!ok} onClick={() => onStart(selected)}>
-            경기 시작 ▶
-          </button>
+      </section>
+      <aside className="guest-panel">
+        <div className="roster-heading"><h2>외부 참가자 <b>{outsiders.length}명</b></h2>
+          {outsiders.length>0 && <button onClick={()=>update(members)}>외부만 비우기</button>}
         </div>
-      </footer>
+        <div className="guest-input">
+          <textarea aria-label="참가자 닉네임" placeholder="닉네임 입력  예) 황원태, 감초, 꽁아지" value={input}
+            onChange={e=>{setInput(e.target.value);setError('');}}
+            onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();add();}}}/>
+          <button className="btn primary" onClick={add}>+ 추가</button>
+        </div>
+        <div className={'guest-note'+(error?' error':'')} role="status">{error||'쉼표나 줄바꿈으로 여러 명을 한 번에 추가할 수 있어요.'}</div>
+        <div className="guest-list">
+          {!outsiders.length && <div className="mascots">
+            <div>{[5,3,0,6,9].map((i,j)=><Avatar key={i} def={guests[i]} size={[88,113,146,113,88][j]}/>)}</div>
+            <strong>닉네임만 넣으면 출전 준비 끝!</strong>
+            <p>동물 선수 20종 중 하나를 자동으로 배정해요.<br/>추가한 선수를 누르면 캐릭터와 사진을 바꿀 수 있어요.</p>
+          </div>}
+          {outsiders.map(e=>{
+            const g=animal(e.id);
+            return <div className="guest-row" key={e.id}>
+              <button className="edit-guest" aria-label={e.name+' 선수 설정'} onClick={()=>setEditor(e)}>
+                {e.photo?<img className="profile" src={e.photo} alt="프로필"/>:<RunnerPreview def={g} size={66}/>}
+                <span><strong>{e.name}</strong><small>{g.name}　·　{g.ult.name}</small></span>
+                <Emblem id={g.id}/><b>변경</b>
+              </button>
+              <button aria-label={e.name+' 삭제'} onClick={()=>update(entries.filter(x=>x!==e))}>×</button>
+            </div>;
+          })}
+        </div>
+      </aside>
     </div>
-  );
+    <footer className="select-footer">
+      <button className="btn ghost" onClick={onHome}>← 메인</button>
+      <button className="btn ghost" onClick={()=>{update([]);setInput('');}}>초기화</button>
+      <div className="theme-pick" role="radiogroup" aria-label="경기장">
+        <span>경기장</span>
+        {themes.map(t=><button key={t} role="radio" aria-checked={theme===t} className={'theme-btn'+(theme===t?' on':'')} onClick={()=>onTheme(t)}>
+          <img src={assetUrl(STADIUM[t])} alt=""/><span>{venues[t].label}</span>
+        </button>)}
+      </div>
+      <div className="count"><div>출전 <b>{entries.length}</b> / {MAX_PLAYERS}명</div>
+        <small>{ok?'멤버 '+members.length+'명　·　외부 '+outsiders.length+'명':'최소 2명이 필요해요'}</small></div>
+      <button className="btn primary big" disabled={!ok} onClick={start}>경기 시작 ▶</button>
+    </footer>
+    {editor && <GuestEditor entry={editor} entries={entries} close={()=>setEditor(null)} apply={e=>{
+      setEntries(changeGuest(entries,editor.id,e));setError('');
+    }}/>}
+    {presets && <Presets entries={entries} theme={theme} close={()=>setPresets(false)} load={p=>{
+      setEntries(p.entries);onTheme(p.theme);setError('');setInput('');
+    }}/>}
+  </div>;
 }

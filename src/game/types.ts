@@ -1,6 +1,7 @@
 // 게임 전역 타입 정의 (시뮬레이션·렌더링 공용)
 
 export type CharId =
+  | `guest${number}`
   | 'yappu' | 'harunotsuki' | 'manjo' | 'moya' | 'yuntami'
   | 'yamuji' | 'nanwony' | 'kkutinho' | 'kimokdok' | 'damyu';
 
@@ -47,6 +48,8 @@ export interface SkillDef {
 }
 
 export interface CharDef {
+  profile?: CharId;
+  portrait?: string;
   id: CharId;
   name: string;
   type: string;         // 캐릭터 유형 (예: 탄산 폭주형)

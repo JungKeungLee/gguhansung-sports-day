@@ -1,42 +1,42 @@
+import { crossingProgress, isSprint, SLOW_MS, SLOW_RATE, type FinishPhoto } from '../game/finish';
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
+import { bakeStride, FRAME, READY, REST, nextPhase } from './stride';
+import { frameRace, laneOffset } from './framing';
+import { atlas, signature, canPlayEffect } from '../game/signatures';
+import { renderCast, type Cast } from './signatureFx';
 import Phaser from 'phaser';
 import type { Race } from '../game/sim/race';
 import {
-  EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, STADIUM, type StadiumTheme, assetUrl, imageUrl,
+  EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, venues, STADIUM, type StadiumTheme, assetUrl, imageUrl,
 } from '../game/images';
-import type { CharId, FxKey, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
+import type { CharId, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
 
 export const VIEW_W = 1500;
 export const VIEW_H = 740;
 const PXM = 36;               // 1m 당 픽셀
 const START_X = 150;
-const STANDS_H = 172;         // 관중석(배경 이미지 상단부) 높이
 const TRACK_Y = 184;
-const TRACK_AREA = 500;
+const TRACK_AREA = 514;
 const MAX_FX = 28;            // 동시에 표시되는 이벤트 이펙트 상한 (화면 가림 방지)
 
 /** 배경 이미지 트랙 색과 어울리는 레인 색 */
-const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: number; line: number; sky: string }> = {
-  day: { base: 0xdd7466, alt: 0xd56b5c, edge: 0xc96151, line: 0xffffff, sky: '#8fd3ff' },
-  night: { base: 0x8a161a, alt: 0x7d1115, edge: 0x5e0b0e, line: 0xf7c9c9, sky: '#1a080b' },
+const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: number; line: number; sky: string; apron:number; accent:number }> = {
+  day: { base: 0xdd7466, alt: 0xd56b5c, edge: 0xc96151, line: 0xffffff, sky: '#8fd3ff', apron:0x218966, accent:0x3687db },
+  night: { base: 0x8a161a, alt: 0x7d1115, edge: 0x5e0b0e, line: 0xf7c9c9, sky: '#1a080b', apron:0x103950, accent:0x3687db },
+  blossom: {base:0xc65e87, alt:0xb9537e, edge:0x8c375d, line:0xffedf5, sky:'#ffdbea', apron:0x437f73, accent:0xffa5cf},
+  winter: {base:0x428bbd, alt:0x387eaf, edge:0x235680, line:0xebffff, sky:'#bcefff', apron:0x92cce0, accent:0xa1f7ff},
+  volcano: {base:0x773e43, alt:0x68353d, edge:0xd95623, line:0xffc082, sky:'#ef7743', apron:0x392337, accent:0xff5b25},
+  space: {base:0x433477, alt:0x372b68, edge:0x8262e8, line:0x9eeaff, sky:'#171249', apron:0x13193c, accent:0x65eeff},
 };
 /** 스킬 연출 키 → 공통 이펙트 이미지 */
-const FX_IMAGE: Record<FxKey, EffectName> = {
-  cola: 'burst', moon: 'teleport', wave: 'wave', cat: 'heart', aim: 'impact', trap: 'impact', thunder: 'lightning',
-  ball: 'wind', brain: 'shield', star: 'heart', shield: 'shield', dash: 'speedlines', generic: 'speed',
-};
-
-const FX_COLOR: Record<FxKey, number> = {
-  cola: 0xe53935, moon: 0xb39ddb, wave: 0x4fc3f7, cat: 0xffb74d, aim: 0x00e5a0, trap: 0xab47bc,
-  thunder: 0xffd600, ball: 0xffffff, brain: 0x90a4ae, star: 0xff80c0, shield: 0x80deea, dash: 0xffffff, generic: 0xffffff,
-};
 const HIT_TEXT: Record<ObstacleType, string> = { banana: '미끌!', pit: '쿵!', rock: '퍽!', gust: '휘잉~', zone: '끈적..' };
 
 export interface SceneHooks {
   onCountdown(n: number): void;
   onEvents(events: RaceEvent[]): void;
   onSnapshot(pub: PublicRunner[], t: number, finishLine: number): void;
-  onDone(): void;
+  onDone(photo: FinishPhoto | null): void;
+  onSlow(active:boolean): void;
   getSpeed(): number;
 }
 
@@ -49,9 +49,11 @@ interface RunnerView {
   badge: Phaser.GameObjects.Text;
   color: number;
   phase: number;
+  sheet: string | null;
+  shadow: Phaser.GameObjects.Ellipse;
+  finishAt: number | null;
   extra: number;              // 완주 후 관성 이동 (시각 전용)
-  auraUntil: number;
-  auraColor: number;
+  cast: Cast;
   img: Phaser.GameObjects.Image | null;   // 실제 이미지 (없으면 임시 캐릭터)
   pose: Pose;
   tempPose: Pose | null;
@@ -88,9 +90,15 @@ export class RaceScene extends Phaser.Scene {
   private bodyR = 20;
   private theme: StadiumTheme;
   private standsTile: Phaser.GameObjects.TileSprite | null = null;
-  private grassTile: Phaser.GameObjects.TileSprite | null = null;
+  private crowdLights: Phaser.GameObjects.Graphics[] = [];
+  private lastImpact = -Infinity;
   private activeFx = 0;
-  private winnerShown = false;
+  private photo: FinishPhoto | null = null;
+  private slowMs = 0;
+  private sprint = false;
+  private slow = false;
+  private gateMove?: Phaser.Tweens.Tween;
+  private readonly reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   constructor(race: Race, hooks: SceneHooks, theme: StadiumTheme = 'day') {
     super('race');
@@ -108,6 +116,7 @@ export class RaceScene extends Phaser.Scene {
         if (url) this.load.image(texKey(r.def.id, pose), url);
       }
     }
+    this.load.spritesheet('signatures', assetUrl(atlas), { frameWidth:128, frameHeight:128 });
     this.load.image('bg', assetUrl(STADIUM[this.theme]));
     this.load.image('gate_start', assetUrl(GATE_IMAGES.start));
     this.load.image('gate_finish', assetUrl(GATE_IMAGES.finish));
@@ -116,7 +125,16 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private laneY(lane: number): number {
-    return this.trackTop + this.laneH * (lane + 0.5);
+    return (this.laneEdge(lane) + this.laneEdge(lane+1)) / 2;
+  }
+
+  private laneEdge(i: number): number {
+    const n = this.race.runners.length;
+    return this.trackTop + laneOffset(i,n,this.laneH*n);
+  }
+
+  private laneScale(i: number): number {
+    return (this.laneEdge(i+1)-this.laneEdge(i))/this.laneH;
   }
 
   /**
@@ -146,9 +164,9 @@ export class RaceScene extends Phaser.Scene {
   create(): void {
     this.shrinkTextures();
     const n = this.race.runners.length;
-    this.laneH = Math.min(96, TRACK_AREA / n);
-    this.trackTop = TRACK_Y;
-    this.bodyR = Math.min(26, this.laneH * 0.34);
+    this.laneH = Math.min(138, TRACK_AREA / n);
+    this.trackTop = TRACK_Y + (TRACK_AREA - n*this.laneH)*.4;
+    this.bodyR = Math.min(36, this.laneH * (n>10 ? .35 : .31));
     const worldW = xOf(this.race.cfg.maxFinish) + 500;
     this.cameras.main.setBounds(0, 0, worldW, VIEW_H);
     this.cameras.main.setBackgroundColor(TRACK_THEME[this.theme].sky);
@@ -172,28 +190,78 @@ export class RaceScene extends Phaser.Scene {
   }
 
   // ───────────── 배경 ─────────────
-  /** 경기장 이미지의 관중석(상단)·잔디(하단)만 잘라 가로 반복. 이미지 속 10레인은 쓰지 않고 레인은 인원수에 맞춰 직접 그림 */
   private createStadiumBg(): void {
-    const tex = this.textures.get('bg');
-    const src = tex.getSourceImage() as HTMLImageElement;
-    const W = src.width, H = src.height;
-    const standsH = Math.round(H * 0.44);
-    const grassY = Math.round(H * 0.905);
-    tex.add('stands', 0, 0, 0, W, standsH);
-    tex.add('grass', 0, 0, grassY, W, H - grassY);
-    const s = STANDS_H / standsH;
-    this.standsTile = this.add.tileSprite(0, 0, VIEW_W, STANDS_H, 'bg', 'stands')
-      .setOrigin(0).setScrollFactor(0).setDepth(-3).setTileScale(s);
-    const gTop = this.trackTop + this.laneH * this.race.runners.length + 6;
-    this.grassTile = this.add.tileSprite(0, gTop, VIEW_W, VIEW_H - gTop, 'bg', 'grass')
-      .setOrigin(0).setScrollFactor(0).setDepth(-3).setTileScale(0.8);
+    const height = this.trackTop - 16;
+    const src = this.textures.get('bg').getSourceImage();
+    // Mirror alternate panels so the skyline joins continuously as the camera pans.
+    let key = 'bg';
+    if (this.theme !== 'day' && this.theme !== 'night' && src instanceof HTMLImageElement) {
+      const pair = this.textures.createCanvas('panorama', src.width*2, src.height);
+      if (pair) {
+        const context = pair.getContext();
+        context.drawImage(src,0,0);
+        context.save();
+        context.translate(src.width*2,0);
+        context.scale(-1,1);
+        context.drawImage(src,0,0);
+        context.restore();
+        pair.refresh();
+        key = 'panorama';
+      }
+    }
+    this.standsTile = this.add.tileSprite(0, 0, VIEW_W, Math.ceil(height), key)
+      .setOrigin(0).setScrollFactor(0,1).setDepth(-4).setTileScale(height/src.height);
+    if (this.theme!=='day' && this.theme!=='night' && !matchMedia('(prefers-reduced-motion: reduce)').matches)
+      this.atmosphere = this.add.graphics().setDepth(-2).setScrollFactor(0,1);
+    // Two offset banks of cheering lights, batched rather than individual particles.
+    for (let bank=0; bank<2; bank++) {
+      const lights = this.add.graphics().setDepth(-3).setScrollFactor(0,1);
+      for(let i=0; i<48; i++) {
+        const x = (i*251+bank*69)%VIEW_W;
+        const y = height*(.5+((i*37+bank*11)%43)/100);
+        const color = [0xffcf46,0x67ffff,0xff93ce][i%3];
+        lights.fillStyle(color,.35).fillCircle(x,y,5);
+        lights.lineStyle(2, color,1).lineBetween(x-2,y+3,x+2,y-4);
+      }
+      this.crowdLights.push(lights);
+    }
   }
 
-  /** 배경 타일 스크롤 (관중석은 시차 0.5, 잔디는 트랙과 같은 속도) */
+  private atmosphere?: Phaser.GameObjects.Graphics;
+  private drawAtmosphere(): void {
+    const g = this.atmosphere;
+    if (!g) return;
+    g.clear();
+    const t = this.time.now * .001, h = this.trackTop - 22;
+    // Deterministic decoration behind the runners, independent of simulation RNG.
+    for (let i=0; i<52; i++) {
+      const seed = i * 137.51;
+      const x = (seed + 35*Math.sin(t+seed) + VIEW_W) % VIEW_W;
+      const y = (seed + t*(25+i%7*6)) % h;
+      if (this.theme==='blossom') {
+        g.fillStyle(0xffd4ea,.87).fillEllipse(x,y,5+5*Math.cos(t*3+i),5);
+      } else if (this.theme==='winter') {
+        g.fillStyle(0xffffff,.84).fillCircle(x,y,1.4+i%3);
+      } else if (this.theme==='volcano') {
+        g.fillStyle(0xff9336,.32).fillCircle(x,h-y,5);
+        g.fillStyle(0xffec89,.96).fillEllipse(x,h-y,3,6);
+      } else {
+        const r = 3+2.8*Math.sin(t*3+i);
+        const sy = seed % (h*.68);
+        const sx = (seed+VIEW_W-(t*9)%VIEW_W)%VIEW_W;
+        g.fillStyle(0xe0ffff,.84).fillRect(sx-r,sy,2*r,1.6).fillRect(sx,sy-r,1.6,2*r);
+      }
+    }
+  }
+
   private scrollBg(): void {
+    this.drawAtmosphere();
     const sx = this.cameras.main.scrollX;
-    if (this.standsTile) this.standsTile.tilePositionX = (sx * 0.5) / this.standsTile.tileScaleX;
-    if (this.grassTile) this.grassTile.tilePositionX = sx / this.grassTile.tileScaleX;
+    if (this.standsTile) this.standsTile.tilePositionX = sx * .32 / this.standsTile.tileScaleX;
+    this.crowdLights.forEach((lights,i) => {
+      lights.alpha = (.55+.4*Math.sin(this.time.now*.005+i*Math.PI))*(venues[this.theme].music==='night'?1:.56);
+      lights.y = 1.8*Math.sin(this.time.now*.009+i);
+    });
   }
 
   private drawStadium(worldW: number): void {
@@ -234,22 +302,38 @@ export class RaceScene extends Phaser.Scene {
     const g = this.add.graphics();
     const top = this.trackTop, h = this.laneH * this.race.runners.length;
     const th = TRACK_THEME[this.theme];
-    if (!hasBg) {
-      g.fillStyle(0x5cb85c).fillRect(0, STANDS_H, worldW, VIEW_H - STANDS_H);
-      g.fillStyle(0x4cae4c);
-      for (let x = 0; x < worldW; x += 80) g.fillRect(x, STANDS_H, 40, VIEW_H - STANDS_H);
+
+    const bottom = top+h;
+    g.fillStyle(th.apron).fillRect(0,bottom,worldW,VIEW_H-bottom);
+    for (let x=-100;x<worldW;x+=180) {
+      g.fillStyle(0xffffff,.075).fillTriangle(x,bottom,x+90,bottom,x+90,VIEW_H)
+        .fillTriangle(x+90,bottom,x+90,VIEW_H,x+180,VIEW_H);
     }
-    g.fillStyle(th.edge).fillRect(0, STANDS_H, worldW, top - STANDS_H);
-    g.fillStyle(th.base).fillRect(0, top - 6, worldW, h + 12);
-    for (let i = 0; i < this.race.runners.length; i++) {
-      if (i % 2) g.fillStyle(th.alt).fillRect(0, top + i * this.laneH, worldW, this.laneH);
+    if (!hasBg) g.fillStyle(th.edge).fillRect(0,110,worldW,top-110);
+    // Repeating safety barrier and illuminated lane curb.
+    g.fillStyle(0x17244a).fillRect(0,top-17,worldW,17);
+    for(let x=0;x<worldW;x+=54) {
+      g.fillStyle(x%216===0 ? 0xffc549 : th.accent).fillRect(x,top-14,51,7);
     }
-    g.lineStyle(2, th.line, 0.85);
-    for (let i = 0; i <= this.race.runners.length; i++) g.lineBetween(0, top + i * this.laneH, worldW, top + i * this.laneH);
+    g.fillStyle(th.edge).fillRect(0,top-5,worldW,h+12);
+    g.fillStyle(0xffffff,.88).fillRect(0,bottom+6,worldW,2);
+    for (let i=0;i<this.race.runners.length;i++) {
+      const y = this.laneEdge(i), lh = this.laneEdge(i+1)-y;
+      g.fillStyle(i%2 ? th.alt : th.base).fillRect(0,y,worldW,lh+.5);
+      g.fillStyle(0x310d33,.12).fillRect(0,y,worldW,lh*.16);
+      g.fillStyle(0xffdfa3,.08).fillRect(0,y+lh*.82,worldW,lh*.18);
+      for(let m=5;m<this.race.cfg.maxFinish;m+=5) {
+        g.fillStyle(0xfff6cd,.48).fillRect(xOf(m)-1,y,2,Math.min(9,lh*.2));
+      }
+    }
+    g.lineStyle(1.6, th.line,.76);
+    for(let i=0;i<=this.race.runners.length;i++) g.lineBetween(0,this.laneEdge(i),worldW,this.laneEdge(i));
     // 거리 표시
     for (let m = 10; m <= this.race.cfg.maxFinish; m += 10) {
       g.lineStyle(1, 0xffffff, 0.25).lineBetween(xOf(m), top, xOf(m), top + h);
-      this.add.text(xOf(m), top + h + 10, `${m}m`, {
+      g.fillStyle(0x0e2544,.92).fillRoundedRect(xOf(m)-34,bottom+9,68,26,6);
+      g.fillStyle(0xffc536).fillTriangle(xOf(m)-5,bottom+9,xOf(m)+5,bottom+9,xOf(m),bottom+13);
+      this.add.text(xOf(m), top + h + 12, `${m}m`, {
         fontFamily: 'Malgun Gothic, sans-serif', fontSize: '16px', color: '#ffffff', fontStyle: 'bold',
       }).setOrigin(0.5, 0).setAlpha(0.9);
     }
@@ -305,7 +389,7 @@ export class RaceScene extends Phaser.Scene {
   /** START/FINISH 게이트: 발판이 트랙 위쪽 경계에 닿도록 관중석 영역에 배치 */
   private addGate(key: string, x: number, parent?: Phaser.GameObjects.Container): Phaser.GameObjects.Image | null {
     if (!this.textures.exists(key)) return null;
-    const hgt = this.trackTop - 8;
+    const hgt = Math.min(154,this.trackTop-78);
     const img = this.add.image(parent ? 0 : x, parent ? -2 : this.trackTop - 2, key).setOrigin(0.5, 1);
     img.setScale(hgt / img.height).setDepth(4);
     parent?.add(img);
@@ -317,7 +401,7 @@ export class RaceScene extends Phaser.Scene {
     const s = this.laneH / 80;
     for (const lane of this.race.obstaclesByLane) {
       for (const ob of lane) {
-        const c = this.add.container(xOf(ob.pos), this.laneY(ob.lane)).setDepth(3);
+        const c = this.add.container(xOf(ob.pos), this.laneY(ob.lane)).setDepth(3).setScale(1,this.laneScale(ob.lane));
         const key = `ob_${ob.type}`;
         if (this.textures.exists(key)) {
           const img = this.add.image(0, 0, key);
@@ -370,15 +454,25 @@ export class RaceScene extends Phaser.Scene {
     const r = this.race.runners[i];
     const color = hex(r.def.color);
     const R = this.bodyR;
-    const root = this.add.container(xOf(0), this.laneY(r.lane)).setDepth(10 + r.lane);
+    const root = this.add.container(xOf(0), this.laneY(r.lane)).setDepth(10 + r.lane).setScale(this.laneScale(r.lane));
     const shadow = this.add.ellipse(0, R * 0.95, R * 1.8, R * 0.5, 0x000000, 0.25);
     const legs = this.add.graphics();
     const body = this.add.container(0, 0);
+    let sheet: string | null = null;
     let img: Phaser.GameObjects.Image | null = null;
     if (this.textures.exists(texKey(r.def.id, 'run'))) {
       img = this.add.image(0, -R * 0.2, texKey(r.def.id, 'run')).setFlipX(isFlipped(r.def.id, 'run') !== this.race.reversed);
       this.fitImage(img);
       body.add(img);
+      const canvas = bakeStride(r.def.id, img.texture.getSourceImage() as HTMLImageElement | HTMLCanvasElement);
+      if (canvas) {
+        const key = 'stride_' + r.def.id;
+        const texture = this.textures.addCanvas(key, canvas);
+        if (texture) {
+          for (let f=0; f<=REST; f++) texture.add(String(f),0,(f%4)*FRAME,Math.floor(f/4)*FRAME,FRAME,FRAME);
+          sheet = key;
+        }
+      }
     } else {
       const head = this.add.circle(0, -R * 0.3, R, color).setStrokeStyle(3, 0xffffff);
       const eyeL = this.add.circle(R * 0.25, -R * 0.45, R * 0.13, 0x111111);
@@ -399,12 +493,19 @@ export class RaceScene extends Phaser.Scene {
       fontFamily: 'Malgun Gothic, sans-serif', fontSize: `${Math.max(13, Math.round(R * 0.62))}px`, color: '#ffffff',
       fontStyle: 'bold', stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0.5, 1);
+    if (this.race.runners.length > 10) {
+      name.setOrigin(1, 0.5).setPosition(-R * 1.8, 0);
+      if (name.width > 100) name.setScale(100 / name.width);
+    }
     const badge = this.add.text(R * 1.3, -R * 0.4, '', {
       fontFamily: 'Arial Black, sans-serif', fontSize: `${Math.round(R * 0.8)}px`, color: '#ffd600',
       stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0, 0.5);
-    root.add([shadow, ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
-    return { root, body, legs, fx, name, badge, color, phase: Math.random() * 6, extra: 0, auraUntil: 0, auraColor: color, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+    const style = signature(r.def.id);
+    const icon = this.textures.exists('signatures') ? this.add.image(0,0,'signatures',style.frame).setVisible(false) : null;
+    const cast = { style, icon, level:0, start:-Infinity };
+    root.add([shadow, ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
+    return { root, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
   }
 
   private fitImage(img: Phaser.GameObjects.Image): void {
@@ -431,6 +532,8 @@ export class RaceScene extends Phaser.Scene {
   // ───────────── 루프 ─────────────
   update(_time: number, delta: number): void {
     const race = this.race;
+    let capture = false;
+    let rate = 1;
     if (this.phaseState === 'countdown') {
       this.cdMs -= delta;
       const n = Math.max(0, Math.ceil(this.cdMs / 1000));
@@ -443,33 +546,82 @@ export class RaceScene extends Phaser.Scene {
         this.flushEvents();
       }
     } else if (this.phaseState === 'running') {
-      this.acc += (Math.min(delta, 250) / 1000) * this.hooks.getSpeed();
+      if (!this.sprint && !this.reduced && !race.finishedCount && isSprint(race.runners.map(r=>r.pos),race.finishLine)) {
+        this.sprint = true;
+        this.slowMs = SLOW_MS;
+      }
+      if (this.slowMs > 0 && !race.finishedCount) {
+        this.slowMs -= delta;
+        rate = SLOW_RATE;
+      }
+      if (this.slow !== (rate < 1)) {
+        this.slow = rate < 1;
+        this.hooks.onSlow(this.slow);
+      }
+      this.acc += (Math.min(delta, 250) / 1000) * this.hooks.getSpeed() * rate;
       let guard = 0;
       while (this.acc >= race.cfg.dt && !race.done && guard++ < 120) {
+        const before = race.finishedCount;
         race.step();
         this.acc -= race.cfg.dt;
+        if (!before && race.finishedCount && !race.forcedEnd) {
+          capture = true;
+          this.gateMove?.stop();
+          this.finishVisM = race.physicalPos(race.finishLine);
+          this.finishVis.x = xOf(this.finishVisM);
+          this.finishVis.getData('label').setText(this.finishVisM+'m');
+          break;
+        }
       }
       this.flushEvents();
       if (race.done) {
         this.phaseState = 'ending';
-        this.endTimer = 2200;
+        this.endTimer = 680;
+        if (this.slow) this.hooks.onSlow(false);
       }
     } else if (this.phaseState === 'ending') {
       this.endTimer -= delta;
       if (this.endTimer <= 0) {
         this.phaseState = 'done';
-        this.hooks.onDone();
+        this.hooks.onDone(this.photo);
+        return;
       }
     }
 
     const pub = race.getPublic();
     const alpha = this.phaseState === 'running' ? Math.min(1, this.acc / race.cfg.dt) : 1;
-    this.renderRunners(pub, alpha, delta);
+    if (capture) {
+      const instant = Math.min(...pub.map(p=>p.finishTime ?? Infinity));
+      const still = pub.map(p=>({...p,finished:false,
+        pos:crossingProgress(p.prevPos,p.pos,p.finishTime,race.t-race.cfg.dt,race.cfg.dt,instant)}));
+      this.renderRunners(still,1,delta*rate);
+    } else this.renderRunners(pub, alpha, delta*rate);
     this.renderTraps();
     this.renderObstacles();
+    for (const v of this.views) {
+      v.name.setVisible(!capture);
+      if (capture) {
+        v.cast.icon?.setVisible(false);
+        v.fx.clear();
+        v.lines?.setVisible(false);
+        v.dizzy?.setVisible(false);
+        v.shield?.setVisible(false);
+      }
+    }
     this.updateCamera(pub, delta);
     this.renderEdges(pub);
     this.scrollBg();
+    if (capture) {
+      // Snapshot the WebGL track only. DOM banners never cover the photo.
+      const cam = this.cameras.main;
+      const line = .5 + (this.finishVis.x-cam.scrollX-VIEW_W/2)*cam.zoom/VIEW_W;
+      const lanes = pub.map(p=>.5+(this.laneY(p.lane)-cam.scrollY-VIEW_H/2)*cam.zoom/VIEW_H);
+      const heights = pub.map(p=>this.laneScale(p.lane)*this.laneH*cam.zoom);
+      this.game.renderer.snapshot(image=>{
+        if (image instanceof HTMLImageElement && image.naturalWidth) this.photo = {src:image.src,line,lanes,heights};
+      },'image/png');
+      this.snapTimer = 0;
+    }
 
     this.snapTimer -= delta;
     if (this.snapTimer <= 0) {
@@ -492,42 +644,60 @@ export class RaceScene extends Phaser.Scene {
       v.root.setPosition(x, this.laneY(p.lane));
       const running = this.phaseState !== 'countdown' && (!p.finished || v.extra < 2.4);
       const spd = p.finished ? 1.5 : Math.max(0.6, p.speed);
-      if (running) v.phase += (delta / 1000) * spd * 4.2;
-      const bob = running ? -Math.abs(Math.sin(v.phase)) * R * 0.18 : 0;
-      v.body.y = bob;
-      v.body.setRotation(p.fallen ? 1.3 : p.confused ? Math.sin(now / 80) * 0.25 : running ? 0.08 : 0);
-
-      // 다리
-      v.legs.clear().lineStyle(Math.max(3, R * 0.2), 0x333333);
-      const hipY = R * 0.55 + bob;
-      const swing = running ? Math.sin(v.phase) * R * 0.55 : 0;
+      const dir = this.race.reversed ? -1 : 1;
+      const waiting = this.phaseState === 'countdown';
+      if (p.finished && v.finishAt === null) v.finishAt = now;
+      const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
+      const podium = p.finished && this.race.done && p.rank <= 3;
+      const stepping = running && !p.fallen && !podium;
+      if (stepping) v.phase = nextPhase(v.phase, spd, delta);
+      const frame = waiting ? READY : stepping ? Math.floor(v.phase * 8) : REST;
+      const wave = Math.sin(v.phase * Math.PI * 2);
+      const breath = Math.sin(now * .005 + p.index);
+      const bounce = podium && elapsed < 1400 ? Math.abs(Math.sin(elapsed * Math.PI / 700)) : 0;
+      const bob = waiting ? breath * R * .05 : podium ? -bounce * R * .52 : 0;
+      v.body.y = bob + (p.fallen ? R * .35 : 0);
+      v.shadow.setScale(1 - bounce * .3,1).setAlpha(.25 - bounce * .12);
+      const lean = waiting ? .04 * breath : p.dashing ? .21 : p.boosted ? .12 : 0;
+      v.body.setRotation(dir * (p.fallen ? 1.3 : p.confused ? Math.sin(now / 80) * .25 : lean));
+      v.legs.clear();
       if (v.img) {
-        const pose: Pose = p.finished && p.rank <= 3 ? 'victory' : v.tempPose && v.tempUntil > now ? v.tempPose : 'run';
-        this.applyPose(v, p.id, pose);
-        v.legs.clear();
+        const pose: Pose = podium ? 'victory' : v.tempPose && v.tempUntil > now ? v.tempPose : 'run';
+        if (pose === 'run' && v.sheet) {
+          if (v.img.texture.key !== v.sheet) {
+            v.pose = 'run';
+            v.img.setTexture(v.sheet, String(frame)).setFlipX(isFlipped(p.id, 'run') !== this.race.reversed);
+            this.fitImage(v.img);
+          } else if (v.img.frame.name !== String(frame)) v.img.setFrame(String(frame));
+        } else this.applyPose(v, p.id, pose);
       } else if (!p.fallen) {
-        v.legs.lineBetween(0, hipY, swing, R * 0.95);
-        v.legs.lineBetween(0, hipY, -swing, R * 0.95);
+        const swing = stepping ? wave * R * .55 : 0;
+        v.legs.lineStyle(Math.max(3, R * .2), 0x333333)
+          .lineBetween(0, R*.55, swing, R*.95).lineBetween(0, R*.55, -swing, R*.95);
       }
 
       // 상태 효과
       const g = v.fx.clear();
-      if (v.auraUntil > now) {
-        const pulse = 0.5 + 0.5 * Math.sin(now / 70);
-        g.fillStyle(v.auraColor, 0.25 + pulse * 0.2).fillCircle(0, -R * 0.3 + bob, R * (1.55 + pulse * 0.2));
+      if (stepping && spd > 2) {
+        const t = (v.phase * 2) % 1;
+        g.fillStyle(0xffe6b8, .56 * (1-t)).fillCircle(-dir * R * (.5 + 1.6*t), R*(1.12 - .55*t), R*(.1+.22*t));
+        if (p.boosted || p.dashing) {
+          g.fillStyle(0xffffff,.7*(1-t)).fillCircle(-dir * R*(1+2*t), R*(.85-t), R*.15);
+        }
       }
-      v.lines?.setVisible(p.boosted || p.dashing).setX(-R * 1.7 - ((now / 6) % 8));
+      renderCast(v.cast,g,now,R,dir,p.finished);
+      v.lines?.setVisible(p.boosted || p.dashing).setFlipX(dir < 0).setX(-dir * (R * 1.7 + ((now / 6) % 8)));
       v.shield?.setVisible(p.immune).setRotation(now / 900);
       v.dizzy?.setVisible(p.confused).setRotation(now / 160);
       if ((p.boosted || p.dashing) && !v.lines) {
         g.lineStyle(3, 0xffffff, 0.8);
         for (let k = 0; k < 3; k++) {
-          const ox = -R * 1.3 - ((now / 3 + k * 37) % 40);
-          g.lineBetween(ox, -R * 0.7 + k * R * 0.5, ox - R * (p.dashing ? 2.2 : 1), -R * 0.7 + k * R * 0.5);
+          const ox = -dir * (R * 1.3 + ((now / 3 + k * 37) % 40));
+          g.lineBetween(ox, -R * 0.7 + k * R * 0.5, ox - dir * R * (p.dashing ? 2.2 : 1), -R * 0.7 + k * R * 0.5);
         }
       }
       if (p.dashing) {
-        for (let k = 1; k <= 4; k++) g.fillStyle(v.color, 0.35 - k * 0.07).fillCircle(-k * R * 0.9, -R * 0.3, R * 0.9);
+        for (let k = 1; k <= 4; k++) g.fillStyle(v.color, 0.35 - k * 0.07).fillCircle(-dir * k * R * 0.9, -R * 0.3, R * 0.9);
       }
       if (p.immune && !v.shield) g.lineStyle(3, 0x80deea, 0.9).strokeCircle(0, -R * 0.3 + bob, R * 1.35);
       if (p.slowed && !p.finished) {
@@ -541,7 +711,7 @@ export class RaceScene extends Phaser.Scene {
           g.fillCircle(Math.cos(a) * R * 0.9, -R * 1.4 + Math.sin(a) * R * 0.3, R * 0.14);
         }
       }
-      v.badge.setText(p.finished ? `${p.rank}위` : '');
+      v.badge.setText(p.finished ? '✓' : '');
       v.root.setDepth(10 + p.lane);
     }
   }
@@ -579,18 +749,20 @@ export class RaceScene extends Phaser.Scene {
   }
 
   private updateCamera(pub: PublicRunner[], delta: number): void {
-    const active = pub.filter((p) => !p.finished);
-    let focusM: number;
-    if (active.length) {
-      const sorted = active.map((p) => p.pos).sort((a, b) => b - a);
-      const lead = sorted[0];
-      const pack = sorted[Math.min(sorted.length - 1, 2)];
-      focusM = Math.max(lead - 30, (lead * 2 + pack) / 3); // 선두 그룹 중심
-    } else focusM = this.race.finishLine;
     const cam = this.cameras.main;
-    const target = xOf(this.race.physicalPos(focusM)) - VIEW_W * 0.6;
-    const k = 1 - Math.exp(-delta * 0.004);
-    cam.scrollX += (Phaser.Math.Clamp(target, 0, xOf(this.race.cfg.maxFinish) + 500 - VIEW_W) - cam.scrollX) * k;
+    const shot = frameRace(pub, this.race.finishLine);
+    const k = 1-Math.exp(-Math.min(delta,100)*.006);
+    const zoom = cam.zoom + (shot.zoom-cam.zoom)*k;
+    cam.setZoom(zoom);
+    const half = VIEW_W/(2*zoom);
+    const anchor = this.race.reversed ? 1-shot.anchor : shot.anchor;
+    const target = xOf(this.race.physicalPos(shot.focus)) - (anchor-.5)*2*half;
+    const max = xOf(this.race.cfg.maxFinish)+500-half;
+    const center = cam.scrollX+VIEW_W/2;
+    cam.scrollX = Phaser.Math.Clamp(center+(target-center)*k,half,max)-VIEW_W/2;
+    const bottom = this.laneEdge(pub.length);
+    const inset = VIEW_H*(1-1/zoom)/2;
+    cam.scrollY = Math.max(0, inset-(VIEW_H-bottom-40));
   }
 
   /** 화면 밖 캐릭터 위치 표시 */
@@ -598,19 +770,21 @@ export class RaceScene extends Phaser.Scene {
     const g = this.edgeG.clear();
     const cam = this.cameras.main;
     const leadPos = Math.max(...pub.map((p) => p.pos));
+    const inset = VIEW_W*(1-1/cam.zoom)/2;
+    g.y = -cam.scrollY;
     pub.forEach((p, i) => {
       const t = this.edgeTexts[i];
       const sx = xOf(this.race.physicalPos(p.pos)) - cam.scrollX;
-      const off = sx < 12 ? 'left' : sx > VIEW_W - 12 ? 'right' : null;
+      const off = sx < inset+12 ? 'left' : sx > VIEW_W-inset-12 ? 'right' : null;
       if (!off) { t.setVisible(false); return; }
       const y = this.laneY(p.lane);
       const label = off === 'left' ? `◀ ${p.name}  -${(leadPos - p.pos).toFixed(1)}m` : `${p.name} ▶`;
       t.setText(label).setVisible(true);
       const w = t.width + 16;
-      const x = off === 'left' ? 4 : VIEW_W - 4 - w;
+      const x = off === 'left' ? inset+4 : VIEW_W-inset-4-w;
       g.fillStyle(this.views[i].color, 0.92).fillRoundedRect(x, y - 12, w, 24, 8);
       g.lineStyle(2, 0xffffff, 0.9).strokeRoundedRect(x, y - 12, w, 24, 8);
-      t.setPosition(x + 8, y);
+      t.setPosition(x + 8, y-cam.scrollY);
     });
   }
 
@@ -632,26 +806,24 @@ export class RaceScene extends Phaser.Scene {
   private fxFor(e: RaceEvent): void {
     const R = this.bodyR;
     switch (e.type) {
-      case 'skill': {
-        const { x, y } = this.posOf(e.actor!);
-        const col = FX_COLOR[e.fx ?? 'generic'];
-        this.tempPose(e.actor!, 'skill', 900);
-        if (!this.fxImg(FX_IMAGE[e.fx ?? 'generic'], x, y, { size: R * 3.4, dur: 700 })) this.burst(x, y, col, 10, R * 2);
-        this.popText(x, y - R * 1.6, `${e.skillName}${e.label ? ` (${e.label})` : ''}`, '#ffffff', 15, col);
-        break;
-      }
+      case 'skill':
       case 'ult': {
-        const { x, y } = this.posOf(e.actor!);
-        const col = FX_COLOR[e.fx ?? 'generic'];
-        const v = this.views[e.actor!];
-        this.tempPose(e.actor!, 'ultimate', 2000);
-        v.auraUntil = this.time.now + 4500;
-        v.auraColor = col;
-        const a = this.fxImg('burst', x, y, { size: R * 6, to: 1.25, dur: 950, force: true });
-        const b = this.fxImg(FX_IMAGE[e.fx ?? 'generic'], x, y, { size: R * 4.6, spin: 120, dur: 1200, force: true });
-        if (!a && !b) { this.ring(x, y, col, R * 6); this.burst(x, y, col, 26, R * 4); }
-        this.popText(x, y - R * 2, `💥 ${e.skillName}!!`, '#fff59d', 22, col);
-        this.cameras.main.shake(220, 0.004);
+        const i = e.actor!;
+        const r = this.race.runners[i];
+        const v = this.views[i];
+        const ult = e.type === 'ult';
+        const level = ult ? 3 : e.skillId === r.def.skills[1].id ? 2 : 1;
+        const now = this.time.now;
+        if (!canPlayEffect(level,v.cast.level,now-v.cast.start)) break;
+        v.cast.level = level;
+        v.cast.start = now;
+        this.tempPose(i, ult ? 'ultimate' : 'skill', ult ? 760 : 390);
+        const finale = this.race.finishedCount > 0 || this.race.runners.some(x => this.race.finishLine-x.pos <= 18);
+        if (ult && !finale && now-this.lastImpact > 1250) {
+          this.lastImpact = now;
+          this.ring(this.posOf(i).x,this.posOf(i).y,v.cast.style.tint,R*2.3);
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.cameras.main.shake(105,.0016);
+        }
         break;
       }
       case 'obstacleHit': {
@@ -746,16 +918,19 @@ export class RaceScene extends Phaser.Scene {
         this.finishVisM = 0;
         this.finishVis.x = xOf(0);
         const label = this.finishVis.getData('label') as Phaser.GameObjects.Text;
-        label.setText(this.finishVis.getData('gate') ? '0m FINISH' : 'FINISH 0m');
+        label.setText(this.finishVis.getData('gate') ? '0m' : 'FINISH 0m');
         // 화면에 보이는 모든 캐릭터의 얼굴 방향을 즉시 반전한다.
-        for (const v of this.views) if (v.img) v.img.setFlipX(!v.img.flipX);
+        for (const v of this.views) {
+          if (v.img) v.img.setFlipX(!v.img.flipX);
+          if (this.views.length > 10) v.name.setOrigin(0, .5).setX(R * 1.8);
+        }
         this.cameras.main.flash(650, 130, 80, 230, false);
         this.cameras.main.shake(520, 0.01);
         break;
       }
       case 'finishMove': {
         const label = this.finishVis.getData('label') as Phaser.GameObjects.Text;
-        this.tweens.addCounter({
+        this.gateMove = this.tweens.addCounter({
           from: e.from!, to: e.to!, duration: 1800, ease: 'Back.easeOut',
           onUpdate: (tw) => {
             this.finishVisM = tw.getValue() ?? e.to!;
@@ -777,11 +952,8 @@ export class RaceScene extends Phaser.Scene {
       }
       case 'finish': {
         const r = this.race.runners[e.actor!];
-        this.burst(xOf(this.race.physicalPos(this.race.finishLine)), this.laneY(r.lane), 0xffd600, 18, R * 3);
-        if (!this.winnerShown) { // 1등 결승 통과: 승리 효과
-          this.winnerShown = true;
-          this.fxImg('victory', xOf(this.race.physicalPos(this.race.finishLine)) + R * 2, this.laneY(r.lane) - R, { size: R * 7, to: 1.3, dur: 1600, force: true, depth: 36 });
-        }
+        // Keep the first crossing unobstructed, then celebrate on the lane.
+        this.time.delayedCall(90,()=>this.burst(xOf(this.race.physicalPos(this.race.finishLine)), this.laneY(r.lane), 0xffd600, 8, R * 2));
         break;
       }
     }

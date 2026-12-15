@@ -1,3 +1,5 @@
+import type { FinishPhoto } from '../game/finish';
+import { isGuest } from '../game/guests';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
@@ -34,7 +36,7 @@ type Screen =
   | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'select' }
   | { kind: 'race'; lineup: CharId[]; seed: number; key: number }
-  | { kind: 'result'; race: Race; lineup: CharId[] };
+  | { kind: 'result'; race: Race; photo: FinishPhoto | null; lineup: CharId[] };
 
 /** 1920×1080 기준 스테이지를 창 크기에 맞춰 비율 유지 스케일 */
 function useStageScale(): number {
@@ -72,15 +74,18 @@ export function App() {
   useEffect(() => { installAudioUnlock(); }, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
-    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'victory', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
-    playBgm(map[screen.kind]);
+    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
+    // RaceScreen controls its track through the photo finish.
+    if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
   }, [screen.kind]);
   const [lastLineup, setLastLineup] = useState<CharId[]>();
+  const [raceGuests, setRaceGuests] = useState<CharId[]>([]);
   const [theme, setTheme] = useState<StadiumTheme>('day'); // 기본: 낮 경기장
 
   const start = (lineup: CharId[]) => {
     initAudio();
-    setLastLineup(lineup);
+    setLastLineup(lineup.filter(id => !isGuest(id)));
+    setRaceGuests(lineup.filter(isGuest));
     setScreen({ kind: 'race', lineup, seed: seedFromUrl() ?? randomSeed(), key: Date.now() });
   };
 
@@ -120,7 +125,7 @@ export function App() {
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'select' && (
-          <SelectScreen initial={lastLineup ?? []} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
+          <SelectScreen initial={[...(lastLineup ?? []).slice(0, 20 - raceGuests.length), ...raceGuests]} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'race' && (
           <RaceScreen
@@ -130,12 +135,12 @@ export function App() {
             theme={theme}
             onSettings={() => setSoundOpen(true)}
             onExit={() => setScreen({ kind: 'select' })}
-            onDone={(race) => setScreen({ kind: 'result', race, lineup: screen.lineup })}
+            onDone={(race, photo) => setScreen({ kind: 'result', race, photo, lineup: screen.lineup })}
           />
         )}
         {screen.kind === 'result' && (
           <ResultScreen
-            race={screen.race}
+            race={screen.race} photo={screen.photo}
             onReplay={() => start(screen.lineup)}
             onMenu={() => setScreen({ kind: 'select' })}
             onHome={() => setScreen({ kind: 'home' })}

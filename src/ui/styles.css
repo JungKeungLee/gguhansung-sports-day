@@ -162,11 +162,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .kkuro-hit.slow b, .kkuro-hit.push b, .kkuro-hit.blocked b { color: #fff; }
 .kkuro-hit.blocked { opacity: .75; }
 
-.toasts { position: absolute; left: 20px; top: 360px; z-index: 27; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
-.toast {
-  background: rgba(10,10,20,.85); border-left: 8px solid; padding: 10px 18px; border-radius: 10px;
-  font-size: 22px; font-weight: 800; animation: toastIn .3s ease-out both;
-}
 @keyframes toastIn { from { transform: translateX(-30px); opacity: 0; } }
 
 .rank-panel {
@@ -242,7 +237,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .theme-btn.on { background: #ffd166; color: #2b1d3f; border-color: #ffd166; }
 
 /* 필살기 컷인 프레임 (공통 이펙트) */
-.cutin-frame { position: absolute; left: 40px; top: 50%; height: 190px; transform: translateY(-50%) skewY(2deg); mix-blend-mode: screen; opacity: .9; pointer-events: none; }
 .cutin-band .avatar, .cutin-text { position: relative; }
 
 /* ───── 시상식 ───── */
@@ -292,16 +286,7 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .countdown-wrap { position: absolute; left: 0; top: 140px; width: 1500px; height: 740px; z-index: 30; pointer-events: none; }
 .countdown-frame { position: absolute; left: 50%; top: 50%; width: 460px; transform: translate(-50%, -54%); }
 .countdown-wrap .countdown { top: 0; height: 740px; padding-bottom: 60px; }
-/* 결승선 변경 배너: 고정 "100m → 120m" 줄을 실제 값으로 덮음 */
-.finish-change { position: absolute; left: 50%; top: 330px; width: 760px; transform: translateX(-50%); z-index: 28; pointer-events: none; animation: bannerIn 2.6s ease-out both; }
-.finish-change .ui-img { width: 760px; }
-.finish-change .event-banner { position: static; width: 760px; }
-.fc-value {
-  position: absolute; left: 22%; right: 22%; top: 57%; height: 19%; display: flex; align-items: center; justify-content: center;
-  background: linear-gradient(180deg, #4a0c12, #2a0509); border-radius: 8px;
-  font: italic 900 38px 'Arial Black', 'Malgun Gothic', sans-serif; color: #ffe08a; text-shadow: 0 3px 0 #000;
-}
-/* 이미지 배너 알림 (스킬/추월/1위) */
+/* 이미지 배너 알림 (추월/1위) */
 .notices { position: absolute; left: 16px; top: 290px; z-index: 27; display: flex; flex-direction: column; gap: 6px; pointer-events: none; }
 .notice { display: flex; align-items: center; gap: 4px; animation: toastIn .25s ease-out both; }
 .notice .ui-img { height: 74px; }
@@ -309,7 +294,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .notice-text { background: rgba(10,5,15,.82); border-left: 6px solid var(--c); border-radius: 10px; padding: 6px 14px; font-size: 20px; font-weight: 800; }
 .notice-text b { display: block; font-size: 22px; color: #ffd166; }
 /* 컷인 '필살기 발동!' 배너 */
-.cutin-ult { position: absolute; right: 70px; top: 50%; height: 104px; transform: translateY(-50%) skewY(2deg); }
 /* 실시간 순위 패널 프레임 (9-slice) */
 .rank-panel { border-style: solid; border-width: 58px 20px 22px 20px; border-image-slice: 52 22 22 22 fill; border-image-repeat: stretch; background: transparent; padding: 0 6px; }
 .rank-panel h2 { margin: -50px 0 12px; height: 40px; }
@@ -323,8 +307,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 /* 결과 패널 프레임 */
 .result-bottom .result-frame { border-style: solid; border-width: 44px 18px 26px 18px; border-image-slice: 64 26 40 26 fill; padding: 0 8px; align-self: flex-start; }
 /* 2차 조정: 배너는 트랙 중앙, 알림은 트랙 오른쪽 위(앞쪽 빈 구간), 겹침 제거 */
-.finish-change { left: 750px; }
-.fc-value { left: 17%; right: 17%; top: 59%; height: 24%; font-size: 40px; }
 .notices { left: auto; right: 436px; align-items: flex-end; }
 .notice { flex-direction: row-reverse; }
 .notice-text { border-left: none; border-right: 6px solid var(--c); text-align: right; }
@@ -364,18 +346,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .cm.framed { border-style: solid; border-width: 6px 12px 6px 60px; border-image-slice: 40 30 40 170 fill; padding: 0 6px; margin: 2px 0 2px -6px; opacity: 1; }
 .cm.framed .cm-t { color: #ffd166; }
 
-/* 결승선 변경 배너: 바깥은 가운데 정렬만, 안쪽만 애니메이션 (transform 충돌로 배너가 오른쪽으로 밀리던 문제 수정) */
-.finish-change { left: 750px; transform: translateX(-50%); animation: none; }
-.fc-inner { position: relative; animation: bannerIn 2.6s ease-out both; }
-.fc-tag {
-  position: absolute; left: 50%; top: -14px; transform: translateX(-50%); white-space: nowrap; z-index: 1;
-  padding: 4px 18px; border-radius: 999px; font: 900 26px 'Malgun Gothic', sans-serif; border: 3px solid #fff;
-  background: linear-gradient(180deg, #ff7a2e, #c62828); color: #fff; text-shadow: 0 2px 0 #000;
-}
-.finish-change.mega .fc-tag { background: linear-gradient(180deg, #ffe066, #e69500); color: #3a1a00; text-shadow: none; font-size: 30px; }
-.finish-change.shorten .fc-tag { background: linear-gradient(180deg, #4fe3ff, #0077b6); }
-.finish-change.shorten .ui-img { filter: hue-rotate(185deg) saturate(1.2); }
-.finish-change.shorten .fc-value { color: #9ff6ff; background: linear-gradient(180deg, #06334a, #031c2a); }
 .race-dist.moved.shorten { background: #0077b6; }
 .moved-tag.shorten { background: #0077b6; }
 
@@ -687,3 +657,141 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 }
 
 .draw-loading { position: fixed; inset: 0; display: grid; place-content: center; color: #ffd68b; }
+
+.roster {display:flex;gap:28px;margin:26px 0;min-height:0;flex:1}
+.roster .char-grid {margin:0;flex:1;grid-template-columns:repeat(5,1fr);gap:16px;align-content:center}
+.roster .char-card {height:312px}
+.guest-panel {width:570px;display:flex;flex-direction:column;padding:24px;border-radius:26px;border:2px solid #858bf755;background:linear-gradient(155deg,#29295a,#151730);box-shadow:0 12px 30px #07072155}
+.guest-panel h2 {font-size:30px;display:flex;justify-content:space-between}
+.guest-panel b,.guest-row small {color:#ffdc82}
+.guest-panel p,.guest-note {font-size:18px;color:#c0c4ee;margin:10px 0 16px}
+.guest-input,.guest-row {display:flex;gap:10px;align-items:center}
+.guest-input textarea,.guest-row select {background:#10122b;color:white;border:1px solid #838cce;border-radius:12px;padding:10px;font:inherit;font-size:19px}
+.guest-input textarea {resize:none;flex:1}
+.guest-note {color:#ffc2ac}
+.guest-list {overflow:auto;flex:1;scrollbar-color:#787bb3 transparent}
+.guest-row {padding:9px 6px;border-top:1px solid #ffffff25}
+.guest-row div {flex:1;min-width:0;font-size:21px;overflow-wrap:anywhere}
+.guest-row small {display:block;font-size:14px;margin-top:4px}
+.guest-row select {width:110px}
+.guest-panel button:not(.btn) {color:#e1e3ff;background:transparent;font-size:30px;padding:6px;border:none;cursor:pointer}
+.guest-panel button.guest-clear {font-size:18px;margin-top:8px}
+.mascots {text-align:center;padding:90px 0 0}
+.mascots .avatar {border:none;background:none;margin:5px;object-fit:contain}
+.mascots strong {display:block;font-size:24px;margin-top:20px}
+.race-results {overflow:auto;max-height:100%;scrollbar-color:#d69954 #321b28}
+.race-results th {position:sticky;top:0;background:#21101a;z-index:1}
+.dense .rk-name {font-size:17px}
+.dense .rk-pos {font-size:14px}
+.dense .rk-status {font-size:14px;line-height:16px}
+.dense .rk {font-size:21px}
+.rank-panel .rank-rows {margin-top:34px}
+.select-screen .title-main {font-size:72px}
+.select-screen .btns .btn.ghost {font-size:20px;padding:14px 18px}
+.select-screen .guest-list {scrollbar-gutter:stable}
+.race-results .t-name {overflow-wrap:anywhere}
+.spot-label {overflow-wrap:anywhere}
+.dense .rank-row {transition:none}
+.dense .st-ic {height:15px}
+.dense .rk-name,.dense .rk-pos {line-height:1.1}
+.rk-name .runner-label {overflow:hidden;text-overflow:ellipsis;min-width:0}
+
+.stadium-board {
+  position:absolute;top:155px;left:750px;transform:translateX(-50%);
+  display:flex;align-items:center;gap:16px;pointer-events:none;
+  padding:7px 18px 7px 9px;border:3px solid #6a849f;border-radius:12px;
+  background:linear-gradient(#162949,#07152e);color:white;
+  box-shadow:0 4px 0 #071329,0 6px 14px #10182c77,inset 0 1px #cadbff80;
+  font-size:24px;font-weight:900;white-space:nowrap;
+}
+.stadium-board span {font-size:19px;padding:3px 12px;border-radius:5px;background:#ffcf55;color:#272349}
+.stadium-board strong {max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.stadium-board b {font-variant-numeric:tabular-nums;color:#7af4ff;border-left:1px solid #536284;padding-left:15px}
+
+/* Reserve the whole track for the finish. Mirror the inset on the return leg. */
+.final-stretch .cutin {
+  top:149px;left:12px;width:900px;transform:scale(.55);transform-origin:top left;
+}
+.final-stretch.returning .cutin {left:992px}
+.final-stretch .cutin-band {padding-left:80px}
+.final-stretch .notices {
+  top:910px;right:438px;transform:scale(.79);transform-origin:top right;
+}
+.final-stretch .notice-text {max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.final-stretch .notice-text b {overflow:hidden;text-overflow:ellipsis}
+.final-stretch .commentary .cm-side {padding-right:420px}
+
+/* Skill announcements stay inside the grandstand, clear of the timing board. */
+.emblem {display:inline-block;width:24px;height:24px;background-size:500% 600%;flex:none;vertical-align:middle}
+.signature {
+  position:absolute;left:14px;top:149px;z-index:24;pointer-events:none;
+  display:flex;align-items:center;gap:10px;width:520px;height:108px;
+  color:white;isolation:isolate;filter:drop-shadow(0 3px 3px #0009);
+  animation:sig-entry 1.45s both;
+}
+.signature::before,.signature::after {
+  content:"";position:absolute;inset:0;z-index:-2;
+  clip-path:polygon(5% 0,100% 0,96% 34%,100% 34%,91% 100%,0 100%,3% 64%,0 64%);
+  background:linear-gradient(110deg,white,var(--ink) 35%,white 80%,var(--ink));
+}
+.signature::after {
+  inset:3px;z-index:-1;
+  background:repeating-linear-gradient(118deg,#ffffff0c 0 3px,transparent 3px 11px),
+    linear-gradient(110deg,var(--ink),#101125 34%,#130f24 70%,color-mix(in srgb,var(--ink) 58%,#110827));
+}
+.returning .signature {left:963px}
+.sig-art {width:133px;padding-left:16px;animation:sig-impact .42s both}
+.sig-text {flex:1;min-width:0;text-shadow:0 2px 2px #000}
+.sig-text>div {display:flex;align-items:center;gap:9px;font-weight:900;font-size:19px}
+.sig-text b {flex:none;color:#101125;background:var(--ink);padding:1px 7px;border-radius:5px;font-size:15px;text-shadow:none}
+.sig-text strong,.sig-text small,.sig-text span {display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sig-text strong {font-size:31px;font-weight:900;line-height:1.25;letter-spacing:-1px}
+.sig-text small {color:#ffebbd;font-size:16px;font-weight:700}
+.signature .emblem {width:82px;height:82px;margin-right:36px;animation:sig-impact .46s both;filter:drop-shadow(0 0 7px var(--ink))}
+.signature.minor {transform-origin:top left;scale:.82;animation-duration:1.1s}
+.signature.minor strong {font-size:26px}
+.final-stretch .signature {scale:.86;transform-origin:top left}
+.returning .signature {transform-origin:top right}
+.rk-status .emblem {filter:drop-shadow(0 0 2px #ffda50);width:22px;height:22px}
+.dense .rk-status .emblem {width:17px;height:17px}
+@keyframes sig-entry {
+  0% {opacity:0;transform:translateY(12px);clip-path:inset(0 100% 0 0)}
+  12%,85% {opacity:1;transform:none;clip-path:inset(-20%)}
+  100% {opacity:0;transform:translateY(-8px);clip-path:inset(0 0 0 100%)}
+}
+@keyframes sig-impact {
+  0% {transform:scale(.5) rotate(-16deg)}
+  33%,65% {transform:scale(1.08) rotate(4deg)}
+  100% {transform:none}
+}
+@media (prefers-reduced-motion:reduce) {
+  .signature,.signature .emblem,.sig-art {animation:none}
+}
+
+.gallery-open {position:absolute;top:78px;right:72px;padding:14px 24px;border:2px solid #ad93ff;border-radius:35px;background:#362960;color:#fff1c5;font-size:23px;font-weight:800}
+.gallery-open:hover {background:#543a82}
+.skills-dialog {margin:auto;padding:24px;width:min(1150px,95vw);max-height:94vh;border:1px solid #7266bf;border-radius:24px;background:linear-gradient(140deg,#222451,#0d102a);color:#fff;box-shadow:0 32px 100px #02021c90}
+.skills-dialog::backdrop {background:#060619cc}
+.skills-dialog header {display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.skills-dialog button {color:white;border:1px solid #ffffff20;border-radius:12px;background:#ffffff0b;font:inherit;font-weight:700;padding:9px}
+.skills-dialog button:hover {background:#53498a}
+.skills-dialog button[aria-pressed=true] {border-color:var(--ink,#ffda70);background:#51457c}
+.gallery-body {display:grid;grid-template-columns:1fr 1.2fr;gap:24px}
+.gallery-grid {display:grid;gap:6px;grid-template-columns:repeat(5,1fr)}
+.gallery-grid button {display:grid;justify-items:center;gap:3px;font-size:14px;white-space:nowrap;padding:6px 3px}
+.gallery-grid .emblem {width:44px;height:44px}
+.gallery-preview {display:flex;flex-direction:column;gap:10px}
+.gallery-stage {position:relative;display:grid;place-items:center;height:205px;overflow:hidden;border-radius:16px;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--ink) 42%,#100e23),#060820)}
+.gallery-stage .signature {position:relative;inset:auto;scale:1;transform-origin:center;animation-name:gallery-arrive;animation-duration:.38s}
+@keyframes gallery-arrive {from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:none}}
+.gallery-preview button {display:flex;align-items:center;gap:18px;padding:15px;font-size:19px}
+.gallery-preview button span {color:var(--ink);font-size:15px;min-width:56px}
+.gallery-preview small {margin-left:auto}
+.gallery-preview p {color:#c4c2df;font-size:14px;margin-top:6px}
+@media(max-width:1120px){.gallery-body{grid-template-columns:1fr}.gallery-preview{grid-row:1}.gallery-stage{height:150px}}
+@media(prefers-reduced-motion:reduce){.gallery-stage .signature {animation:none}}
+.distance-flash {position:absolute;top:158px;left:1010px;width:464px;text-align:center;padding:11px 5px;background:#26182cf5;border:3px solid #ffbc50;color:#fff3ca;font-size:27px;font-weight:900;border-radius:15px;z-index:25;animation:toastIn .22s ease-out}
+.distance-flash b {color:#ffcf6e;margin-right:14px;font-size:21px}
+.distance-flash.shorten {border-color:#6deaff}
+.distance-flash.shorten b {color:#6deaff}
+.sp-row select{flex:1;min-width:0;border:1px solid #787fb0;border-radius:12px;background:#252346;color:#ffe197;padding:10px;font:inherit;font-weight:700;cursor:pointer}

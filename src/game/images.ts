@@ -41,7 +41,7 @@ function baseUrl(): string {
 
 /** 해당 포즈의 이미지 URL (없으면 null) */
 export function imageUrl(id: CharId, pose: Pose): string | null {
-  const file = CHARACTER_IMAGES[id]?.[pose];
+  const file = id.startsWith('guest') ? standardSet(id)[pose] : CHARACTER_IMAGES[id]?.[pose];
   return file ? baseUrl() + IMAGE_DIR + file : null;
 }
 
@@ -52,8 +52,17 @@ export function imageCandidates(id: CharId, pose: Pose): string[] {
 }
 
 // ───────────── 경기장·장애물·이펙트 에셋 ─────────────
-export type StadiumTheme = 'day' | 'night';
-export const STADIUM: Record<StadiumTheme, string> = { day: 'backgrounds/stadium_day.webp', night: 'backgrounds/stadium_night.webp' };
+export const venues = {
+  day: {label:'낮', music:'day'},
+  night: {label:'야간', music:'night'},
+  blossom: {label:'벚꽃', music:'day'},
+  winter: {label:'겨울', music:'day'},
+  volcano: {label:'화산', music:'night'},
+  space: {label:'우주', music:'night'},
+} as const;
+export type StadiumTheme = keyof typeof venues;
+export const themes = Object.keys(venues) as StadiumTheme[];
+export const STADIUM = Object.fromEntries(themes.map(t=>[t, 'backgrounds/grandstand_'+t+'.webp'])) as Record<StadiumTheme,string>;
 export const VICTORY_STAGE = 'backgrounds/victory_stage.webp';
 
 export const OBSTACLE_IMAGES = {
