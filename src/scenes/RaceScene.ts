@@ -1,3 +1,4 @@
+import { impacts, animateImpact, type Impact } from './obstacleMotion';
 import { crossingProgress, isSprint, SLOW_MS, SLOW_RATE, type FinishPhoto } from '../game/finish';
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
 import { bakeStride, FRAME, READY, REST, nextPhase } from './stride';
@@ -9,7 +10,7 @@ import type { Race } from '../game/sim/race';
 import {
   EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, venues, STADIUM, type StadiumTheme, assetUrl, imageUrl,
 } from '../game/images';
-import type { CharId, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
+import type { CharId, Obstacle, PublicRunner, RaceEvent } from '../game/types';
 
 export const VIEW_W = 1500;
 export const VIEW_H = 740;
@@ -28,9 +29,6 @@ const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: numbe
   volcano: {base:0x773e43, alt:0x68353d, edge:0xd95623, line:0xffc082, sky:'#ef7743', apron:0x392337, accent:0xff5b25},
   space: {base:0x433477, alt:0x372b68, edge:0x8262e8, line:0x9eeaff, sky:'#171249', apron:0x13193c, accent:0x65eeff},
 };
-/** 스킬 연출 키 → 공통 이펙트 이미지 */
-const HIT_TEXT: Record<ObstacleType, string> = { banana: '미끌!', pit: '쿵!', rock: '퍽!', gust: '휘잉~', zone: '끈적..' };
-
 export interface SceneHooks {
   onCountdown(n: number): void;
   onEvents(events: RaceEvent[]): void;
@@ -41,6 +39,8 @@ export interface SceneHooks {
 }
 
 interface RunnerView {
+  impact?: Impact;
+  shell: Phaser.GameObjects.Image;
   root: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Container;
   legs: Phaser.GameObjects.Graphics;
@@ -73,6 +73,7 @@ export class RaceScene extends Phaser.Scene {
   private laneH = 0;
   private trackTop = 0;
   private views: RunnerView[] = [];
+  private laneRunners: Race['runners'] = [];
   private obViews = new Map<number, Phaser.GameObjects.Container>();
   private finishVis!: Phaser.GameObjects.Container;
   private finishVisM = 0;
@@ -111,12 +112,14 @@ export class RaceScene extends Phaser.Scene {
     // 이미지가 없거나 로드 실패해도 임시 캐릭터로 계속 진행
     this.load.on('loaderror', () => undefined);
     for (const r of this.race.runners) {
+      this.laneRunners[r.lane]=r;
       for (const pose of POSES) {
         const url = imageUrl(r.def.id, pose);
         if (url) this.load.image(texKey(r.def.id, pose), url);
       }
     }
     this.load.spritesheet('signatures', assetUrl(atlas), { frameWidth:128, frameHeight:128 });
+    this.load.image('ob_burst',assetUrl('obstacles/obstacle_burst.webp'));
     this.load.image('bg', assetUrl(STADIUM[this.theme]));
     this.load.image('gate_start', assetUrl(GATE_IMAGES.start));
     this.load.image('gate_finish', assetUrl(GATE_IMAGES.finish));
@@ -408,7 +411,10 @@ export class RaceScene extends Phaser.Scene {
         if (this.textures.exists(key)) {
           const img = this.add.image(0, 0, key);
           if (ob.type === 'zone') img.setOrigin(0, 0.5).setDisplaySize(ob.len * PXM, this.laneH * 0.8);
-          else img.setDisplaySize(this.laneH * 0.85, this.laneH * 0.85);
+          else {
+            const size=Math.min(94,this.laneH*.83);
+            img.setDisplaySize(size,size);
+          }
           c.add(img);
         } else c.add(this.drawObstacle(ob, s));
         this.obViews.set(ob.id, c);
@@ -419,6 +425,15 @@ export class RaceScene extends Phaser.Scene {
   private drawObstacle(ob: Obstacle, s: number): Phaser.GameObjects.GameObject[] {
     const g = this.add.graphics();
     switch (ob.type) {
+      case 'ice':
+        g.fillStyle(0x92e8ff,.85).fillRoundedRect(-18*s,-18*s,36*s,36*s,5*s);
+        break;
+      case 'bolt':
+        g.fillStyle(0xffee49).fillTriangle(-12*s,0,10*s,-22*s,0,21*s);
+        break;
+      case 'glove':
+        g.fillStyle(0xff3642).fillCircle(0,0,17*s);
+        break;
       case 'banana':
         g.lineStyle(7 * s, 0xffe135).beginPath().arc(0, -6 * s, 14 * s, 0.3, Math.PI - 0.3).strokePath();
         g.fillStyle(0x6d4c41).fillCircle(-12 * s, 0, 2.5 * s);
@@ -506,8 +521,9 @@ export class RaceScene extends Phaser.Scene {
     const style = signature(r.def.id);
     const icon = this.textures.exists('signatures') ? this.add.image(0,0,'signatures',style.frame).setVisible(false) : null;
     const cast = { style, icon, level:0, start:-Infinity };
-    root.add([shadow, ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
-    return { root, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+    const shell=this.add.image(0,0,'__WHITE').setVisible(false);
+    root.add([shadow, ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, shell, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
+    return { root, shell, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
   }
 
   private fitImage(img: Phaser.GameObjects.Image): void {
@@ -603,6 +619,7 @@ export class RaceScene extends Phaser.Scene {
     for (const v of this.views) {
       v.name.setVisible(!capture);
       if (capture) {
+        v.shell.setVisible(false);
         v.cast.icon?.setVisible(false);
         v.fx.clear();
         v.lines?.setVisible(false);
@@ -643,7 +660,11 @@ export class RaceScene extends Phaser.Scene {
       const v = this.views[p.index];
       if (p.finished) v.extra = Math.min(2.5, v.extra + (delta / 1000) * 2.2 * Math.max(0, 1 - v.extra / 2.5) + 0.002);
       const x = xOf(this.race.physicalPos(this.visPos(p, alpha) + v.extra));
-      v.root.setPosition(x, this.laneY(p.lane));
+      // Simulation applies the push instantly. Animate only its visible travel.
+      const hit=v.impact;
+      const recoil=hit && (hit.kind==='glove'||hit.kind==='gust') && !p.finished
+        ? hit.direction*PXM*this.race.cfg.obstacle.gust.push*Math.max(0,1-(this.race.t-hit.start)/.26)**2 : 0;
+      v.root.setPosition(x+recoil, this.laneY(p.lane));
       const running = this.phaseState !== 'countdown' && (!p.finished || v.extra < 2.4);
       const spd = p.finished ? 1.5 : Math.max(0.6, p.speed);
       const dir = this.race.reversed ? -1 : 1;
@@ -651,7 +672,10 @@ export class RaceScene extends Phaser.Scene {
       if (p.finished && v.finishAt === null) v.finishAt = now;
       const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
       const podium = p.finished && this.race.done && p.rank <= 3;
-      const stepping = running && !p.fallen && !podium;
+      if(v.impact && (p.finished || this.race.t-v.impact.start>=impacts[v.impact.kind][2]))v.impact=undefined;
+      const stepping = running && !p.fallen && !podium && (!v.impact || v.impact.kind==='zone');
+      v.shell.setVisible(false);
+      v.body.setScale(1).setX(0);
       if (stepping) v.phase = nextPhase(v.phase, spd, delta);
       const frame = waiting ? READY : stepping ? Math.floor(v.phase * 8) : REST;
       const wave = Math.sin(v.phase * Math.PI * 2);
@@ -713,6 +737,7 @@ export class RaceScene extends Phaser.Scene {
           g.fillCircle(Math.cos(a) * R * 0.9, -R * 1.4 + Math.sin(a) * R * 0.3, R * 0.14);
         }
       }
+      if(v.impact)animateImpact(v.impact,this.race.t,v.body,v.shell,g,R,this.views.length>10);
       v.badge.setText(p.finished ? '✓' : '');
       v.root.setDepth(10 + p.lane);
     }
@@ -740,8 +765,18 @@ export class RaceScene extends Phaser.Scene {
           : ob.pos >= this.finishVisM - 0.5;
         if (ob.state === 'destroyed' || beyond) { c.setVisible(false); continue; }
         c.setVisible(true);
-        if (ob.state === 'hit' && ob.type !== 'zone') c.setAlpha(0.35).setScale(1, 0.6);
-        else c.setAlpha(1).setScale(1, 1);
+        const spent = ob.state === 'hit' && ob.type !== 'zone';
+        const pulse = this.reduced || ob.state!=='idle' ? 0 : Math.sin(this.time.now*.006+ob.id);
+        const gap=ob.pos-this.laneRunners[ob.lane].pos;
+        const incoming=!this.reduced && ob.state==='idle' && gap>0 && gap<2.8;
+        if(incoming && ob.type==='glove'){
+          c.x+=(this.race.reversed?-1:1)*this.bodyR*Math.sin(Math.PI*gap/2.8)*.66;
+        }
+        const lift = ob.type==='bolt' || ob.type==='gust' ? -.12+.08*pulse : .08;
+        const drop=incoming && ob.type==='rock' ? .32*Math.sin(Math.PI*gap/2.8) : 0;
+        c.setY(this.laneY(ob.lane)+this.laneH*(lift-drop));
+        c.setAlpha(spent?.28:1).setScale(ob.type==='glove' && this.race.reversed?-1:1,
+          this.laneScale(ob.lane)*(spent?.52:1+.045*pulse));
       }
     }
   }
@@ -838,10 +873,17 @@ export class RaceScene extends Phaser.Scene {
       }
       case 'obstacleHit': {
         const { x, y } = this.posOf(e.actor!);
-        this.popText(x, y - R * 1.4, HIT_TEXT[e.obstacle!], '#ff5252', 16);
-        const name: EffectName = e.obstacle === 'gust' ? 'wind' : 'impact';
-        if (!this.fxImg(name, x, y + R * 0.3, { size: R * 2.8, dur: 600, dx: e.obstacle === 'gust' ? -R * 2 : 0 })) {
-          this.burst(x, y + R * 0.8, 0xd7ccc8, 8, R * 1.5);
+        const kind=e.obstacle!;
+        const [word,color]=impacts[kind];
+        const direction=this.race.reversed?-1:1;
+        const pushed=kind==='glove'||kind==='gust';
+        const contact=pushed?x+direction*this.race.cfg.obstacle.gust.push*PXM:x;
+        this.popText(contact,y-R*1.4,word,color,this.views.length>10?14:19);
+        if(!this.reduced) {
+          this.views[e.actor!].impact={kind,start:e.t,direction};
+          if(pushed){
+            this.ring(contact,y,kind==='gust'?0x79ffff:0xffc340,R*1.4);
+          }
         }
         break;
       }

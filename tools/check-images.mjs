@@ -47,7 +47,7 @@ console.log(`\n캐릭터: 정상 ${ok} / 경고 ${warn} / 실패 ${fail} (총 ${
 // 배경·장애물·이펙트
 const EXTRA = {
   backgrounds: ['grandstand_day', 'grandstand_night', 'victory_stage'],
-  obstacles: ['obstacle_banana', 'obstacle_rock', 'obstacle_pit', 'obstacle_tornado', 'obstacle_slow_zone'],
+  obstacles: ['obstacle_banana', 'obstacle_rock', 'obstacle_pit', 'obstacle_tornado', 'obstacle_slow_zone', 'obstacle_ice', 'obstacle_bolt', 'obstacle_glove', 'obstacle_burst'],
   effects: ['effect_speed', 'effect_lightning', 'effect_wind', 'effect_impact', 'effect_teleport', 'effect_wave', 'effect_confusion',
     'effect_shield', 'effect_heart', 'effect_burst', 'effect_cutin', 'effect_victory', 'effect_speedlines'],
 };

@@ -1,12 +1,16 @@
 // 경기 이벤트 → 실시간 중계 메시지 (필살기 게이지/준비 상태는 언급하지 않음)
 import type { CharDef, ObstacleType, RaceEvent } from '../game/types';
 
+const OB_ICON: Record<ObstacleType,string> = {
+  banana:'🍌', pit:'🕳️', rock:'🪨', gust:'🌪️', zone:'🟣', ice:'🧊', bolt:'⚡', glove:'🥊',
+};
 const OB_NAME: Record<ObstacleType, string> = {
-  banana: '바나나', pit: '구덩이', rock: '돌', gust: '돌풍', zone: '끈적이 구역',
+  ice: '얼음', bolt: '번개', glove: '펀치 장갑', banana: '바나나', pit: '구덩이', rock: '바위', gust: '회오리', zone: '슬라임',
 };
 const HIT_LINE: Record<ObstacleType, string> = {
-  banana: '바나나 밟고 미끄러집니다!', pit: '구덩이에 빠졌어요!', rock: '돌에 걸려 휘청!',
-  gust: '돌풍에 밀려납니다!', zone: '끈적이 구역에 발이 묶였어요!',
+  ice: '얼음에 갇혔어요!', bolt: '번개에 감전됐어요!', glove: '펀치 장갑에 밀려납니다!',
+  banana: '바나나 밟고 미끄러집니다!', pit: '구덩이에 빠졌어요!', rock: '바위에 깔려 납작!',
+  gust: '회오리에 휘말렸어요!', zone: '슬라임에 발이 묶였어요!',
 };
 
 export interface Comment { id: number; t: number; text: string; tone: 'normal' | 'ult' | 'event' | 'finish' | 'bad' }
@@ -18,7 +22,7 @@ export function commentFor(e: RaceEvent, defs: CharDef[]): Omit<Comment, 'id'> |
     case 'start': return { t: e.t, text: '🔫 출발! 꾸한성 대환장 운동회 100m 경주가 시작됩니다!', tone: 'event' };
     case 'skill': return { t: e.t, text: `✨ ${a}의 [${e.skillName}]${e.label ? ` → ${e.label}` : ''}!`, tone: 'normal' };
     case 'ult': return { t: e.t, text: `💥 ${a} 필살기 [${e.skillName}] 발동!!!`, tone: 'ult' };
-    case 'obstacleHit': return { t: e.t, text: `🍌 ${a}, ${HIT_LINE[e.obstacle!]}`, tone: 'bad' };
+    case 'obstacleHit': return { t: e.t, text: `${OB_ICON[e.obstacle!]} ${a}, ${HIT_LINE[e.obstacle!]}`, tone: 'bad' };
     case 'obstacleDodge': return Math.random() < 0.5 ? { t: e.t, text: `🌀 ${a}, ${e.label === 'trap' ? '함정' : OB_NAME[e.obstacle!]}을(를) 가볍게 회피!`, tone: 'normal' } : null;
     case 'obstacleImmune': return null;
     case 'blocked': return { t: e.t, text: `🛡️ ${b}, ${a}의 방해를 막아냅니다!`, tone: 'normal' };

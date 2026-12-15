@@ -63,7 +63,8 @@ export interface CharDef {
   ult: SkillDef & { cutin: string; trigger?: [number, number]; decisive?: boolean };
 }
 
-export type ObstacleType = 'banana' | 'pit' | 'rock' | 'gust' | 'zone';
+export type ObstacleFamily = 'banana' | 'pit' | 'rock' | 'gust' | 'zone';
+export type ObstacleType = ObstacleFamily | 'ice' | 'bolt' | 'glove';
 export type ObstacleState = 'idle' | 'hit' | 'dodged' | 'protected' | 'destroyed';
 
 export interface Obstacle {

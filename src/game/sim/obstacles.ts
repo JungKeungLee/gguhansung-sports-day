@@ -1,26 +1,29 @@
 // 장애물 생성 및 충돌 판정
-import type { Obstacle, ObstacleType } from '../types';
+import type { Obstacle, ObstacleFamily, ObstacleType } from '../types';
 import type { GameConfig } from '../config';
-import type { Rng } from '../rng';
+import { Rng } from '../rng';
 import type { Race } from './race';
 import { type Runner, addEffect, applyOpponentSlow, hasEffect, registerHit } from './runner';
 
-const TYPES: ObstacleType[] = ['banana', 'pit', 'rock', 'gust', 'zone'];
+const TYPES: ObstacleFamily[] = ['banana', 'pit', 'rock', 'gust', 'zone'];
 
-export function generateObstacles(rng: Rng, lanes: number, cfg: GameConfig, idStart = 1): Obstacle[][] {
+export function generateObstacles(rng: Rng, lanes: number, cfg: GameConfig, idStart = 1, seed = 0): Obstacle[][] {
+  // Separate appearance stream keeps placement, protection rolls and skills reproducible.
+  const variants = new Rng(seed ^ 0x51f02a7);
+  const alternate: Partial<Record<ObstacleFamily,ObstacleType>> = {pit:'ice', rock:'bolt', gust:'glove'};
   let id = idStart;
   const result: Obstacle[][] = [];
   for (let lane = 0; lane < lanes; lane++) {
     const list: Obstacle[] = [];
     const first = cfg.obstacleBands[0];
     let p = cfg.obstacleStart + rng.range(1, first.gap[1]);
-    let lastType: ObstacleType | null = null;
+    let lastType: ObstacleFamily | null = null;
     while (p < cfg.maxFinish - 2) {
       const band = cfg.obstacleBands.find((b) => p >= b.from && p < b.to) ?? cfg.obstacleBands[cfg.obstacleBands.length - 1];
       // 같은 종류가 연속되지 않도록 가중치 조정
       const type = rng.weighted(TYPES, (x) => cfg.obstacleWeights[x] * (x === lastType ? 0.35 : 1));
       const len = type === 'zone' ? cfg.obstacle.zone.len : 0;
-      list.push({ id: id++, lane, pos: p, len, type, state: 'idle' });
+      list.push({ id: id++, lane, pos: p, len, type: variants.int(2) ? (alternate[type] ?? type) : type, state: 'idle' });
       lastType = type;
       p += len + rng.range(band.gap[0], band.gap[1]);
     }
@@ -76,9 +79,12 @@ export function crossObstacles(race: Race, r: Runner, from: number, to: number):
     const o = cfg.obstacle;
     switch (ob.type) {
       case 'banana': addEffect(r, t, 'speed', -o.banana.slow, o.banana.dur, 'slip'); break;
+      case 'ice':
       case 'pit': addEffect(r, t, 'speed', -o.pit.slow, o.pit.dur, 'fall'); break;
+      case 'bolt':
       case 'rock': addEffect(r, t, 'speed', -o.rock.slow, o.rock.dur, 'bump'); break;
       case 'zone': break; // 구역 내부에서 zoneSlows로 감속
+      case 'glove':
       case 'gust': {
         const back = Math.max(0, ob.pos - o.gust.push);
         r.prevPos = back;

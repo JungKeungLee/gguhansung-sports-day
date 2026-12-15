@@ -90,7 +90,7 @@ export class Race {
       const profile=def.profile??def.id;
       return fieldSpeed(profile,ids.length,cfg.normalSpeedFactor[profile]);
     });
-    this.obstaclesByLane = generateObstacles(this.rng, ids.length, cfg);
+    this.obstaclesByLane = generateObstacles(this.rng, ids.length, cfg, 1, seed);
     const fm = cfg.finishMove;
     const to = this.rng.weighted(fm.outcomes.filter((o) => o.to <= cfg.maxFinish), (o) => o.w).to;
     const win = to === -1 ? cfg.reverseWorld.window : to < cfg.baseFinish ? fm.shortenWindow : fm.extendWindow;
