@@ -107,6 +107,8 @@ export type RaceEventType =
   | 'finishMove' | 'reverseWorld' | 'cheer' | 'kkuroHit' | 'kkuro' | 'leadChange' | 'finish' | 'end';
 
 export interface RaceEvent {
+  trick?: import('./kkuro').Trick;
+  partner?:number;
   t: number;
   type: RaceEventType;
   actor?: number;       // runner index
@@ -118,7 +120,7 @@ export interface RaceEvent {
   from?: number;
   to?: number;
   value?: number;
-  label?: string;        // kkuroHit: 'slow' | 'push' | 'blocked', kkuro: '감속수/밀치기수/막음수'
+  label?: string;
 }
 
 export interface RunnerStats {

@@ -1,3 +1,5 @@
+import { drawMischief, type Mischief } from './kkuroMotion';
+import type { TrickHit } from '../game/kkuro';
 import { impacts, animateImpact, type Impact } from './obstacleMotion';
 import { crossingProgress, isSprint, SLOW_MS, SLOW_RATE, type FinishPhoto } from '../game/finish';
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
@@ -40,6 +42,7 @@ export interface SceneHooks {
 
 interface RunnerView {
   impact?: Impact;
+  mischief?: Mischief;
   shell: Phaser.GameObjects.Image;
   root: Phaser.GameObjects.Container;
   body: Phaser.GameObjects.Container;
@@ -664,7 +667,12 @@ export class RaceScene extends Phaser.Scene {
       const hit=v.impact;
       const recoil=hit && (hit.kind==='glove'||hit.kind==='gust') && !p.finished
         ? hit.direction*PXM*this.race.cfg.obstacle.gust.push*Math.max(0,1-(this.race.t-hit.start)/.26)**2 : 0;
-      v.root.setPosition(x+recoil, this.laneY(p.lane));
+      const age=this.race.t-(v.mischief?.start??0);
+      if(p.finished||age>=1.05)v.mischief=undefined;
+      const effect=v.mischief?.effect;
+      const travel=effect==='exchange'?Math.min(1,age/.85):Math.min(1,age/.48);
+      const offset=(v.mischief?.dx??0)*(1-travel*travel*(3-2*travel));
+      v.root.setPosition(x+recoil+offset, this.laneY(p.lane));
       const running = this.phaseState !== 'countdown' && (!p.finished || v.extra < 2.4);
       const spd = p.finished ? 1.5 : Math.max(0.6, p.speed);
       const dir = this.race.reversed ? -1 : 1;
@@ -673,7 +681,7 @@ export class RaceScene extends Phaser.Scene {
       const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
       const podium = p.finished && this.race.done && p.rank <= 3;
       if(v.impact && (p.finished || this.race.t-v.impact.start>=impacts[v.impact.kind][2]))v.impact=undefined;
-      const stepping = running && !p.fallen && !podium && (!v.impact || v.impact.kind==='zone');
+      const stepping = running && (this.race.runners[p.index].frozenUntil??0)<=this.race.t && !p.fallen && !podium && (!v.impact || v.impact.kind==='zone');
       v.shell.setVisible(false);
       v.body.setScale(1).setX(0);
       if (stepping) v.phase = nextPhase(v.phase, spd, delta);
@@ -738,6 +746,7 @@ export class RaceScene extends Phaser.Scene {
         }
       }
       if(v.impact)animateImpact(v.impact,this.race.t,v.body,v.shell,g,R,this.views.length>10);
+      if(v.mischief)drawMischief(v.mischief,age,R,dir,v.body,g);
       v.badge.setText(p.finished ? '✓' : '');
       v.root.setDepth(10 + p.lane);
     }
@@ -940,23 +949,16 @@ export class RaceScene extends Phaser.Scene {
         this.fxImg('impact', b.x, b.y, { size: R * 2.6, dur: 550 });
         break;
       }
-      case 'kkuroHit': { // 꾸로의 괴롭힘: 대상마다 효과 구분 (감속=충격, 밀치기=파도, 막음=보호막)
-        const b = this.posOf(e.target!);
-        if (e.label === 'blocked') {
-          if (!this.fxImg('shield', b.x, b.y, { size: R * 3.2, dur: 650 })) this.ring(b.x, b.y, 0x80deea, R * 2.2);
-          this.popText(b.x, b.y - R * 1.4, '🛡️ 막음!', '#80deea', 15);
-        } else if (e.label === 'push') {
-          if (!this.fxImg('wave', b.x + R, b.y, { size: R * 3.6, dx: -R * 3, dur: 750 })) this.wave(b.x, this.laneY(this.race.runners[e.target!].lane));
-          this.popText(b.x, b.y - R * 1.4, '💥 밀려남!', '#ff8a80', 16);
-        } else {
-          this.fxImg('impact', b.x, b.y, { size: R * 2.6, dur: 600 });
-          this.popText(b.x, b.y - R * 1.4, '😈 발 묶임!', '#ce93d8', 16);
-        }
+      case 'kkuroHit': {
+        if(this.reduced) break;
+        const v=this.views[e.target!];
+        const dx=((e.from??0)-(e.to??0))*PXM*(this.race.reversed?-1:1);
+        v.mischief={effect:e.label as TrickHit,start:e.t,dx};
+        if(e.label!=='blocked')v.impact=undefined;
         break;
       }
       case 'kkuro':
-        this.cameras.main.flash(220, 150, 80, 220, false);
-        this.cameras.main.shake(300, 0.005);
+        if (!this.reduced && e.trick==='quake')this.cameras.main.shake(320,.005);
         break;
       case 'cheer': {
         const { x, y } = this.posOf(e.actor!);
