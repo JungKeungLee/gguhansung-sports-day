@@ -58,7 +58,9 @@ export function addEffect(
 }
 
 export function pruneEffects(r: Runner, t: number): void {
-  if (r.effects.length) r.effects = r.effects.filter((e) => e.until > t);
+  let keep = 0;
+  for (const e of r.effects) if (e.until > t) r.effects[keep++] = e;
+  if (keep !== r.effects.length) r.effects.length = keep;
 }
 
 export function hasEffect(r: Runner, kind: EffectKind, t: number): boolean {
@@ -84,6 +86,7 @@ function effectValue(e: Effect, t: number): number {
 /** 큰 효과 1개 + 나머지 일부만 반영해 과도한 중첩 방지 */
 function stack(values: number[], rest: number, cap: number): number {
   if (!values.length) return 0;
+  if (values.length === 1) return Math.min(cap, values[0]);
   values.sort((a, b) => b - a);
   let total = values[0];
   for (let i = 1; i < values.length; i++) total += values[i] * rest;

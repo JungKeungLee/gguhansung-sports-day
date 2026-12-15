@@ -159,6 +159,10 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .cutin.kkuro .cutin-name { font-size: 34px; color: #ffe066; }
 .kkuro-hits { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 4px; max-width: 1290px; } /* 최대 8명 1줄 (띠 높이 안에 제목+목록) */
 .kkuro-hit { font-size: 15px; font-weight: 700; color: #fff; background: rgba(0,0,0,.45); border: 2px solid; border-radius: 999px; padding: 1px 9px; white-space: nowrap; }
+.cutin.kkuro.many {height:184px}
+.many .kkuro-hits {display:grid;grid-template-columns:repeat(4,296px)}
+.many .kkuro-hit {display:flex;align-items:center;gap:6px;justify-content:space-between}
+.many .kkuro-hit b {min-width:0;overflow:hidden;text-overflow:ellipsis}
 .kkuro-hit.slow b, .kkuro-hit.push b, .kkuro-hit.blocked b { color: #fff; }
 .kkuro-hit.blocked { opacity: .75; }
 

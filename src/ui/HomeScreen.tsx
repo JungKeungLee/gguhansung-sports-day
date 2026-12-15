@@ -24,13 +24,13 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
 
       <div className="home-cards">
         <button type="button" className="event-card run" onClick={onRun100}>
+          <div className="ec-ribbon">UPDATE</div>
           <div className="ec-visual" aria-hidden="true"><img className="ec-art" src={assetUrl(GATE_IMAGES.finish)} alt="" onError={(e) => { e.currentTarget.style.display = 'none'; }} /></div>
           <div className="ec-title">🏃 100m 달리기</div>
           <div className="ec-desc">꾸한성 멤버와 외부 참가자<br />최대 20명이 함께 달려요.</div>
           <div className="ec-go">참가 선수 고르기 ▶</div>
         </button>
         <button type="button" className="event-card pinball" onClick={onPinball}>
-          <div className="ec-ribbon">NEW</div>
           <div className="ec-visual" aria-hidden="true"><div className="ec-ball">🎱</div></div>
           <div className="ec-title">🎱 핀볼 레이스</div>
           <div className="ec-desc">핀을 튕겨 내려오는<br />닉네임 공의 레이스!</div>

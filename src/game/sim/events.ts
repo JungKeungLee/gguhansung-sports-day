@@ -5,9 +5,10 @@ import { addEffect, isDebuffImmune, registerHit } from './runner';
 export function tickRandomEvents(race: Race): void {
   const { cfg, rng } = race;
   const dt = cfg.dt;
-  const active = race.runners.filter((r) => !r.finished);
+  const active = race.finishedCount ? race.runners.filter((r) => !r.finished) : race.runners;
   if (!active.length) return;
-  const leaderPos = Math.max(...active.map((r) => r.pos));
+  let leaderPos = -Infinity;
+  for (const r of active) leaderPos = Math.max(leaderPos,r.pos);
 
   // 결승선 이벤트: 반전 세계도 같은 추첨에 포함되므로 70/120/130/150m와 중복 발동하지 않는다.
   const plan = race.finishPlan;

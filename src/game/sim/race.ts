@@ -10,9 +10,25 @@ import { tickRandomEvents } from './events';
 
 // Full field calibration by action set, shared by members and guests.
 const largeField: Partial<Record<CharId, number>> = {
-  yappu: 1.006, harunotsuki: .991, manjo: 1.012, moya: 1.011, yuntami: .990,
-  yamuji: 1.009, nanwony: 1.010, kkutinho: 1, kimokdok: .995, damyu: .983,
+  yappu: 1.010, harunotsuki: .989, manjo: 1.015, moya: 1.012, yuntami: .987,
+  yamuji: 1.010, nanwony: 1.010, kkutinho: 1, kimokdok: .994, damyu: .980,
 };
+
+// Interpolate by field size. An animal and its matching skill set share the same coefficients.
+const smallField: Partial<Record<CharId,number>> = {
+  yappu:.981, harunotsuki:1.035, manjo:.962, moya:.946, yuntami:1.039,
+  yamuji:.990, nanwony:.996, kkutinho:.996, kimokdok:1.026, damyu:1.033,
+};
+const fiveField: Partial<Record<CharId,number>> = {
+  yappu:.993, harunotsuki:1.012, manjo:.987, moya:.981, yuntami:1.013,
+  yamuji:.978, nanwony:1.006, kkutinho:1.002, kimokdok:1.013, damyu:1.015,
+};
+function fieldSpeed(id:CharId,n:number,normal:number) {
+  const five=fiveField[id]??1;
+  if(n<5) return five+((smallField[id]??1)-five)*(5-n)/3;
+  if(n<10) return normal+(five-normal)*(10-n)/5;
+  return normal+((largeField[id]??1)-normal)*(n-10)/10;
+}
 
 const HARD_LIMIT_EXTRA = 120;
 
@@ -20,6 +36,8 @@ export class Race {
   readonly cfg: GameConfig;
   readonly rng: Rng;
   readonly seed: number;
+  private readonly speeds: number[];
+  private readonly order: Runner[];
   readonly runners: Runner[];
   readonly obstaclesByLane: Obstacle[][];
   traps: Trap[] = [];
@@ -66,6 +84,11 @@ export class Race {
       const tr = r.def.ult.trigger ?? cfg.ultTrigger;
       r.ultTrigger = this.rng.range(tr[0], tr[1]);
       return r;
+    });
+    this.order = [...this.runners];
+    this.speeds = this.runners.map(({def})=>{
+      const profile=def.profile??def.id;
+      return fieldSpeed(profile,ids.length,cfg.normalSpeedFactor[profile]);
     });
     this.obstaclesByLane = generateObstacles(this.rng, ids.length, cfg);
     const fm = cfg.finishMove;
@@ -117,8 +140,8 @@ export class Race {
     tickRandomEvents(this);
 
     // 처리 순서 회전 (특정 캐릭터의 선처리 이점 방지)
-    const order: Runner[] = [];
-    for (let k = 0; k < n; k++) order.push(this.runners[(k + this.stepCount) % n]);
+    const order = this.order;
+    for (let k = 0; k < n; k++) order[k] = this.runners[(k + this.stepCount) % n];
 
     // 1) 상태 갱신 + 스킬 AI
     for (const r of order) {
@@ -149,10 +172,7 @@ export class Race {
       r.prevPos = r.pos;
       let next: number;
       // 진행 방향별 속도 미세 보정. 우승자 지정이 아니라 실제 이동/장애물/스킬 판정에 반영.
-      const profile = r.def.profile ?? r.def.id;
-      const speedFactor = this.reversed ? cfg.reverseWorld.speedFactor[profile] : this.runners.length > 10
-        ? 1 + ((largeField[profile] ?? 1) - 1) * (this.runners.length - 10) / 10
-        : this.runners.length === 10 ? cfg.normalSpeedFactor[profile] : 1;
+      const speedFactor = this.reversed ? cfg.reverseWorld.speedFactor[r.def.profile ?? r.def.id] : this.speeds[r.index];
       if (r.dash) {
         const cap = this.finishLine - 0.5;
         const move = Math.min(r.dash.speed * speedFactor * dt, r.dash.remaining);

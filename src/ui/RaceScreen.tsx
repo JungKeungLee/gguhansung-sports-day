@@ -1,3 +1,4 @@
+import { RaceGame } from '../scenes/RaceGame';
 import type { FinishPhoto } from '../game/finish';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
@@ -55,6 +56,11 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
   const idRef = useRef(1);
   const cutinBusy = useRef(false);
   const cutinQueue = useRef<Cutin[]>([]);
+  const pending = useRef(new Set<number>());
+  function later(fn:()=>void,ms:number) {
+    const id=window.setTimeout(()=>{ pending.current.delete(id); fn(); },ms);
+    pending.current.add(id);
+  }
   const lastSfx = useRef<Record<string, number>>({});
 
   const play = (key: keyof typeof sfx, gap = 120) => {
@@ -77,7 +83,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
     const id = idRef.current++;
     const d = defs[actor];
     setNotices((ns) => [...ns.filter((x) => x.kind !== kind).slice(-1), { id, kind, who: d.name, text, color: d.color }]);
-    setTimeout(() => setNotices((ns) => ns.filter((x) => x.id !== id)), ms);
+    later(() => setNotices((ns) => ns.filter((x) => x.id !== id)), ms);
   };
 
   const handleEvents = (evs: RaceEvent[]) => {
@@ -139,7 +145,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
           play('finishMove', 0);
           setFinishLine(e.to!);
           setBanner({ from: e.from!, to: e.to! });
-          setTimeout(() => setBanner(null), 2600);
+          later(() => setBanner(null), 2600);
           break;
       }
     }
@@ -157,7 +163,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       onCountdown: (n) => {
         setCount(n);
         // countdown.mp3(약 3초)는 3이 뜰 때 1회 재생해 3·2·1 표시와 맞추고, GO에서 start.mp3
-        if (n === 3) sfx.countdown(); else if (n === 0) { sfx.go(); setTimeout(() => setCount(null), 700); }
+        if (n === 3) sfx.countdown(); else if (n === 0) { sfx.go(); later(() => setCount(null), 700); }
       },
       onEvents: (evs) => handlerRef.current(evs),
       onSnapshot: (p, t, fl) => { setPub(p); setTime(t); setFinishLine(fl); setReversed(race.reversed); },
@@ -167,9 +173,16 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
     }, theme);
     // 경기마다 새 캔버스 사용: Phaser 전역 캔버스 풀 재사용 시 이전 경기 정리 과정이 새 경기 WebGL 컨텍스트를 깨뜨려
     // '다시 하기' 직후 탭이 충돌하는 문제가 있었음
-    const canvas = document.createElement('canvas');
-    const game = new Phaser.Game({
-      type: Phaser.WEBGL,
+    // Phaser.AUTO rejects a supplied canvas. Probe the actual game canvas once.
+    let canvas = document.createElement('canvas');
+    let webgl = false;
+    try {
+      const context = canvas.getContext('webgl',{alpha:false,stencil:true,antialias:false,failIfMajorPerformanceCaveat:true});
+      webgl = !!context && !context.isContextLost();
+    } catch { /* GPU disabled by browser policy */ }
+    if (!webgl) canvas = document.createElement('canvas');
+    const game = new RaceGame({
+      type: webgl ? Phaser.WEBGL : Phaser.CANVAS,
       canvas,
       parent: hostRef.current!,
       width: VIEW_W,
@@ -185,6 +198,8 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
       window.clearTimeout(cutinTimer.current);
       window.clearTimeout(skillTimer.current);
+      pending.current.forEach(id=>window.clearTimeout(id));
+      pending.current.clear();
       game.destroy(true);
       if (gl) setTimeout(() => gl.getExtension('WEBGL_lose_context')?.loseContext(), 200);
     };
@@ -287,7 +302,7 @@ export function RaceScreen({ lineup, seed, theme, onDone, onExit, onSettings }: 
       )}
 
       {cutin?.kind === 'kkuro' && (
-        <div className="cutin kkuro" key={cutin.id}>
+        <div className={cutin.hits.length>8?'cutin kkuro many':'cutin kkuro'} key={cutin.id}>
           <div className="cutin-band">
             <img className="kkuro-img" src={assetUrl(KKURO_IMAGE)} alt="꾸로" onError={(ev) => { ev.currentTarget.style.display = 'none'; }} />
             <div className="cutin-text">
