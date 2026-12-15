@@ -1,3 +1,5 @@
+import { drawDisaster } from './disasterFx';
+import { hazard } from '../game/sim/disaster';
 import { drawMischief, type Mischief } from './kkuroMotion';
 import type { TrickHit } from '../game/kkuro';
 import { impacts, animateImpact, type Impact } from './obstacleMotion';
@@ -92,6 +94,7 @@ export class RaceScene extends Phaser.Scene {
   private snapTimer = 0;
   private endTimer = 0;
   private bodyR = 20;
+  private riskFx?: Phaser.GameObjects.Graphics;
   private theme: StadiumTheme;
   private standsTile: Phaser.GameObjects.TileSprite | null = null;
   private crowdLights: Phaser.GameObjects.Graphics[] = [];
@@ -633,6 +636,18 @@ export class RaceScene extends Phaser.Scene {
     this.updateCamera(pub, delta);
     this.renderEdges(pub);
     this.scrollBg();
+    const age=race.t-hazard.at;
+    if(race.disaster && age>=0 && age<1.5 && !capture){
+      const points=race.disaster.hit.map(i=>{
+        const root=this.views[i].root;
+        return {x:root.x-this.cameras.main.scrollX,y:root.y+this.laneH*.22};
+      });
+      this.riskFx??=this.add.graphics().setScrollFactor(0).setDepth(9);
+      drawDisaster(this.riskFx,this.theme,age,points,Math.min(this.laneH,74),this.reduced);
+    }else if(this.riskFx){
+      this.riskFx.destroy();
+      this.riskFx=undefined;
+    }
     if (capture) {
       // Snapshot the rendered track only. DOM banners never cover the photo.
       const cam = this.cameras.main;
@@ -672,7 +687,10 @@ export class RaceScene extends Phaser.Scene {
       const effect=v.mischief?.effect;
       const travel=effect==='exchange'?Math.min(1,age/.85):Math.min(1,age/.48);
       const offset=(v.mischief?.dx??0)*(1-travel*travel*(3-2*travel));
-      v.root.setPosition(x+recoil+offset, this.laneY(p.lane));
+      const liftAge=(this.race.t-hazard.at)/hazard.duration;
+      const lift=this.theme==='space'&&!this.reduced&&liftAge>0&&liftAge<1&&this.race.disaster?.hit.includes(p.index)
+        ? Math.sin(liftAge*Math.PI)*Math.min(35,this.laneH*.32):0;
+      v.root.setPosition(x+recoil+offset, this.laneY(p.lane)-lift);
       const running = this.phaseState !== 'countdown' && (!p.finished || v.extra < 2.4);
       const spd = p.finished ? 1.5 : Math.max(0.6, p.speed);
       const dir = this.race.reversed ? -1 : 1;

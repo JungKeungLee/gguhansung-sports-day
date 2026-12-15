@@ -788,3 +788,11 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .distance-flash.shorten {border-color:#6deaff}
 .distance-flash.shorten b {color:#6deaff}
 .sp-row select{flex:1;min-width:0;border:1px solid #787fb0;border-radius:12px;background:#252346;color:#ffe197;padding:10px;font:inherit;font-weight:700;cursor:pointer}
+
+.stadium-board.disaster {
+  border-color:#ffb746;
+  background:linear-gradient(115deg,#562225,#17152a 60%);
+  box-shadow:0 4px 0 #311325,0 0 22px #ff913868;
+  z-index:4;
+}
+.stadium-board.disaster[data-active=true] span {background:#ff5740;color:white}

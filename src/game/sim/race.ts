@@ -1,3 +1,4 @@
+import { hazard, triggerDisaster } from './disaster';
 // 자동 달리기 시뮬레이션 (화면과 분리, 고정 시간 간격, 시드 재현)
 import { CONFIG, type GameConfig } from '../config';
 import { CHAR_BY_ID } from '../characters';
@@ -61,6 +62,7 @@ export class Race {
   overtakes = 0;
   leadChanges = 0;
   midRanks: number[] | null = null;
+  disaster?: ReturnType<typeof triggerDisaster>;
   private leader = -1;
   private lastLeadEventT = -99;
 
@@ -138,6 +140,7 @@ export class Race {
     const n = this.runners.length;
 
     tickRandomEvents(this);
+    if (!this.disaster && t0 >= hazard.at) this.disaster = triggerDisaster(this);
 
     // 처리 순서 회전 (특정 캐릭터의 선처리 이점 방지)
     const order = this.order;
