@@ -12,10 +12,10 @@ export function isSprint(positions: readonly number[], finish: number) {
     if (x > first) { second = first; first = x; }
     else if (x > second) second = x;
   }
-  return first < finish && finish-first <= 4 && first-second <= 1.5;
+  return first < finish && finish-first <= 5 && first-second <= 1.5;
 }
 
-export const SLOW_MS = 1800;
+export const SLOW_MS = 2400;
 export const SLOW_RATE = .4;
 
 // A finished runner's position is clamped at the line. Recover the portion

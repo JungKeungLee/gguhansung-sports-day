@@ -1,3 +1,4 @@
+import { recordFinish } from '../game/highlight';
 import { drawDisaster } from './disasterFx';
 import { hazard } from '../game/sim/disaster';
 import { drawMischief, type Mischief } from './kkuroMotion';
@@ -600,6 +601,7 @@ export class RaceScene extends Phaser.Scene {
       while (this.acc >= race.cfg.dt && !race.done && guard++ < 120) {
         const before = race.finishedCount;
         race.step();
+        if (!before) recordFinish(race);
         this.acc -= race.cfg.dt;
         if (!before && race.finishedCount && !race.forcedEnd) {
           capture = true;

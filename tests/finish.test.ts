@@ -5,10 +5,11 @@ import { Race } from '../src/game/sim/race';
 import { buildResults } from '../src/game/result';
 
 describe('사진 판독',()=>{
-  it('결승 4m, 선두 간격 1.5m 이하일 때만 감속',()=>{
+  it('결승 5m, 선두 간격 1.5m 이하일 때만 감속',()=>{
     expect(isSprint([36,94.5,96],100)).toBe(true);
     expect(isSprint([94.49,96],100)).toBe(false);
-    expect(isSprint([95.99,95.98],100)).toBe(false);
+    expect(isSprint([95,93.5],100)).toBe(true);
+    expect(isSprint([94.99,94.98],100)).toBe(false);
     expect(isSprint([99,100],100)).toBe(false);
     expect(isSprint([66,65],70)).toBe(true);
   });

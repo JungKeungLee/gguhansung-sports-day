@@ -1,3 +1,5 @@
+import { Highlight } from './Highlight';
+import { highlights } from '../game/highlight';
 import { useCallback, useMemo, useState } from 'react';
 import { CHAR_BY_ID } from '../game/characters';
 import { buildResults, formatCopyText, formatTime } from '../game/result';
@@ -35,6 +37,10 @@ export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: 
   const rows = useMemo(() => buildResults(race), [race]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [review,setReview] = useState<'auto'|'again'|null>('auto');
+  const frames=highlights.get(race);
+  const [clip,setClip]=useState<'auto'|'again'|null>(()=>
+    frames && rows[1].timeMs-rows[0].timeMs<=250 && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : null);
+  const closeClip=useCallback(()=>setClip(null),[]);
   const closeReview = useCallback(()=>{playBgm('victory');setReview(null);},[]);
 
   const podium = rows.filter(r=>r.rank<=3);
@@ -50,9 +56,11 @@ export function ResultScreen({ race, photo, onReplay, onMenu, onHome }: { race: 
     setTimeout(() => setMsg(null), 3000);
   };
 
+  if (clip && frames) return <Highlight race={race} rows={rows} frames={frames} auto={clip==='auto'} onClose={closeClip}/>;
   if (review) return <FinishReview photo={photo} race={race} rows={rows} replay={review==='again'} onClose={closeReview}/>;
   return (
     <div className="result-screen stage-mode">
+      {frames && <button className="review-again show-clip" onClick={()=>setClip('again')}>▶ 하이라이트 다시 보기</button>}
       {photo && <button className="review-again" onClick={()=>setReview('again')}>결승 사진 다시 보기</button>}
       <div className="ceremony gala" style={{backgroundImage:'url('+assetUrl('ceremony/arena.webp')+')'}}>
         <div className="gala-info">{race.reversed?'반전 세계':race.finishLine+'m 달리기'}　·　{rows.length}명 참가</div>
