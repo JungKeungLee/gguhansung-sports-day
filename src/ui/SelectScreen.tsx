@@ -1,3 +1,4 @@
+import { SkillGallery } from './SkillGallery';
 import { RunnerPreview } from './RunnerPreview';
 import { useState } from 'react';
 import { CHARACTERS, CHAR_BY_ID } from '../game/characters';
@@ -57,6 +58,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
   return (
     <div className="select-screen">
       <header className="select-header">
+        <SkillGallery />
         <h1>
           <span className="title-main">꾸한성 대환장 운동회</span>
           <span className="title-sub">🏁 100m 자동 달리기</span>

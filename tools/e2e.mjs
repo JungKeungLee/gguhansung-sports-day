@@ -54,13 +54,13 @@ try {
     await page.screenshot({ path: `${out}/${tag}-race.png` });
     log(`${tag}: FPS ${(await fpsOf(page)).toFixed(1)}, 게이지 노출 ${/gauge|게이지/i.test(await page.content())}`);
     if (c.seed === 7) {
-      await page.locator('.finish-change').waitFor({ timeout: 40000 });
+      await page.locator('.distance-flash').waitFor({ timeout: 40000 });
       await page.waitForTimeout(1200);
       await page.screenshot({ path: `${out}/${tag}-finishmove.png` });
-      log(`${tag}: 결승선 이동 배너 "${await page.locator('.fc-value').textContent()}", 헤더 "${await page.locator('.race-dist').textContent()}"`);
+      log(`${tag}: 결승선 이동 배너 "${await page.locator('.distance-flash').textContent()}", 헤더 "${await page.locator('.race-dist').textContent()}"`);
     }
     if (c.full) {
-      await page.locator('.cutin').first().waitFor({ timeout: 40000 }).then(() => page.screenshot({ path: `${out}/${tag}-cutin.png` }))
+      await page.locator('.signature.major').first().waitFor({ timeout: 40000 }).then(() => page.screenshot({ path: `${out}/${tag}-cutin.png` }))
         .catch(() => log('컷인 미포착'));
     }
     await page.locator('.result-screen').waitFor({ timeout: 150000 });

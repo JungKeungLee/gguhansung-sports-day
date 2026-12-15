@@ -1,12 +1,14 @@
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
 import { bakeStride, FRAME, READY, REST, nextPhase } from './stride';
 import { frameRace, laneOffset } from './framing';
+import { atlas, signature, canPlayEffect } from '../game/signatures';
+import { renderCast, type Cast } from './signatureFx';
 import Phaser from 'phaser';
 import type { Race } from '../game/sim/race';
 import {
   EFFECT_IMAGES, type EffectName, GATE_IMAGES, OBSTACLE_IMAGES, finishKind, isFlipped, POSES, type Pose, STADIUM, type StadiumTheme, assetUrl, imageUrl,
 } from '../game/images';
-import type { CharId, FxKey, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
+import type { CharId, Obstacle, ObstacleType, PublicRunner, RaceEvent } from '../game/types';
 
 export const VIEW_W = 1500;
 export const VIEW_H = 740;
@@ -22,15 +24,6 @@ const TRACK_THEME: Record<StadiumTheme, { base: number; alt: number; edge: numbe
   night: { base: 0x8a161a, alt: 0x7d1115, edge: 0x5e0b0e, line: 0xf7c9c9, sky: '#1a080b' },
 };
 /** 스킬 연출 키 → 공통 이펙트 이미지 */
-const FX_IMAGE: Record<FxKey, EffectName> = {
-  cola: 'burst', moon: 'teleport', wave: 'wave', cat: 'heart', aim: 'impact', trap: 'impact', thunder: 'lightning',
-  ball: 'wind', brain: 'shield', star: 'heart', shield: 'shield', dash: 'speedlines', generic: 'speed',
-};
-
-const FX_COLOR: Record<FxKey, number> = {
-  cola: 0xe53935, moon: 0xb39ddb, wave: 0x4fc3f7, cat: 0xffb74d, aim: 0x00e5a0, trap: 0xab47bc,
-  thunder: 0xffd600, ball: 0xffffff, brain: 0x90a4ae, star: 0xff80c0, shield: 0x80deea, dash: 0xffffff, generic: 0xffffff,
-};
 const HIT_TEXT: Record<ObstacleType, string> = { banana: '미끌!', pit: '쿵!', rock: '퍽!', gust: '휘잉~', zone: '끈적..' };
 
 export interface SceneHooks {
@@ -54,8 +47,7 @@ interface RunnerView {
   shadow: Phaser.GameObjects.Ellipse;
   finishAt: number | null;
   extra: number;              // 완주 후 관성 이동 (시각 전용)
-  auraUntil: number;
-  auraColor: number;
+  cast: Cast;
   img: Phaser.GameObjects.Image | null;   // 실제 이미지 (없으면 임시 캐릭터)
   pose: Pose;
   tempPose: Pose | null;
@@ -93,6 +85,7 @@ export class RaceScene extends Phaser.Scene {
   private theme: StadiumTheme;
   private standsTile: Phaser.GameObjects.TileSprite | null = null;
   private crowdLights: Phaser.GameObjects.Graphics[] = [];
+  private lastImpact = -Infinity;
   private activeFx = 0;
   private winnerShown = false;
 
@@ -112,6 +105,7 @@ export class RaceScene extends Phaser.Scene {
         if (url) this.load.image(texKey(r.def.id, pose), url);
       }
     }
+    this.load.spritesheet('signatures', assetUrl(atlas), { frameWidth:128, frameHeight:128 });
     this.load.image('bg', assetUrl(STADIUM[this.theme]));
     this.load.image('gate_start', assetUrl(GATE_IMAGES.start));
     this.load.image('gate_finish', assetUrl(GATE_IMAGES.finish));
@@ -450,8 +444,11 @@ export class RaceScene extends Phaser.Scene {
       fontFamily: 'Arial Black, sans-serif', fontSize: `${Math.round(R * 0.8)}px`, color: '#ffd600',
       stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0, 0.5);
-    root.add([shadow, ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
-    return { root, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, auraUntil: 0, auraColor: color, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+    const style = signature(r.def.id);
+    const icon = this.textures.exists('signatures') ? this.add.image(0,0,'signatures',style.frame).setVisible(false) : null;
+    const cast = { style, icon, level:0, start:-Infinity };
+    root.add([shadow, ...(icon ? [icon] : []), ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
+    return { root, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, cast, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
   }
 
   private fitImage(img: Phaser.GameObjects.Image): void {
@@ -580,10 +577,7 @@ export class RaceScene extends Phaser.Scene {
           g.fillStyle(0xffffff,.7*(1-t)).fillCircle(-dir * R*(1+2*t), R*(.85-t), R*.15);
         }
       }
-      if (v.auraUntil > now) {
-        const pulse = 0.5 + 0.5 * Math.sin(now / 70);
-        g.fillStyle(v.auraColor, 0.25 + pulse * 0.2).fillCircle(0, -R * 0.3 + bob, R * (1.55 + pulse * 0.2));
-      }
+      renderCast(v.cast,g,now,R,dir,p.finished);
       v.lines?.setVisible(p.boosted || p.dashing).setFlipX(dir < 0).setX(-dir * (R * 1.7 + ((now / 6) % 8)));
       v.shield?.setVisible(p.immune).setRotation(now / 900);
       v.dizzy?.setVisible(p.confused).setRotation(now / 160);
@@ -704,26 +698,24 @@ export class RaceScene extends Phaser.Scene {
   private fxFor(e: RaceEvent): void {
     const R = this.bodyR;
     switch (e.type) {
-      case 'skill': {
-        const { x, y } = this.posOf(e.actor!);
-        const col = FX_COLOR[e.fx ?? 'generic'];
-        this.tempPose(e.actor!, 'skill', 900);
-        if (!this.fxImg(FX_IMAGE[e.fx ?? 'generic'], x, y, { size: R * 3.4, dur: 700 })) this.burst(x, y, col, 10, R * 2);
-        this.popText(x, y - R * 1.6, `${e.skillName}${e.label ? ` (${e.label})` : ''}`, '#ffffff', 15, col);
-        break;
-      }
+      case 'skill':
       case 'ult': {
-        const { x, y } = this.posOf(e.actor!);
-        const col = FX_COLOR[e.fx ?? 'generic'];
-        const v = this.views[e.actor!];
-        this.tempPose(e.actor!, 'ultimate', 2000);
-        v.auraUntil = this.time.now + 4500;
-        v.auraColor = col;
-        const a = this.fxImg('burst', x, y, { size: R * 6, to: 1.25, dur: 950, force: true });
-        const b = this.fxImg(FX_IMAGE[e.fx ?? 'generic'], x, y, { size: R * 4.6, spin: 120, dur: 1200, force: true });
-        if (!a && !b) { this.ring(x, y, col, R * 6); this.burst(x, y, col, 26, R * 4); }
-        this.popText(x, y - R * 2, `💥 ${e.skillName}!!`, '#fff59d', 22, col);
-        this.cameras.main.shake(220, 0.004);
+        const i = e.actor!;
+        const r = this.race.runners[i];
+        const v = this.views[i];
+        const ult = e.type === 'ult';
+        const level = ult ? 3 : e.skillId === r.def.skills[1].id ? 2 : 1;
+        const now = this.time.now;
+        if (!canPlayEffect(level,v.cast.level,now-v.cast.start)) break;
+        v.cast.level = level;
+        v.cast.start = now;
+        this.tempPose(i, ult ? 'ultimate' : 'skill', ult ? 760 : 390);
+        const finale = this.race.finishedCount > 0 || this.race.runners.some(x => this.race.finishLine-x.pos <= 18);
+        if (ult && !finale && now-this.lastImpact > 1250) {
+          this.lastImpact = now;
+          this.ring(this.posOf(i).x,this.posOf(i).y,v.cast.style.tint,R*2.3);
+          if (!matchMedia('(prefers-reduced-motion: reduce)').matches) this.cameras.main.shake(105,.0016);
+        }
         break;
       }
       case 'obstacleHit': {
@@ -820,7 +812,10 @@ export class RaceScene extends Phaser.Scene {
         const label = this.finishVis.getData('label') as Phaser.GameObjects.Text;
         label.setText(this.finishVis.getData('gate') ? '0m' : 'FINISH 0m');
         // 화면에 보이는 모든 캐릭터의 얼굴 방향을 즉시 반전한다.
-        for (const v of this.views) if (v.img) v.img.setFlipX(!v.img.flipX);
+        for (const v of this.views) {
+          if (v.img) v.img.setFlipX(!v.img.flipX);
+          if (this.views.length > 10) v.name.setOrigin(0, .5).setX(R * 1.8);
+        }
         this.cameras.main.flash(650, 130, 80, 230, false);
         this.cameras.main.shake(520, 0.01);
         break;
