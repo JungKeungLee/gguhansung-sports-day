@@ -1,4 +1,5 @@
 // 경기 렌더링 (Phaser). 시뮬레이션(Race)은 고정 간격으로 진행하고 화면은 보간만 담당
+import { bakeStride, FRAME, READY, REST, nextPhase } from './stride';
 import Phaser from 'phaser';
 import type { Race } from '../game/sim/race';
 import {
@@ -49,6 +50,9 @@ interface RunnerView {
   badge: Phaser.GameObjects.Text;
   color: number;
   phase: number;
+  sheet: string | null;
+  shadow: Phaser.GameObjects.Ellipse;
+  finishAt: number | null;
   extra: number;              // 완주 후 관성 이동 (시각 전용)
   auraUntil: number;
   auraColor: number;
@@ -374,11 +378,21 @@ export class RaceScene extends Phaser.Scene {
     const shadow = this.add.ellipse(0, R * 0.95, R * 1.8, R * 0.5, 0x000000, 0.25);
     const legs = this.add.graphics();
     const body = this.add.container(0, 0);
+    let sheet: string | null = null;
     let img: Phaser.GameObjects.Image | null = null;
     if (this.textures.exists(texKey(r.def.id, 'run'))) {
       img = this.add.image(0, -R * 0.2, texKey(r.def.id, 'run')).setFlipX(isFlipped(r.def.id, 'run') !== this.race.reversed);
       this.fitImage(img);
       body.add(img);
+      const canvas = bakeStride(r.def.id, img.texture.getSourceImage() as HTMLImageElement | HTMLCanvasElement);
+      if (canvas) {
+        const key = 'stride_' + r.def.id;
+        const texture = this.textures.addCanvas(key, canvas);
+        if (texture) {
+          for (let f=0; f<=REST; f++) texture.add(String(f),0,(f%4)*FRAME,Math.floor(f/4)*FRAME,FRAME,FRAME);
+          sheet = key;
+        }
+      }
     } else {
       const head = this.add.circle(0, -R * 0.3, R, color).setStrokeStyle(3, 0xffffff);
       const eyeL = this.add.circle(R * 0.25, -R * 0.45, R * 0.13, 0x111111);
@@ -408,7 +422,7 @@ export class RaceScene extends Phaser.Scene {
       stroke: '#000000', strokeThickness: 4,
     }).setOrigin(0, 0.5);
     root.add([shadow, ...(lines ? [lines] : []), fx, legs, body, ...(shield ? [shield] : []), ...(dizzy ? [dizzy] : []), name, badge]);
-    return { root, body, legs, fx, name, badge, color, phase: Math.random() * 6, extra: 0, auraUntil: 0, auraColor: color, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
+    return { root, body, legs, fx, name, badge, color, sheet, shadow, finishAt: null, phase: (i * .618) % 1, extra: 0, auraUntil: 0, auraColor: color, img, pose: 'run', tempPose: null, tempUntil: 0, lines, shield, dizzy };
   }
 
   private fitImage(img: Phaser.GameObjects.Image): void {
@@ -496,42 +510,63 @@ export class RaceScene extends Phaser.Scene {
       v.root.setPosition(x, this.laneY(p.lane));
       const running = this.phaseState !== 'countdown' && (!p.finished || v.extra < 2.4);
       const spd = p.finished ? 1.5 : Math.max(0.6, p.speed);
-      if (running) v.phase += (delta / 1000) * spd * 4.2;
-      const bob = running ? -Math.abs(Math.sin(v.phase)) * R * 0.18 : 0;
-      v.body.y = bob;
-      v.body.setRotation(p.fallen ? 1.3 : p.confused ? Math.sin(now / 80) * 0.25 : running ? 0.08 : 0);
-
-      // 다리
-      v.legs.clear().lineStyle(Math.max(3, R * 0.2), 0x333333);
-      const hipY = R * 0.55 + bob;
-      const swing = running ? Math.sin(v.phase) * R * 0.55 : 0;
+      const dir = this.race.reversed ? -1 : 1;
+      const waiting = this.phaseState === 'countdown';
+      if (p.finished && v.finishAt === null) v.finishAt = now;
+      const elapsed = v.finishAt === null ? 0 : now - v.finishAt;
+      const podium = p.finished && p.rank <= 3;
+      const stepping = running && !p.fallen && !podium;
+      if (stepping) v.phase = nextPhase(v.phase, spd, delta);
+      const frame = waiting ? READY : stepping ? Math.floor(v.phase * 8) : REST;
+      const wave = Math.sin(v.phase * Math.PI * 2);
+      const breath = Math.sin(now * .005 + p.index);
+      const bounce = podium && elapsed < 1400 ? Math.abs(Math.sin(elapsed * Math.PI / 700)) : 0;
+      const bob = waiting ? breath * R * .05 : podium ? -bounce * R * .52 : 0;
+      v.body.y = bob + (p.fallen ? R * .35 : 0);
+      v.shadow.setScale(1 - bounce * .3,1).setAlpha(.25 - bounce * .12);
+      const lean = waiting ? .04 * breath : p.dashing ? .21 : p.boosted ? .12 : 0;
+      v.body.setRotation(dir * (p.fallen ? 1.3 : p.confused ? Math.sin(now / 80) * .25 : lean));
+      v.legs.clear();
       if (v.img) {
-        const pose: Pose = p.finished && p.rank <= 3 ? 'victory' : v.tempPose && v.tempUntil > now ? v.tempPose : 'run';
-        this.applyPose(v, p.id, pose);
-        v.legs.clear();
+        const pose: Pose = podium ? 'victory' : v.tempPose && v.tempUntil > now ? v.tempPose : 'run';
+        if (pose === 'run' && v.sheet) {
+          if (v.img.texture.key !== v.sheet) {
+            v.pose = 'run';
+            v.img.setTexture(v.sheet, String(frame)).setFlipX(isFlipped(p.id, 'run') !== this.race.reversed);
+            this.fitImage(v.img);
+          } else if (v.img.frame.name !== String(frame)) v.img.setFrame(String(frame));
+        } else this.applyPose(v, p.id, pose);
       } else if (!p.fallen) {
-        v.legs.lineBetween(0, hipY, swing, R * 0.95);
-        v.legs.lineBetween(0, hipY, -swing, R * 0.95);
+        const swing = stepping ? wave * R * .55 : 0;
+        v.legs.lineStyle(Math.max(3, R * .2), 0x333333)
+          .lineBetween(0, R*.55, swing, R*.95).lineBetween(0, R*.55, -swing, R*.95);
       }
 
       // 상태 효과
       const g = v.fx.clear();
+      if (stepping && spd > 2) {
+        const t = (v.phase * 2) % 1;
+        g.fillStyle(0xffe6b8, .56 * (1-t)).fillCircle(-dir * R * (.5 + 1.6*t), R*(1.12 - .55*t), R*(.1+.22*t));
+        if (p.boosted || p.dashing) {
+          g.fillStyle(0xffffff,.7*(1-t)).fillCircle(-dir * R*(1+2*t), R*(.85-t), R*.15);
+        }
+      }
       if (v.auraUntil > now) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 70);
         g.fillStyle(v.auraColor, 0.25 + pulse * 0.2).fillCircle(0, -R * 0.3 + bob, R * (1.55 + pulse * 0.2));
       }
-      v.lines?.setVisible(p.boosted || p.dashing).setX(-R * 1.7 - ((now / 6) % 8));
+      v.lines?.setVisible(p.boosted || p.dashing).setFlipX(dir < 0).setX(-dir * (R * 1.7 + ((now / 6) % 8)));
       v.shield?.setVisible(p.immune).setRotation(now / 900);
       v.dizzy?.setVisible(p.confused).setRotation(now / 160);
       if ((p.boosted || p.dashing) && !v.lines) {
         g.lineStyle(3, 0xffffff, 0.8);
         for (let k = 0; k < 3; k++) {
-          const ox = -R * 1.3 - ((now / 3 + k * 37) % 40);
-          g.lineBetween(ox, -R * 0.7 + k * R * 0.5, ox - R * (p.dashing ? 2.2 : 1), -R * 0.7 + k * R * 0.5);
+          const ox = -dir * (R * 1.3 + ((now / 3 + k * 37) % 40));
+          g.lineBetween(ox, -R * 0.7 + k * R * 0.5, ox - dir * R * (p.dashing ? 2.2 : 1), -R * 0.7 + k * R * 0.5);
         }
       }
       if (p.dashing) {
-        for (let k = 1; k <= 4; k++) g.fillStyle(v.color, 0.35 - k * 0.07).fillCircle(-k * R * 0.9, -R * 0.3, R * 0.9);
+        for (let k = 1; k <= 4; k++) g.fillStyle(v.color, 0.35 - k * 0.07).fillCircle(-dir * k * R * 0.9, -R * 0.3, R * 0.9);
       }
       if (p.immune && !v.shield) g.lineStyle(3, 0x80deea, 0.9).strokeCircle(0, -R * 0.3 + bob, R * 1.35);
       if (p.slowed && !p.finished) {

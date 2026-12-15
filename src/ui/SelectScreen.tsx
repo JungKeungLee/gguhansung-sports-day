@@ -1,3 +1,4 @@
+import { RunnerPreview } from './RunnerPreview';
 import { useState } from 'react';
 import { CHARACTERS, CHAR_BY_ID } from '../game/characters';
 import type { CharId } from '../game/types';
@@ -78,7 +79,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
               aria-pressed={on}
             >
               {on && <span className="pick-badge">{idx + 1}</span>}
-              <Avatar def={c} size={112} />
+              <RunnerPreview def={c} size={112} />
               <div className="char-name">{c.name}</div>
               <div className="char-type">{c.type}</div>
               <ul className="skill-list">
@@ -103,7 +104,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
             }} />
           <button className="btn primary" onClick={add}>+ 추가</button>
         </div>
-        <div className="guest-note" role="status">{error || '캐릭터를 바꾸면 스킬도 함께 바뀌어요.'}</div>
+        <div className="guest-note" role="status">{error || '선수에 마우스를 올리면 달리기를 볼 수 있어요.'}</div>
         <div className="guest-list">
           {!outsiders.length && <div className="mascots">
             {guests.slice(0,5).map(g => <Avatar key={g.id} def={g} size={84} />)}
@@ -113,7 +114,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
           {outsiders.map(id => {
             const g = guests.find(x => x.id === id)!;
             return <div className="guest-row" key={id}>
-              <Avatar def={g} size={62} />
+              <RunnerPreview def={g} size={62} />
               <div><strong>{names[id]}</strong><small>{g.skills.map(s => s.name).join(' · ')} · ★ {g.ult.name}</small></div>
               <select aria-label={names[id]+' 캐릭터'} value={id} onChange={e => swap(id, e.target.value as CharId)}>
                 {guests.map(x => <option key={x.id} value={x.id}>{x.type}{id !== x.id && selected.includes(x.id) ? ' ↔ '+names[x.id] : ''}</option>)}
