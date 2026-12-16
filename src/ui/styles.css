@@ -794,3 +794,10 @@ input.ladder-player::placeholder { color: #d8b6c3; }
   z-index:4;
 }
 .stadium-board.disaster[data-active=true] span {background:#ff5740;color:white}
+
+.pb-screen { background: radial-gradient(ellipse at 42% 0, var(--arena), #0a0b1c 84%); }
+.pb-screen .pb-host { border-color:var(--rail); border-radius:16px; box-shadow:0 0 32px color-mix(in srgb,var(--rail) 23%,transparent); }
+.pb-screen .pb-right { background:linear-gradient(#191b34e6,#101023e6); border:2px solid color-mix(in srgb,var(--rail) 48%,#25283c); }
+.pb-screen .pb-right h2 { color:var(--rail); border-bottom:1px solid #ffffff26; padding-bottom:14px; }
+.pb-screen .pb-stat { background:#171a32; border:1px solid #ffffff20; }
+.pb-screen .pb-stat b { color:var(--rail); }

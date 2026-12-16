@@ -1,3 +1,4 @@
+import { arenas } from '../pinball/arena';
 import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
@@ -80,7 +81,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
   const arrivals = arrivalsAll.slice(0, 100); // 경기 중 목록은 앞 100개만 (전체는 결과 화면)
 
   return (
-    <div className="pb-screen">
+    <div className="pb-screen" style={{ "--rail": arenas[mapId].light, "--arena": arenas[mapId].base } as React.CSSProperties}>
       <header className="race-header">
         <div className="race-title">🎱 핀볼 레이스 · {mapInfo(mapId).icon} {mapInfo(mapId).name}</div>
         <div className="race-clock">⏱ {tick.t.toFixed(2)}<small>s</small></div>

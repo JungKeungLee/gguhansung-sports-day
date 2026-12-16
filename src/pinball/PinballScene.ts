@@ -1,3 +1,4 @@
+import { drawArena } from './arena';
 // 핀볼 레이스 공통 씬 (Phaser 3 내장 Matter.js 물리). 맵별 장애물은 maps.ts 에서 생성
 // 구조: 넓은 출발 공간(동시 출발) → 분산 핀 → 맵(기존 좌표를 아래로 평행이동) → V자 깔때기·회전 막대 → 단일 결승 입구
 import Phaser from 'phaser';
@@ -282,15 +283,7 @@ export class PinballScene extends Phaser.Scene {
 
   // ───────────── 맵 ─────────────
   private drawBackdrop(): void {
-    const g = this.add.graphics().setDepth(-5);
-    // 마블 룰렛 계열의 절제된 무대: 검정 바탕 + 얇은 회색 트랙, 별도 색 띠·격자 없음.
-    g.fillStyle(this.theme.bgTop, 1).fillRect(0, this.startTop, W, H - this.startTop);
-    this.add.text(W / 2, this.startTop + 18, 'START', { fontFamily: 'Arial Black, sans-serif', fontSize: '19px', color: '#d6e0e6' }).setOrigin(0.5, 0);
-    const sq = 8;
-    for (let x = W / 2 - FIN_GAP / 2; x < W / 2 + FIN_GAP / 2; x += sq) {
-      for (let k = 0; k < 2; k++) g.fillStyle((((x - (W / 2 - FIN_GAP / 2)) / sq) + k) % 2 ? 0x111111 : 0xffffff).fillRect(x, FINISH_Y - sq + k * sq, sq, sq);
-    }
-    this.add.text(W / 2, FINISH_Y + 70, 'FINISH', { fontFamily: 'Arial Black, sans-serif', fontSize: '24px', color: '#e6edf2' }).setOrigin(0.5, 0);
+    drawArena(this, this.mapId, this.startTop, FINISH_Y, FIN_GAP);
   }
 
   private staticRect(x: number, y: number, w: number, h: number, angleDeg: number, color: number, restitution = this.phys.plate, noStatic = this.phys.staticFriction0): void {
@@ -308,7 +301,7 @@ export class PinballScene extends Phaser.Scene {
   private buildFinishGate(): void {
     layoutFinishGate((x, y, w, h, deg, kind) => this.staticRect(x, y, w, h, deg, this.theme[kind], 0.05, true),
       (x, y, railX, railY, len, thick) => this.addFinishFlipper(x, y, railX, railY, len, thick));
-    this.add.text(W / 2, FIN_TOP - 30, '▼ FINISH GATE', { fontFamily: 'Arial Black, sans-serif', fontSize: '14px', color: '#cdd8df' }).setOrigin(0.5).setDepth(1);
+    this.add.text(W / 2, FIN_TOP - 30, '▼  FINISH GATE  ▼', { fontFamily: 'Arial Black, sans-serif', fontSize: '18px', color: '#ffdb85', stroke: '#151326', strokeThickness: 4 }).setOrigin(0.5).setDepth(1);
   }
 
   private addFinishFlipper(x: number, y: number, railX: number, railY: number, len: number, thick: number): void {
