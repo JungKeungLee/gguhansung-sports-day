@@ -142,6 +142,7 @@ interface MatterBall extends Phaser.GameObjects.Image {
 interface BallState {
   spec: BallSpec;
   labelHalfWidth: number;
+  verticalAnchor?: { y: number; t: number };
   go: MatterBall;
   prevY: number;
   anchor: { x: number; y: number; t: number }; // 끼임 판단 기준점
@@ -868,9 +869,18 @@ export class PinballScene extends Phaser.Scene {
       // 끼임 감지·복구: 결승 깔때기 위쪽만. 결승 대기 구역에서는 줄이 멈췄을 때만 (줄 서서 기다리는 공은 건드리지 않음)
       if (b.record.finishTime === null && y < FIN_TOP - 40 && (y < QUEUE_TOP || queueStalled)) {
         const dx = x - b.anchor.x, dy = y - b.anchor.y;
-        if (dx * dx + dy * dy > STUCK_MOVE_PX * STUCK_MOVE_PX) {
+        // A ball can oscillate sideways or slide very slowly without leaving a shelf.
+        // Only check the last three above the queue, never bypass a finish obstacle.
+        let stalled = false;
+        if (this.racing.length <= 3 && y < QUEUE_TOP) {
+          const anchor = b.verticalAnchor;
+          if (!anchor || Math.abs(anchor.y - y) > 24) b.verticalAnchor = { y, t: this.elapsed };
+          else stalled = this.elapsed - anchor.t >= 6000;
+        } else b.verticalAnchor = undefined;
+        if (!stalled && dx * dx + dy * dy > STUCK_MOVE_PX * STUCK_MOVE_PX) {
           b.anchor.x = x; b.anchor.y = y; b.anchor.t = this.elapsed;
-        } else if (this.elapsed - b.anchor.t > STUCK_MS) {
+        } else if (stalled || this.elapsed - b.anchor.t > STUCK_MS) {
+          b.verticalAnchor = undefined;
           wake(b.go.body);
           // Repeated stalls get a bounded lift, never a free pass through the gate.
           const lift = NUDGE_SPEED + Math.min(3, b.record.unstuckCount) * 0.8;
