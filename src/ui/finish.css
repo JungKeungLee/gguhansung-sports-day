@@ -17,7 +17,8 @@
 .review-data {display:flex;flex-direction:column;justify-content:center;gap:16px;padding:28px 34px;min-width:0}
 .review-winner {background:radial-gradient(circle at 16% 48%,#ffb62e55,transparent 38%);min-height:158px;animation:champ .42s ease-out}
 .review-winner b {color:#ffe17b;font-size:24px}
-.review-winner strong {display:block;font-size:35px;overflow-wrap:anywhere;line-height:1.2;max-height:150px;overflow:auto}
+.review-winner > div:last-child {flex:1;min-width:0}
+.review-winner strong {display:block;font-size:35px;overflow-wrap:anywhere;line-height:1.2;max-height:4.8em;overflow:clip}
 .review-gap {justify-content:space-between;background:#273154;padding:12px 20px;border-radius:14px;font-size:24px}
 .review-gap strong {color:#ffdf76;font-size:48px}
 .review-gap small {font-size:26px;margin-left:5px}
