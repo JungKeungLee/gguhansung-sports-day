@@ -5,7 +5,7 @@ import { arenas } from '../pinball/arena';
 import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
-import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
+import { ballLabel, type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
 import { LARGE_FIELD_BALL_COUNT, PB_VIEW_H, PB_VIEW_W, PinballScene } from '../pinball/PinballScene';
 import { type MapId, mapInfo } from '../pinball/maps';
 import { pinballCue, sfx } from './sound';
@@ -140,18 +140,35 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
   const candidate = phase === 'ready' || tick.t === 0 ? undefined : board[0];
   const winner = candidate?.finishOrder && (mode === 'first' || phase === 'done');
   const watched = watch && board.find(b => b.id === watch);
-  const rows = useMemo(() => {
+  // Input order never changes. Search only when the query or roster changes.
+  const matches = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const matches = board.map((ball, index) => ({ ball, rank: index + 1 }))
-      .filter(row => !q || row.ball.label.toLowerCase().includes(q));
-    // Keep search targets stationary while their displayed ranks change.
-    if (q) matches.sort((a, b) => Number(a.ball.id.slice(5)) - Number(b.ball.id.slice(5)));
-    return matches;
-  }, [board, query]);
-  const pages = Math.max(1, Math.ceil(rows.length / 10));
+    return q ? balls.filter(b => ballLabel(b).toLowerCase().includes(q)) : null;
+  }, [balls, query]);
+  const total = matches?.length ?? board.length;
+  const pages = Math.max(1, Math.ceil(total / 10));
+  const rows = useMemo(() => {
+    const start = page * 10;
+    if (!matches) return board.slice(start, start + 10).map((ball, i) => ({ ball, rank: start + i + 1 }));
+    const visible = matches.slice(start, start + 10);
+    const ranks = new Map(visible.map(b => [b.id, -1]));
+    let remaining = visible.length;
+    for (let i = 0; i < board.length && remaining; i++) {
+      if (ranks.has(board[i].id)) { ranks.set(board[i].id, i); remaining--; }
+    }
+    return visible.flatMap(b => {
+      const i = ranks.get(b.id)!;
+      return i < 0 ? [] : [{ ball: board[i], rank: i + 1 }];
+    });
+  }, [board, matches, page]);
   const arrivals = useMemo(() => {
-    const done = board.filter(b => b.finishOrder !== null);
-    return mode === 'first' ? done.slice(-5).reverse() : done.slice(0, 5);
+    // Completed balls are contiguous at the front (first) or back (last).
+    const recent: LiveBall[] = [];
+    for (let i = 0; i < board.length && recent.length < 5; i++) {
+      const b = board[mode === 'first' ? board.length - 1 - i : i];
+      if (b.finishOrder !== null) recent.push(b);
+    }
+    return recent;
   }, [board, mode]);
 
   return (
@@ -230,9 +247,9 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
         </h2>
         <input type="search" aria-label="공 찾기" placeholder="닉네임으로 공 찾기" value={query}
           onChange={e => { setQuery(e.target.value); setPage(0); }} />
-        <p>{query.trim() ? `검색 결과 ${rows.length}개` : '공을 선택하면 카메라가 따라가요'}</p>
+        <p>{query.trim() ? `검색 결과 ${total}개` : '공을 선택하면 카메라가 따라가요'}</p>
         <ol className="pb-arrivals">
-          {rows.slice(page * 10, page * 10 + 10).map(({ ball: r, rank }) => (
+          {rows.map(({ ball: r, rank }) => (
             <li key={r.id}>
               <button disabled={r.finishOrder !== null} aria-pressed={watch === r.id}
                 onClick={() => follow(watch === r.id ? null : r.id)}>
