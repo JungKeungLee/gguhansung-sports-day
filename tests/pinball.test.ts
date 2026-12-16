@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_BALLS, type BallRecord, parseEntries, rankBalls } from '../src/pinball/entries';
 import { chooseGateEvent } from '../src/pinball/gateRules';
-import { mapPhysics } from '../src/pinball/maps';
+import { chaosOrder, mapPhysics } from '../src/pinball/maps';
+import { Rng } from '../src/game/rng';
 
 describe('핀볼 참가자 입력', () => {
   it('닉네임*개수 문법: 예시 → 총 8개, 공마다 고유 ID', () => {
@@ -171,11 +172,12 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
 });
 
 describe('기본 핀볼 회전체 배치', () => {
-  it('긴 경사판 없이 11개 십자 회전체와 안전한 핀 간격', async () => {
+  it('긴 경사판 없이 회전체 7개와 범퍼 5개 사이에 공이 지나갈 간격을 확보한다', async () => {
     const { buildPinballMap } = await import('../src/pinball/maps');
     const { Rng } = await import('../src/game/rng');
     const rotors: {x:number;y:number;len:number;w:number;arms:number}[] = [];
     const pins: {x:number;y:number}[] = [];
+    const bumpers: {x:number;y:number;r:number}[] = [];
     const plates: number[] = [];
     buildPinballMap('basic', {
       W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
@@ -183,9 +185,15 @@ describe('기본 핀볼 회전체 배치', () => {
       wallRotor: () => {},
       pin: (x,y) => { pins.push({x,y}); },
       rotor: (x,y,len,w,arms = 1) => { rotors.push({x,y,len,w,arms}); },
-      bumper: () => {}, portal: () => {},
+      bumper: (x,y,r=18) => bumpers.push({x,y,r}), portal: () => {},
     });
-    expect(rotors).toHaveLength(11);
+    expect(rotors).toHaveLength(7);
+    expect(bumpers).toHaveLength(5);
+    for (const b of bumpers) {
+      for (const p of pins) expect(Math.hypot(b.x-p.x,b.y-p.y)-b.r-7).toBeGreaterThan(32);
+      for (const r of rotors) expect(Math.hypot(b.x-r.x,b.y-r.y)-b.r-r.len/2).toBeGreaterThan(32);
+      for (const q of bumpers) if (q !== b) expect(Math.hypot(b.x-q.x,b.y-q.y)-b.r-q.r).toBeGreaterThan(32);
+    }
     expect(rotors.every(r => r.arms === 2)).toBe(true);
     expect(rotors.some(r => r.w < 0)).toBe(true);
     expect(rotors.some(r => r.w > 0)).toBe(true);
@@ -216,5 +224,60 @@ describe('결승 회전막대 안전 복귀', () => {
     expect(finishFlipVelocity(415,5232,335,5232,144,0)).not.toBeNull();
     expect(finishFlipVelocity(255,5232,335,5232,144,Math.PI)).toBeNull();
     expect(finishFlipVelocity(335+140*Math.cos(-0.5),5232+140*Math.sin(-0.5),335,5232,144,-0.7,-0.3)).not.toBeNull();
+  });
+});
+
+it('랜덤 맵은 같은 유형을 연달아 놓지 않고 포털 뒤에 출구 구간을 남긴다', () => {
+  for (let seed = 0; seed < 1000; seed++) {
+    const order = chaosOrder(new Rng(seed));
+    expect(order).toEqual(chaosOrder(new Rng(seed)));
+    expect([...order].sort()).toEqual(['fill', 'maze', 'maze', 'portal', 'rotor', 'rotor']);
+    expect(order.at(-1)).not.toBe('portal');
+    expect(order.some((kind, i) => kind === order[i - 1])).toBe(false);
+  }
+});
+
+describe('중계 순위', () => {
+  it('높이로 미완주 순위를 추정하고 완주 순서를 우선하며 원본 순서를 보존한다', async () => {
+    const { liveOrder } = await import('../src/pinball/live');
+    const make = (id: string, y: number, finishOrder: number | null = null) =>
+      ({ id, label: id, color: 1, y, finishOrder, progress: 0 });
+    const rows = [make('a', 90), make('b', 10, 2), make('c', 20, 1), make('d', 50)];
+    expect(liveOrder(rows, 'first').map(r => r.id)).toEqual(['c','b','a','d']);
+    expect(liveOrder(rows, 'last').map(r => r.id)).toEqual(['d','a','b','c']);
+    expect(rows.map(r => r.id)).toEqual(['a','b','c','d']);
+  });
+});
+
+it('미로 맵의 오른쪽 갈림길에서 핀과 범퍼 사이에 공 지름 이상의 공간을 남긴다', async () => {
+  const { buildPinballMap } = await import('../src/pinball/maps');
+  const pins: number[][] = [], bumpers: number[][] = [];
+  buildPinballMap('maze', {
+    W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
+    pin: (x, y, r = 7) => pins.push([x, y, r]),
+    bumper: (x, y, r = 18) => bumpers.push([x, y, r]),
+    rect() {}, wallRotor() {}, rotor() {}, portal() {},
+  });
+  expect(bumpers.length).toBeGreaterThan(0);
+  for (const [x, y, r] of bumpers) {
+    for (const [px, py, pr] of pins) {
+      expect(Math.hypot(px - x, py - y) - pr - r).toBeGreaterThan(26);
+    }
+  }
+});
+
+describe('핀볼 대규모 결과', () => {
+  it('1,500개 공의 순서가 모두 보존되고 마지막 공만 꼴등 모드에서 우승한다', async () => {
+    const { liveOrder } = await import('../src/pinball/live');
+    const { formatPinballCopy } = await import('../src/pinball/result');
+    const all = parseEntries('시청자*1500').balls.map((ball, i) => ({
+      ...ball, label: '시청자' + ball.ordinal, y: 0, progress: 100,
+      finishOrder: i + 1, finishTime: i / 10, unstuckCount: 0, portals: 0,
+    }));
+    const result = rankBalls(all, 'last');
+    expect(result.winner?.id).toBe(all.at(-1)?.id);
+    expect(liveOrder(all, 'last').map(b => b.id)).toEqual(result.rows.map(b => b.id));
+    expect(new Set(result.rows.map(r => r.id)).size).toBe(1500);
+    expect(formatPinballCopy(result, 'last', 1500)).toContain('1500등: 시청자 1번');
   });
 });

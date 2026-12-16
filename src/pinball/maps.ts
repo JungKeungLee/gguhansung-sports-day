@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '긴 경사로 없이 십자 풍차와 핀을 통과하는 빠른 마블 레이스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '십자 풍차와 범퍼 사이로 튕겨 내려가는 코스', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '순간이동 핀볼', icon: '🌌', desc: '포털에 빠진 공은 다른 곳으로 순간이동!', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -164,16 +164,12 @@ function shelf(api: MapApi, fromX: number, toX: number, yTop: number, deg: numbe
 // ───────────── 1. 기본 핀볼: 긴 경사판 없이 회전체와 핀으로 구성 ─────────────
 function buildBasic(api: MapApi): MapBuildResult {
   const { W } = api;
-  // 좌우 쌍과 중앙 십자 회전체를 번갈아 배치. 넓은 통과 공간 확보.
+  // 첫 구간과 마지막 구간에만 좌우 쌍을 두고 중간에는 범퍼를 배치한다.
   const rotors = [
     { x: W * 0.28, y: 760, len: 150, w: 1.2 },
     { x: W * 0.72, y: 760, len: 150, w: -1.4 },
     { x: W * 0.50, y: 1280, len: 180, w: 1.6 },
-    { x: W * 0.28, y: 1800, len: 160, w: -1.3 },
-    { x: W * 0.72, y: 1800, len: 160, w: 1.5 },
     { x: W * 0.50, y: 2320, len: 180, w: -1.7 },
-    { x: W * 0.28, y: 2840, len: 150, w: 1.4 },
-    { x: W * 0.72, y: 2840, len: 150, w: -1.2 },
     { x: W * 0.50, y: 3360, len: 180, w: 1.6 },
     { x: W * 0.28, y: 3880, len: 160, w: -1.5 },
     { x: W * 0.72, y: 3880, len: 160, w: 1.3 },
@@ -181,6 +177,14 @@ function buildBasic(api: MapApi): MapBuildResult {
   rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.w, 2, 12));
   // 회전 반경 밖에 공 지름과 핀 반경 이상 여유. 핀 줄은 기존보다 성기게.
   const zones = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 42 }));
+  const bumpers = [
+    { x: W * 0.5, y: 1720 }, { x: W * 0.32, y: 1840 }, { x: W * 0.68, y: 1840 },
+    { x: W * 0.36, y: 2840 }, { x: W * 0.64, y: 2840 },
+  ];
+  for (const { x, y } of bumpers) {
+    api.bumper(x, y, 20);
+    zones.push({ x, y, r: 64 });
+  }
   pinField(api, 400, 4360, { step: 100, zones, deflect: true });
   return {};
 }
@@ -191,17 +195,18 @@ function buildMaze(api: MapApi): MapBuildResult {
   // 1구역: 가운데 칸막이로 좌(긴 지그재그)·우(핀+범퍼, 빠름) 갈림길
   api.pin(400, 585, 12);
   api.rect(400, 1125, 16, 1060, 0);
-  [[680, 'wall'], [840, 'div'], [1000, 'wall'], [1160, 'div'], [1320, 'wall'], [1480, 'div']].forEach(([y, from]) => {
-    if (from === 'wall') shelf(api, 40, 322, y as number, 18); else shelf(api, 392, 110, y as number, -18);
+  [[680, 'wall'], [920, 'div'], [1160, 'wall'], [1400, 'div']].forEach(([y, from]) => {
+    if (from === 'wall') shelf(api, 40, 295, y as number, 18); else shelf(api, 392, 137, y as number, -18);
   });
   const bumpers = [{ x: 584, y: 1020, r: 18 }, { x: 520, y: 1380, r: 18 }];
   bumpers.forEach((b) => api.bumper(b.x, b.y, b.r));
-  // 오른쪽(빠른 길)도 짧은 지그재그 2단 → 좌우 이동 추가 (왼쪽 6단보다 짧은 경로 유지)
+  // 오른쪽(빠른 길)도 짧은 지그재그 2단 → 좌우 이동 추가 (왼쪽 4단보다 짧은 경로 유지)
   const rz = [shelf(api, 760, 520, 820, -15), shelf(api, 408, 640, 1180, 15)];
+  const bumperZones = bumpers.map(b => ({ ...b, r: 56 }));
   let row = 0;
   for (let y = 660; y <= 1620; y += 80, row++) {
     const xs = row % 2 ? [488, 552, 616, 680] : [456, 520, 584, 648, 712];
-    for (const x of xs) if (!inZones(bumpers.map((b) => ({ ...b, r: 44 })), x, y) && !inRects(rz, x, y)) api.pin(x, y);
+    for (const x of xs) if (!inZones(bumperZones, x, y) && !inRects(rz, x, y)) api.pin(x, y);
   }
   // 합류: 양쪽 벽에서 가운데로 모으는 판 (가운데 통로 200px)
   shelf(api, 40, 300, 1760, 16);
@@ -216,20 +221,21 @@ function buildMaze(api: MapApi): MapBuildResult {
   // 마지막: 세 갈래가 지그재그로 엇갈려 합류
   const fz = [shelf(api, 40, 330, 2660, 14), shelf(api, 760, 470, 2760, -14)];
   pinField(api, 2720, 2860, { rects: fz, deflect: true });
-  // ── 확장 구간: 두 번째 좌우 갈림길 (좌 지그재그 5단 / 우 핀+범퍼) → 합류 → 엇갈림 ──
+  // ── 확장 구간: 두 번째 좌우 갈림길 (좌 지그재그 3단 / 우 핀+범퍼) → 합류 → 엇갈림 ──
   pinField(api, 2940, 2940);
   api.pin(400, 3040, 12);
   api.rect(400, 3500, 16, 880, 0);
-  [[3120, 'wall'], [3280, 'div'], [3440, 'wall'], [3600, 'div'], [3760, 'wall']].forEach(([y, from]) => {
-    if (from === 'wall') shelf(api, 40, 322, y as number, 18); else shelf(api, 392, 110, y as number, -18);
+  [[3120, 'wall'], [3440, 'div'], [3760, 'wall']].forEach(([y, from]) => {
+    if (from === 'wall') shelf(api, 40, 295, y as number, 18); else shelf(api, 392, 137, y as number, -18);
   });
   const xb = [{ x: 584, y: 3300, r: 18 }, { x: 520, y: 3650, r: 18 }];
   xb.forEach((b) => api.bumper(b.x, b.y, b.r));
   const xrz = [shelf(api, 760, 520, 3200, -15), shelf(api, 408, 640, 3560, 15)];
+  const exitZones = xb.map(b => ({ ...b, r: 56 }));
   row = 0;
   for (let y = 3100; y <= 3900; y += 80, row++) {
     const xs = row % 2 ? [488, 552, 616, 680] : [456, 520, 584, 648, 712];
-    for (const x of xs) if (!inZones(xb.map((b) => ({ ...b, r: 44 })), x, y) && !inRects(xrz, x, y)) api.pin(x, y);
+    for (const x of xs) if (!inZones(exitZones, x, y) && !inRects(xrz, x, y)) api.pin(x, y);
   }
   shelf(api, 40, 300, 4020, 16); shelf(api, 760, 500, 4020, -16);
   const xfz = [shelf(api, 40, 330, 4160, 14), shelf(api, 760, 470, 4250, -14)];
@@ -361,20 +367,30 @@ const portalPattern = (exitSlot: number): Pattern => (api, y0, y1) => {
   pinField(api, y0 + 90, y1 - 40, { zones: [{ x: ax, y: ay, r: 70 }], deflect: true });
 };
 
+// 회전과 미로는 각각 다른 패턴을 두 번, 포털과 분산 구간은 한 번씩 배치한다.
+export function chaosOrder(rng: Rng) {
+  const kinds = ['rotor', 'portal', 'maze', 'fill', 'maze', 'rotor'];
+  for (let attempt=0; attempt<24; attempt++) {
+    for (let i=kinds.length-1; i>0; i--) {
+      const j=rng.int(i+1);
+      [kinds[i], kinds[j]]=[kinds[j], kinds[i]];
+    }
+    if (kinds.at(-1)!=='portal' && kinds.every((k,i)=>k!==kinds[i-1])) return kinds;
+  }
+  return ['maze','rotor','portal','maze','fill','rotor'];
+}
+
 function buildChaos(api: MapApi): MapBuildResult {
   const { rng } = api;
-  const pick = <T>(xs: T[]) => xs[rng.int(xs.length)];
-  // 6구간에 [회전체, 포털, 미로형, 채움, 미로형, 회전체] → 매 판 모든 요소가 등장. 포털은 마지막 구간 제외(출구가 아래 구간)
-  const kinds = ['rotor', 'portal', 'maze', 'fill', 'maze', 'rotor'];
-  const last = kinds.length - 1;
-  for (let i = last; i > 0; i--) { const j = rng.int(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  if (kinds[last] === 'portal') { const j = rng.int(last); [kinds[last], kinds[j]] = [kinds[j], kinds[last]]; }
-  kinds.forEach((k, i) => {
+  const rotors = [P_ROTOR_PAIR, P_ROTOR_BAR];
+  const mazes = [P_SPLIT, P_ZIGZAG, P_VSPLIT, P_ZIGZAG3];
+  const take = (pool: Pattern[]) => pool.splice(rng.int(pool.length),1)[0];
+  chaosOrder(rng).forEach((k, i) => {
     const [y0, y1] = SLOTS[i];
-    const p: Pattern = k === 'rotor' ? pick([P_ROTOR_PAIR, P_ROTOR_BAR])
-      : k === 'maze' ? pick([P_SPLIT, P_ZIGZAG, P_VSPLIT, P_ZIGZAG3])
-        : k === 'fill' ? pick([P_PINS, P_BUMPERS])
-          : portalPattern(Math.min(last, i + 1 + rng.int(2)));
+    const p = k === 'rotor' ? take(rotors)
+      : k === 'maze' ? take(mazes)
+        : k === 'fill' ? rng.pick([P_PINS, P_BUMPERS])
+          : portalPattern(Math.min(SLOTS.length-1, i + 1 + rng.int(2)));
     p(api, y0, y1, i);
   });
   pinField(api, 4230, 4390, { deflect: true }); // 결승 직전 두 줄

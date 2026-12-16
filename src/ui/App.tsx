@@ -32,7 +32,7 @@ type Screen =
   | { kind: 'ladder' }
   | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
-  | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; keepOrder?: boolean; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'select' }
   | { kind: 'race'; lineup: CharId[]; seed: number; key: number }
@@ -111,10 +111,10 @@ export function App() {
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
           <PinballSetup {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
-            onStart={(balls, keepOrder) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), keepOrder, collectedAtStart: soopEntries.participants })} />
+            onStart={(balls) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), collectedAtStart: soopEntries.participants })} />
         )}
         {screen.kind === 'pinball' && (
-          <PinballScreen key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} keepOrder={screen.keepOrder} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
+          <PinballScreen key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
             onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, records, collectedAtStart: screen.collectedAtStart })} />
         )}
         {screen.kind === 'pbResult' && (

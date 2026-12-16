@@ -28,7 +28,7 @@ export const MAP_EVENTS: Record<MapId, EventKind[]> = {
   chaos: EVENT_KINDS,
 };
 export const EVENT_GAP_MS: [number, number] = [12000, 20000]; // 시작 후·이전 이벤트 종료 후 다음 발생까지
-const DUR: Record<EventKind, number> = { bomb: 1400, blackhole: 4500, jump: 6000, boost: 5000, magnet: 4500, hammer: 7000, warp: 6000, gust: 4500 };
+const DUR: Record<EventKind, number> = { bomb: 1400, blackhole: 3200, jump: 4200, boost: 5000, magnet: 3200, hammer: 4800, warp: 6000, gust: 4500 };
 // 영향 범위 (반지름 또는 반폭·반높이)
 const BOMB_R = 150, BOMB_WARN = 700, HOLE_R = 170, MAG_R = 190, WARP_R = 24;
 const HAM_A = 105, HAM_W = 30, HAM_H = 90, HAM_OMEGA = 3.6; // 망치: 진폭·크기·각속도(rad/s) → 최대 약 6px/스텝
@@ -76,6 +76,7 @@ function rectBox(s: { x: number; y: number; w: number; h: number; deg: number },
 export class PinballEvents {
   private ev: Active | null = null;
   private nextAt: number;
+  private warned = false;
   private ready = new Map<string, number>(); // 공별 재발동 대기 (게임 시간)
   private g: Phaser.GameObjects.Graphics;
   private banner: Phaser.GameObjects.Text;
@@ -96,7 +97,17 @@ export class PinballEvents {
   /** 고정 스텝마다 1회 (now: 게임 시간 ms) */
   tick(now: number): void {
     const e = this.ev;
-    if (!e) { if (now >= this.nextAt) this.spawn(now); return; }
+    if (!e) {
+      if (!this.warned && now >= this.nextAt - 1400 && this.h.balls.some(b =>
+          !b.removed && b.go.y > this.h.yMin - 200 && b.go.y < this.h.yMax)) {
+        this.warned = true;
+        this.h.scene.tweens.killTweensOf(this.banner);
+        this.banner.setText('⚠ 돌발 이벤트 예고').setColor('#ffdc90').setAlpha(1);
+        this.h.scene.tweens.add({ targets: this.banner, alpha: 0, delay: 650, duration: 240 });
+      }
+      if (now >= this.nextAt) this.spawn(now);
+      return;
+    }
     if (now >= e.end) { this.finish(now); return; }
     e.blastNow = false;
     if (e.kind === 'bomb' && !e.fired && now - e.t0 >= BOMB_WARN) { e.fired = e.blastNow = true; this.blastFx(e); }
@@ -186,6 +197,13 @@ export class PinballEvents {
         break;
       case 'blackhole':
         g.fillStyle(c, 0.12).fillCircle(e.x, e.y, HOLE_R).fillStyle(0x12001f, 0.95).fillCircle(e.x, e.y, 26);
+        for (let i = 0; i < 18; i++) {
+          const phase = (t * 0.85 + i / 18) % 1;
+          const angle = i * 2.4 - phase * 3;
+          const radius = HOLE_R * (1 - phase) + 6;
+          g.fillStyle(0xe9deff, 0.3 + phase * 0.65)
+            .fillCircle(e.x + Math.cos(angle) * radius, e.y + Math.sin(angle) * radius, 1 + phase * 3);
+        }
         for (let i = 0; i < 3; i++) {
           const r = 45 + i * 35, s = -t * (3 - i * 0.6) + i;
           g.lineStyle(5 - i, c, 0.9 - i * 0.2).beginPath().arc(e.x, e.y, r, s, s + 4).strokePath();
@@ -255,6 +273,12 @@ export class PinballEvents {
     // 개발용 ?pbev 강제 테스트는 기존처럼 우선한다.
     const pool = this.forced ? [this.forced] : this.kinds.filter((kind) => canSpawnHazard(kind, this.h.hasCompletedGateBlast()));
     for (let i = pool.length - 1; i > 0; i--) { const j = this.h.rng.int(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    // 직전 이벤트는 다른 종류를 배치할 공간이 없을 때만 다시 사용한다.
+    const previous = this.stats.log.at(-1)?.kind;
+    if (pool.length > 1 && previous && pool.includes(previous)) {
+      pool.splice(pool.indexOf(previous), 1);
+      pool.push(previous);
+    }
     for (const kind of pool) {
       const spot = this.place(kind);
       if (spot) { this.begin(kind, spot.x, spot.y, now); return; }
@@ -349,6 +373,7 @@ export class PinballEvents {
     this.g.clear();
     this.ev = null;
     this.ready.clear();
+    this.warned = false;
     this.nextAt = now + this.h.rng.range(EVENT_GAP_MS[0], EVENT_GAP_MS[1]);
   }
 

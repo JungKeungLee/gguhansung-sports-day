@@ -1,21 +1,20 @@
-// 핀볼 구슬 고유 스킬 5종: 공마다 1개 무작위 고정, 게임 시간 기준 10초마다 자동 발동 (사용자 조작 없음)
+// 핀볼 구슬 고유 스킬 4종: 공마다 1개 무작위 고정, 게임 시간 기준 10초마다 자동 발동 (사용자 조작 없음)
 // - 전용 난수(배정·발동) → 기존 물리·랜덤 이벤트 난수 흐름과 분리
 // - 별도 타이머 없음: 씬의 고정 스텝 공 반복문에서 공마다 step() 호출
 // - 결승 깔때기·회전 막대·입구·판정 통로(noSkillY 아래)에서는 발동 안 함, 휴면 공은 그 회차 건너뜀(깨우지 않음)
 import Phaser from 'phaser';
 import { Rng } from '../game/rng';
 
-export type SkillKind = 'boost' | 'shield' | 'dash' | 'rewind' | 'push'; // 방향 전환(swerve)은 제거 → 결승 입구 역전 이벤트로 대체
-export const SKILL_KINDS: SkillKind[] = ['boost', 'shield', 'dash', 'rewind', 'push'];
+export type SkillKind = 'boost' | 'shield' | 'rewind' | 'push'; // 방향 전환(swerve)은 제거 → 결승 입구 역전 이벤트로 대체
+export const SKILL_KINDS: SkillKind[] = ['boost', 'shield', 'rewind', 'push'];
 export const SKILL_INFO: Record<SkillKind, { label: string; color: number }> = {
   boost: { label: '급가속', color: 0xffd23f },
   shield: { label: '충격 보호', color: 0x4fc3f7 },
-  dash: { label: '중력 돌진', color: 0xff4d4d },
   rewind: { label: '역주행', color: 0xb36bff },
   push: { label: '밀쳐내기', color: 0xff9f1c },
 };
 export const SKILL_COOLDOWN = 10000;   // 재사용 대기 (게임 시간 ms)
-const DUR: Record<SkillKind, number> = { boost: 2000, shield: 2000, dash: 500, rewind: 0, push: 0 };
+const DUR: Record<SkillKind, number> = { boost: 1500, shield: 2000, rewind: 0, push: 0 };
 // 밀쳐내기 충격파: 반지름 85→95, 힘 (1 + 2.5·근접도) → (1.4 + 3.5·근접도) (+40%), 속도 상한 8→11
 // 상한 11px/스텝 < 공 지름+가장 얇은 판(26+8) → 벽·판 관통 없음 (기존 폭탄 이벤트 상한 13과 같은 범위)
 const PUSH_R = 95, PUSH_BASE = 1.4, PUSH_GAIN = 3.5, PUSH_CAP = 11, PUSH_JITTER = 0.3; // 방향 흔들림(rad): 한 방향으로만 밀리지 않고 퍼지게
@@ -99,8 +98,7 @@ export class PinballSkills {
     // 지속 효과
     if (s.until > now) {
       const v = b.go.body.velocity;
-      if (s.kind === 'boost' && v.y < 9) this.set(b, v.x, Math.min(9, v.y + 0.25), 9);
-      else if (s.kind === 'dash' && v.y < 12) this.set(b, v.x, Math.min(12, v.y + 0.8), 12);
+      if (s.kind === 'boost' && v.y < 9) this.set(b, v.x, Math.min(9, v.y + 0.38), 9);
     }
     if (now < s.next) return;
     // 발동 시점: 휴면·결승 구역이면 이번 회차 건너뜀(쿨타임 위상 유지)
@@ -117,7 +115,7 @@ export class PinballSkills {
     const s = b.skill, v = b.go.body.velocity;
     s.until = now + DUR[s.kind];
     this.stats.fired[s.kind] = (this.stats.fired[s.kind] ?? 0) + 1;
-    if (s.kind === 'rewind') this.set(b, v.x * 0.5, -this.rng.range(10.5, 13.9), 14); // 상승 약 200~350px (중력 0.28px/스텝²)
+    if (s.kind === 'rewind') this.set(b, v.x * 0.5, -this.rng.range(8, 10.5), 14); // 상승 약 110~200px (중력 0.28px/스텝²)
     if (s.kind === 'push') {
       const R2 = PUSH_R * PUSH_R;
       for (let k = Math.floor((y - PUSH_R) / 100); k <= Math.floor((y + PUSH_R) / 100); k++) {
@@ -157,7 +155,6 @@ export class PinballSkills {
       switch (f.kind) {
         case 'boost': for (const dx of [-7, 0, 7]) g.lineStyle(2, c, a).lineBetween(x + dx, y - R - 4, x + dx, y - R - 16); break;
         case 'shield': g.lineStyle(3, c, 0.4 + 0.5 * a).strokeCircle(x, y, R + 5).fillStyle(c, 0.12).fillCircle(x, y, R + 5); break;
-        case 'dash': g.fillStyle(c, a).fillTriangle(x - 8, y + R + 3, x + 8, y + R + 3, x, y + R + 15); break;
         case 'rewind': g.lineStyle(3, c, a).lineBetween(x - 8, y + R + 6 + p * 10, x, y + R - 2 + p * 10).lineBetween(x, y + R - 2 + p * 10, x + 8, y + R + 6 + p * 10); break;
         case 'push': { // 충격파: 채운 원 + 두꺼운 고리 + 뒤따르는 고리 + 방사선 8줄
           const e = 1 - (1 - p) * (1 - p), rr = R + (PUSH_R - R) * e; // 빠르게 퍼졌다가 감속
