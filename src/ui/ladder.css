@@ -17,8 +17,6 @@
 .ld-mini .ld-route,.ld-mini .ld-switch {stroke:#ffda6d;stroke-width:5;filter:drop-shadow(0 0 4px #ffa633)}
 .ld-mini .ld-switch {stroke:white;stroke-width:9}
 .ld-stage .ladder-round {background:linear-gradient(#300c18f5,#160710f5);border-color:#ae7043;padding:10px 24px 8px;box-shadow:inset 0 0 0 5px #270a12,0 15px 40px #09010988;flex:1;min-height:0;display:flex;flex-direction:column}
-.ld-portraits img {width:76px;height:76px;justify-self:center;filter:drop-shadow(0 1px 6px #ffbd622e)}
-.ld-portraits img.ld-active {filter:drop-shadow(0 0 7px #ffbe3c)}
 .ld-stage .ladder-player,.ld-stage .ladder-result {font-size:22px;padding:10px 5px;background:#421724;border-color:#98575a}
 .ld-stage .ladder-player.selected,.ld-stage .ladder-result.selected {background:#652919;border-color:#ffd581;box-shadow:0 0 14px #ff8c2255}
 .ld-stage .ladder-board-wrap {flex:1;min-height:0;background:radial-gradient(ellipse,#4c1d31,#190813)}
@@ -26,7 +24,7 @@
 .ld-motion {pointer-events:none;filter:drop-shadow(0 0 6px #ffb649)}
 .ld-stage .ladder-curtain {background-size:100% 100%;border-color:#e9ad5c;border-radius:9px}
 .ld-stage .ladder-curtain span {padding:14px 32px;border:1px solid #f9bd61;background:#260613df;box-shadow:0 4px 24px #1b000a99;border-radius:50px;color:#ffdf98;font-size:25px}
-.ld-stage .ladder-board path {stroke:#d8aa77;stroke-width:3}
+.ld-stage .ladder-board path {stroke:#d8aa77;stroke-width:2.4}
 .ld-stage .ladder-board .ladder-trace {stroke:#fff8b5;stroke-width:6;filter:drop-shadow(0 0 5px #ff8b0c)}
 .ld-stage .ladder-status {margin-top:9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:22px}
 .ld-stage .ladder-footer .btn {padding:14px 30px}

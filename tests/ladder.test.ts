@@ -20,6 +20,7 @@ describe('사다리타기', () => {
       for (let seed = 0; seed < 8; seed++) {
         const rungs = makeLadder(count, seed);
         expect(rungs.every(left => left >= 0 && left < count - 1)).toBe(true);
+        expect(rungs.length).toBeGreaterThanOrEqual(count <= 3 ? 18 : 3 * (count - 1));
         expect(new Set(rungs).size).toBe(count - 1);
         const resolved = Array.from({ length: count }, (_, start) => walkLadder(start, rungs).end);
         expect([...resolved].sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i));
