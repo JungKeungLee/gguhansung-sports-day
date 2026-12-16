@@ -1,3 +1,7 @@
+import { CHARACTERS } from '../game/characters';
+import { assetUrl } from '../game/images';
+import { sfx } from './sound';
+import './ladder.css';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { randomSeed } from '../game/rng';
 import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
@@ -5,8 +9,8 @@ import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
-const TRACE_MS = 950;
-const TWIST_TRACE_MS = 950;
+const TRACE_MS = 1600;
+const TWIST_TRACE_MS = 1250;
 const CURTAIN_MS = 650;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
@@ -17,6 +21,43 @@ const twistLabels: Record<LadderTwist, string> = {
   redirect: '반전! 가로줄이 옆으로 이동했어요.',
 };
 
+function portrait(index: number) {
+  const member = CHARACTERS[index];
+  return assetUrl(member ? 'portraits/' + member.id + '.webp' : 'characters/guest' + index + '_run.webp');
+}
+
+const demos = [
+  { label: '가로줄 추가', before: '', after: 'M16 47H50', route: 'V47H16V78', end: 16 },
+  { label: '가로줄 삭제', before: 'M16 47H50', after: '', route: 'V63H84V78', end: 84 },
+  { label: '가로줄 이동', before: 'M16 47H50', after: 'M50 47H84', route: 'V47H84V63H50V78', end: 50 },
+  { label: '직선 전환', before: 'M16 47H50 M50 63H84', after: '', route: 'V78', end: 50 },
+];
+
+function ModePreview({ wild }: { wild: boolean }) {
+  const [step, setStep] = useState(0);
+  useEffect(() => {
+    if (!wild) return;
+    const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const id = window.setInterval(() => {
+      if (!motion.matches && !document.hidden) setStep(i => (i+1) % demos.length);
+    }, 3000);
+    return () => window.clearInterval(id);
+  }, [wild]);
+  const demo = demos[step];
+  return <span className="ld-example" aria-hidden="true">
+    <svg key={step} className="ld-mini" viewBox="0 0 100 86">
+      <path d="M16 8V78 M50 8V78 M84 8V78 M16 28H50" />
+      {(!wild || step !== 3) && <path d="M50 63H84"/>}
+      {wild && demo.before && <path className="ld-before" d={demo.before}/>}
+      {wild && demo.after && <path className="ld-switch" d={demo.after} />}
+      <path className="ld-route" pathLength="140" d={'M16 8V28H50' + (wild ? demo.route : 'V63H84V78')} />
+      <circle cx="16" cy="8" r="6" fill="#fff3b8"/>
+      <circle cx={wild ? demo.end : 84} cy="78" r="6" fill="#ffbb49"/>
+    </svg>
+    {wild && <b>{demo.label}</b>}
+  </span>;
+}
+
 export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [count, setCount] = useState(4);
   const [names, setNames] = useState(emptyDraft);
@@ -24,6 +65,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [rungs, setRungs] = useState<(number | null)[] | null>(null);
   const [twistMode, setTwistMode] = useState(false);
   const [twist, setTwist] = useState<LadderTwist | null>(null);
+  const [previous, setPrevious] = useState<(number | null)[]>([]);
   const [segment, setSegment] = useState<'whole' | 'upper' | 'lower'>('whole');
   const [curtain, setCurtain] = useState<'closed' | 'lifting' | 'open'>('closed');
   const [visited, setVisited] = useState<number[]>([]);
@@ -56,6 +98,11 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     return `M ${columnX(start)} ${startY} ${turns.map(turn => `V ${rungY(turn.row)} H ${columnX(turn.to)}`).join(' ')} V ${endY}`;
   }
 
+  const motionPath = active === null || !moving || !path ? null :
+    upper && lower ? tracePath(upper.end, middleY, BOARD_HEIGHT, lower.turns) :
+    upper ? tracePath(active, 0, middleY, upper.turns) :
+    tracePath(active, 0, BOARD_HEIGHT, path.turns);
+
   function cancelTimer() {
     if (timer.current !== null) clearTimeout(timer.current);
     timer.current = null;
@@ -84,6 +131,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       timer.current = null;
       setMoving(false);
       setVisited(next);
+      sfx.finish();
       if (curtain === 'closed' && next.length === count) openCurtain();
     };
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -91,7 +139,9 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       setTwist(null);
       const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited);
       const apply = () => {
+        setPrevious(rungs);
         setTwist(kind);
+        sfx.skill();
         setRungs(changed);
       };
       if (reduced) {
@@ -137,26 +187,39 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   }
 
   return (
-    <main className="ladder-screen">
-      <button type="button" className="btn ghost ladder-twist-button" disabled={rungs !== null}
-        aria-pressed={twistMode} onClick={() => setTwistMode(!twistMode)}>{twistMode ? '반전 모드' : '반전'}</button>
+    <main className="ladder-screen ld-stage" style={{backgroundImage: `linear-gradient(#22000a66,#17030ac9),url("${assetUrl('lobby/5.webp')}")`}}>
       <header className="ladder-header">
-        <h1>사다리타기</h1>
-        <p>{!rungs ? '위에는 참가자 이름, 아래에는 결과를 입력한 뒤 사다리를 시작하세요.'
-          : twistMode ? '참가자를 한 명씩 눌러 주세요. 도착한 칸은 확정돼요.'
-            : revealed ? '참가자를 누르면 도착 경로를 다시 볼 수 있어요.'
-              : '참가자를 차례로 눌러 이동하거나, 전체 결과를 바로 공개할 수 있어요.'}</p>
+        <h1>{rungs ? twistMode ? '대환장 사다리' : '일반 사다리' : '사다리타기'}</h1>
+        {twist && moving ? <p className="ld-burst">{twistLabels[twist]}</p> : <p>{!rungs ? '모드를 고르고 위에는 이름, 아래에는 결과를 입력하세요.'
+          : twistMode ? '한 명씩 선택하세요. 먼저 도착한 사람의 결과는 바뀌지 않아요.'
+            : revealed ? '참가자를 누르면 이동 경로를 다시 볼 수 있어요.'
+              : '참가자를 차례로 누르거나 전체 결과를 바로 공개하세요.'}</p>}
       </header>
 
-      <div className="ladder-count" role="group" aria-label="사다리 칸 수">
+      {!rungs && <div className="ld-modes" role="group" aria-label="게임 모드">
+        {[false,true].map(wild => <button type="button" key={String(wild)} aria-pressed={twistMode === wild}
+          className={wild ? 'ld-wild' : ''} onClick={() => setTwistMode(wild)}>
+          <ModePreview wild={wild}/>
+          <span><strong>{wild ? '대환장 사다리' : '일반 사다리'}</strong>
+            {wild && <em>추천</em>}
+            <small>{wild ? '내려가는 도중 가로줄이 바뀌어요!' : '처음 정해진 길을 따라가요.'}</small>
+          </span>
+          <i aria-hidden="true">{twistMode === wild ? '✓' : ''}</i>
+        </button>)}
+      </div>}
+
+      <div className="ladder-count" role="group" aria-label="참가 인원">
         <button type="button" className="btn ghost" aria-label="칸 수 줄이기"
           disabled={rungs !== null || count <= MIN_LADDER_ENTRIES} onClick={() => setCount(count - 1)}>−</button>
-        <output aria-live="polite">{count}칸</output>
+        <output aria-live="polite">{count}명</output>
         <button type="button" className="btn ghost" aria-label="칸 수 늘리기"
           disabled={rungs !== null || count >= MAX_LADDER_ENTRIES} onClick={() => setCount(count + 1)}>+</button>
       </div>
 
       <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-trace-time': (segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms', '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
+        <div className="ladder-labels ld-portraits" aria-hidden="true">
+          {columns.map((_, i) => <img key={i} src={portrait(i)} alt="" className={active === i ? 'ld-active' : ''}/>)}
+        </div>
         <div className="ladder-labels">
           {columns.map((name, index) => {
             const label = name.trim() || defaultName(index);
@@ -165,7 +228,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
                 title={label} aria-pressed={active === index} disabled={moving || curtain === 'lifting' || (twistMode && visited.includes(index))} onClick={() => selectPlayer(index)}>{label}</button>
             );
             return (
-              <input className="ladder-player" key={index} aria-label={`${defaultName(index)} 이름`} placeholder={defaultName(index)}
+              <input autoComplete="off" className="ladder-player" key={index} aria-label={`${defaultName(index)} 이름`} placeholder={defaultName(index)}
                 value={name} onChange={event => setNames(current => current.map((entry, i) => i === index ? event.target.value : entry))} spellCheck={false} />
             );
           })}
@@ -175,6 +238,15 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           <svg className="ladder-board" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
             {columns.map((_, index) => <path key={index} d={`M ${columnX(index)} 0 V ${BOARD_HEIGHT}`} />)}
             {curtain !== 'closed' && rungs?.map((left, row) => left !== null && <path key={row} d={`M ${columnX(left)} ${rungY(row)} H ${columnX(left + 1)}`} />)}
+            {twist && moving && previous.map((old, row) => {
+              const next = rungs?.[row];
+              if (old === next) return null;
+              const line = (col: number) => `M ${columnX(col)} ${rungY(row)} H ${columnX(col+1)}`;
+              return <g key={row}>
+                {old !== null && <path className="ld-removed" d={line(old)}/>}
+                {next != null && <path className="ld-added" d={line(next)}/>}
+              </g>;
+            })}
             {active !== null && segment === 'whole' && path && (
               <path className={`ladder-trace${moving ? ' moving' : ''}`} key={active} pathLength={1}
                 d={tracePath(active, 0, BOARD_HEIGHT, path.turns)} />
@@ -189,16 +261,24 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             )}
           </svg>
           {!revealed && (
-            <div className={`ladder-curtain${curtain === 'lifting' ? ' lifting' : ''}`} aria-label="사다리 가림막">
-              <span>{rungs ? '공개 대기' : '입력 대기'}</span>
+            <div style={{backgroundImage: `url("${assetUrl('ladder/velvet.webp')}")`}} className={`ladder-curtain${curtain === 'lifting' ? ' lifting' : ''}`} aria-label="사다리 가림막">
+              {!moving && <span>{rungs ? '모두 도착하면 커튼이 열려요' : twistMode ? '가로줄 추가 · 삭제 · 이동 · 직선 전환' : '이름과 결과를 입력해 주세요'}</span>}
             </div>
           )}
+          {motionPath && active !== null && <svg key={segment} className="ld-motion" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
+            {!revealed && <path className="ladder-trace moving" d={motionPath} pathLength={1}/>}
+            <g>
+              <image href={portrait(active)} x="-23" y="-32" width="46" height="64" preserveAspectRatio="none"/>
+              <animateMotion dur={(segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms'} path={motionPath} fill="freeze"/>
+            </g>
+          </svg>}
+
         </div>
 
         <div className="ladder-labels">
           {results.slice(0, count).map((value, index) => {
             if (!rungs) return (
-              <input className="ladder-player" key={index} aria-label={`결과 ${index + 1}`} placeholder={`결과 ${index + 1}`}
+              <input autoComplete="off" className="ladder-player" key={index} aria-label={`결과 ${index + 1}`} placeholder={`결과 ${index + 1}`}
                 value={value} onChange={event => setResults(current => current.map((entry, i) => i === index ? event.target.value : entry))} spellCheck={false} />
             );
             const label = revealed ? resultLabel(index) : '미공개';
@@ -209,12 +289,12 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         </div>
         <p className="ladder-status" aria-live="polite">
           {twist && moving
-            ? twistLabels[twist]
+            ? '초록색은 새로 생긴 길, 붉은 점선은 사라진 길이에요.'
             : revealed
             ? path && active !== null && !moving
               ? `${names[active].trim() || defaultName(active)} → ${resultLabel(path.end)}`
               : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
-            : rungs ? `이동 완료 ${visited.length} / ${count}` : ''}
+            : rungs ? `이동 완료 ${visited.length} / ${count}` : '빈칸은 참가자 번호와 결과 번호로 채워져요.'}
         </p>
       </section>
 
@@ -227,14 +307,14 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             {!twistMode && <button type="button" className="btn big" onClick={openCurtain} disabled={curtain !== 'closed'}>전체 결과 공개</button>}
           </div>
         ) : (
-          <button type="button" className="btn primary big" onClick={start}>사다리 시작</button>
+          <button type="button" className="btn primary big" onClick={start}>{twistMode ? '대환장 사다리 시작' : '일반 사다리 시작'} ▶</button>
         )}
       </footer>
 
       {completed && rungs && (
         <dialog className="ladder-summary" ref={summary} aria-labelledby="ladder-summary-title">
           <header>
-            <h2 id="ladder-summary-title">반전 모드 최종 결과</h2>
+            <h2 id="ladder-summary-title">대환장 사다리 최종 결과</h2>
             <button type="button" className="btn ghost" onClick={() => summary.current?.close()}>사다리 보기</button>
           </header>
           <table>
