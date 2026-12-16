@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
 import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
@@ -12,7 +12,7 @@ import { PinballMapPreview } from './PinballMapPreview';
 export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
   text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
-  mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[], keepOrder: boolean) => void; onHome: () => void;
+  mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
   const members = useMemo(() => memberLines(picks), [picks]);
   const { parsed, manualBalls, visibleText, editNames } = useSoopBallInput(members, text, onText, soopEntries, setSoopEntries);
@@ -22,23 +22,12 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
   const setPick = (id: CharId, patch: Partial<{ on: boolean; count: string }>) =>
     onPicks({ ...picks, [id]: { on: false, count: '1', ...picks[id], ...patch } });
   const ok = parsed.errors.length === 0 && parsed.balls.length > 0;
-  // 공 섞기: 공 목록(ID·이름)이 바뀌면 서명이 달라져 자동으로 원래 순서로 돌아감
-  const sig = useMemo(() => JSON.stringify(parsed.lines), [parsed.lines]);
-  const [shuf, setShuf] = useState<{ sig: string; order: number[] } | null>(null);
-  const shuffled = shuf && shuf.sig === sig ? shuf.order.map((i) => parsed.balls[i]) : null;
-  const shown = shuffled ?? parsed.balls;
-  const shuffle = () => {
-    const o = parsed.balls.map((_, i) => i);
-    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } // Fisher-Yates
-    setShuf({ sig, order: o });
-  };
-
   return (
     <div className="pb-setup">
       <header className="pb-head">
         <div className="home-badge">🎱 핀볼 레이스</div>
         <h1>참가자 설정</h1>
-        <p>꾸한성 멤버를 체크하거나, 자유 닉네임을 <b>이름*개수</b>로 입력하세요 (쉼표·줄바꿈으로 구분). 두 목록은 합쳐서 경기에 참가해요.</p>
+        <p>멤버와 자유 참가자를 함께 넣을 수 있어요. 경기장에서 출발 전에 공을 섞을 수 있어요.</p>
       </header>
 
       <div className="pb-body">
@@ -70,9 +59,9 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
         </section>
 
         <section className="pb-input">
-          <label htmlFor="pb-names" className="pb-label">자유 닉네임 입력 (쉼표·줄바꿈 구분, 이름*개수)</label>
+          <label htmlFor="pb-names" className="pb-label">자유 닉네임 · 쉼표나 줄바꿈으로 구분</label>
           <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
-            placeholder={'예시)\n돈까스*3, 피자*3, 햄버거*3\n난워니*3\n김옥독*2, 야뿌, 다뮤*2'} />
+            placeholder={'예) 야뿌, 난워니*3, 꾸티뉴\n이름 뒤에 *3을 붙이면 공 3개로 참가해요.'} />
           <div className={`pb-total${parsed.total > MAX_BALLS ? ' over' : ''}`}>
             참가 공 <b>{parsed.total}</b> / 최대 {MAX_BALLS.toLocaleString('ko-KR')}개
           </div>
@@ -93,26 +82,22 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
             ))}
           </div>
           <PinballMapPreview mapId={mapId} />
-          <div className="pb-label">우승 방식 (경기 중 변경 불가)</div>
+          <div className="pb-label">우승 방식</div>
           <div className="pb-modes" role="radiogroup" aria-label="우승 방식">
             {(['first', 'last'] as const).map((m) => (
               <button key={m} type="button" role="radio" aria-checked={mode === m} className={`pb-mode${mode === m ? ' on' : ''}`} onClick={() => onMode(m)}>
                 <span className="pm-icon">{m === 'first' ? '🥇' : '🐢'}</span>
-                <span className="pm-title">{m === 'first' ? 'A. ' : 'B. '}{WIN_MODE_LABEL[m]}</span>
+                <span className="pm-title">{WIN_MODE_LABEL[m]}</span>
                 <span className="pm-desc">{m === 'first' ? '가장 먼저 결승선에 도착한 공이 1등' : '모든 공이 완주한 뒤 가장 늦게 도착한 공이 1등'}</span>
               </button>
             ))}
-          </div>
-          <div className="pb-prev-head">
-            <button type="button" className="btn small ghost" disabled={parsed.balls.length < 2} aria-pressed={!!shuffled} onClick={shuffle}>🎲 공 섞기</button>
-            {shuffled && <span className="pb-shuffled" role="status">섞인 순서로 출발</span>}
           </div>
         </section>
       </div>
 
       <footer className="select-footer pb-foot">
         <button className="btn ghost" onClick={onHome}>← 메인</button>
-        <button className="btn primary big" disabled={!ok} onClick={() => onStart(shown, !!shuffled)}>핀볼 경기장으로 ▶</button>
+        <button className="btn primary big" disabled={!ok} onClick={() => onStart(parsed.balls)}>핀볼 경기장으로 ▶</button>
       </footer>
     </div>
   );

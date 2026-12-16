@@ -255,6 +255,12 @@ export class PinballEvents {
     // 개발용 ?pbev 강제 테스트는 기존처럼 우선한다.
     const pool = this.forced ? [this.forced] : this.kinds.filter((kind) => canSpawnHazard(kind, this.h.hasCompletedGateBlast()));
     for (let i = pool.length - 1; i > 0; i--) { const j = this.h.rng.int(i + 1); [pool[i], pool[j]] = [pool[j], pool[i]]; }
+    // 직전 이벤트는 다른 종류를 배치할 공간이 없을 때만 다시 사용한다.
+    const previous = this.stats.log.at(-1)?.kind;
+    if (pool.length > 1 && previous && pool.includes(previous)) {
+      pool.splice(pool.indexOf(previous), 1);
+      pool.push(previous);
+    }
     for (const kind of pool) {
       const spot = this.place(kind);
       if (spot) { this.begin(kind, spot.x, spot.y, now); return; }

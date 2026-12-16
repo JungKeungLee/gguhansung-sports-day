@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { MAX_BALLS, type BallRecord, parseEntries, rankBalls } from '../src/pinball/entries';
 import { chooseGateEvent } from '../src/pinball/gateRules';
-import { mapPhysics } from '../src/pinball/maps';
+import { chaosOrder, mapPhysics } from '../src/pinball/maps';
+import { Rng } from '../src/game/rng';
 
 describe('핀볼 참가자 입력', () => {
   it('닉네임*개수 문법: 예시 → 총 8개, 공마다 고유 ID', () => {
@@ -217,4 +218,14 @@ describe('결승 회전막대 안전 복귀', () => {
     expect(finishFlipVelocity(255,5232,335,5232,144,Math.PI)).toBeNull();
     expect(finishFlipVelocity(335+140*Math.cos(-0.5),5232+140*Math.sin(-0.5),335,5232,144,-0.7,-0.3)).not.toBeNull();
   });
+});
+
+it('랜덤 맵은 같은 유형을 연달아 놓지 않고 포털 뒤에 출구 구간을 남긴다', () => {
+  for (let seed = 0; seed < 1000; seed++) {
+    const order = chaosOrder(new Rng(seed));
+    expect(order).toEqual(chaosOrder(new Rng(seed)));
+    expect([...order].sort()).toEqual(['fill', 'maze', 'maze', 'portal', 'rotor', 'rotor']);
+    expect(order.at(-1)).not.toBe('portal');
+    expect(order.some((kind, i) => kind === order[i - 1])).toBe(false);
+  }
 });

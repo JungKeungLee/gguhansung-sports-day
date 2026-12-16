@@ -361,20 +361,30 @@ const portalPattern = (exitSlot: number): Pattern => (api, y0, y1) => {
   pinField(api, y0 + 90, y1 - 40, { zones: [{ x: ax, y: ay, r: 70 }], deflect: true });
 };
 
+// 회전과 미로는 각각 다른 패턴을 두 번, 포털과 분산 구간은 한 번씩 배치한다.
+export function chaosOrder(rng: Rng) {
+  const kinds = ['rotor', 'portal', 'maze', 'fill', 'maze', 'rotor'];
+  for (let attempt=0; attempt<24; attempt++) {
+    for (let i=kinds.length-1; i>0; i--) {
+      const j=rng.int(i+1);
+      [kinds[i], kinds[j]]=[kinds[j], kinds[i]];
+    }
+    if (kinds.at(-1)!=='portal' && kinds.every((k,i)=>k!==kinds[i-1])) return kinds;
+  }
+  return ['maze','rotor','portal','maze','fill','rotor'];
+}
+
 function buildChaos(api: MapApi): MapBuildResult {
   const { rng } = api;
-  const pick = <T>(xs: T[]) => xs[rng.int(xs.length)];
-  // 6구간에 [회전체, 포털, 미로형, 채움, 미로형, 회전체] → 매 판 모든 요소가 등장. 포털은 마지막 구간 제외(출구가 아래 구간)
-  const kinds = ['rotor', 'portal', 'maze', 'fill', 'maze', 'rotor'];
-  const last = kinds.length - 1;
-  for (let i = last; i > 0; i--) { const j = rng.int(i + 1); [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; }
-  if (kinds[last] === 'portal') { const j = rng.int(last); [kinds[last], kinds[j]] = [kinds[j], kinds[last]]; }
-  kinds.forEach((k, i) => {
+  const rotors = [P_ROTOR_PAIR, P_ROTOR_BAR];
+  const mazes = [P_SPLIT, P_ZIGZAG, P_VSPLIT, P_ZIGZAG3];
+  const take = (pool: Pattern[]) => pool.splice(rng.int(pool.length),1)[0];
+  chaosOrder(rng).forEach((k, i) => {
     const [y0, y1] = SLOTS[i];
-    const p: Pattern = k === 'rotor' ? pick([P_ROTOR_PAIR, P_ROTOR_BAR])
-      : k === 'maze' ? pick([P_SPLIT, P_ZIGZAG, P_VSPLIT, P_ZIGZAG3])
-        : k === 'fill' ? pick([P_PINS, P_BUMPERS])
-          : portalPattern(Math.min(last, i + 1 + rng.int(2)));
+    const p = k === 'rotor' ? take(rotors)
+      : k === 'maze' ? take(mazes)
+        : k === 'fill' ? rng.pick([P_PINS, P_BUMPERS])
+          : portalPattern(Math.min(SLOTS.length-1, i + 1 + rng.int(2)));
     p(api, y0, y1, i);
   });
   pinField(api, 4230, 4390, { deflect: true }); // 결승 직전 두 줄

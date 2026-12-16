@@ -192,9 +192,8 @@ export class PinballScene extends Phaser.Scene {
   private hazards!: PinballEvents;
   private skillSys!: PinballSkills; // 구슬 고유 스킬 5종 // 랜덤 방해 이벤트 (활성 최대 1개)
   private gate!: GateBurst;         // 결승 입구 역전 충격파 (결승 입구 전용)
-  private keepOrder: boolean;     // 설정 화면 '공 섞기' 순서를 출발 배치에 그대로 사용 (다시 하기는 false → 새로 섞음)
 
-  constructor(specs: BallSpec[], seed: number, hooks: PinballHooks, _followMode: 'first' | 'last', mapId: MapId = 'basic', keepOrder = false) {
+  constructor(specs: BallSpec[], seed: number, hooks: PinballHooks, _followMode: 'first' | 'last', mapId: MapId = 'basic') {
     super('pinball');
     this.specs = specs;
     // 추가 출발 행은 위로 배치해 기존 장애물 좌표와 앞줄의 간격을 유지한다.
@@ -205,7 +204,6 @@ export class PinballScene extends Phaser.Scene {
     this.seed = seed;
     this.mapRng = new Rng((seed ^ 0x9e3779b9) >>> 0); // 랜덤 맵 배치 전용 (공 출발 배치 난수와 분리)
     this.mapId = mapId;
-    this.keepOrder = keepOrder;
     this.theme = mapInfo(mapId).theme;
     this.phys = mapPhysics(mapId);
   }
@@ -490,7 +488,7 @@ export class PinballScene extends Phaser.Scene {
     // 스킬: 참가 순서 기준 배정(전용 난수) → 공 섞기와 무관. QA용(개발 전용) ?pbskill=종류 → 전부 같은 스킬
     const qs = import.meta.env.DEV ? new URLSearchParams(location.search).get('pbskill') : null;
     const skills = assignSkills(n, this.seed, SKILL_KINDS.includes(qs as SkillKind) ? (qs as SkillKind) : null);
-    if (!this.keepOrder) this.shuffleSlots(order);
+    this.shuffleSlots(order);
     order.forEach((specIdx, slot) => {
       const spec = this.specs[specIdx];
       const c = slot % cols, r = Math.floor(slot / cols);

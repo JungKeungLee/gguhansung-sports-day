@@ -10,8 +10,8 @@ import { useSoundSettings } from './SoundPanel';
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** 핀볼 경기 화면: 출발 / 재시작 / 메인 복귀, 도착 기록 표시 */
-export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = false, onHome, onSettings, onDone }: {
-  balls: BallSpec[]; mode: WinMode; mapId: MapId; stageScale: number; keepOrder?: boolean; onHome: () => void; onSettings: () => void; onDone: (records: BallRecord[]) => void;
+export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettings, onDone }: {
+  balls: BallSpec[]; mode: WinMode; mapId: MapId; stageScale: number; onHome: () => void; onSettings: () => void; onDone: (records: BallRecord[]) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<PinballScene | null>(null);
@@ -52,7 +52,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
         setRecords(all); setPhase('done'); if (mode === 'last') sfx.winner();
         resultTimer = window.setTimeout(() => doneRef.current(all), 1600); // 잠시 보여준 뒤 결과 화면으로
       },
-    }, mode, mapId, keepOrder);
+    }, mode, mapId);
     sceneRef.current = scene;
     const { canvas, webgl } = gameCanvas(); // 경기마다 새 캔버스 (100m와 동일한 정리 방식)
     const game = new Phaser.Game({
@@ -68,7 +68,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
       sceneRef.current = null;
       if (gl) setTimeout(() => gl.getExtension('WEBGL_lose_context')?.loseContext(), 200);
     };
-  }, [balls, seed, mode, mapId, keepOrder]);
+  }, [balls, seed, mode, mapId]);
 
   // The outer stage uses a CSS transform, so refresh pointer coordinates after React resizes it.
   useEffect(() => { sceneRef.current?.scale?.refresh(); }, [stageScale]);
@@ -86,7 +86,6 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
         <div className="race-clock">⏱ {tick.t.toFixed(2)}<small>s</small></div>
         <div className="race-dist">{mode === 'first' ? '🥇' : '🐢'} {WIN_MODE_LABEL[mode]}</div>
         <div className="race-ctrl">
-          <span className="finished-count">도착 {tick.finished}/{balls.length}</span>
           <div className="pb-speed" role="group" aria-label="배속">
             {[1, 2, 3].map((v) => (
               <button key={v} type="button" className={`pb-speed-btn${speed === v ? ' on' : ''}`} aria-pressed={speed === v}
@@ -107,8 +106,11 @@ export function PinballScreen({ balls, mode, mapId, stageScale, keepOrder = fals
           {phase === 'ready' && (
             <button className="btn big" disabled={balls.length < 2} onClick={() => sceneRef.current?.shuffleStartingBalls()}>🎲 공 섞기</button>
           )}
-          <button className="btn big" onClick={() => setRound((r) => r + 1)}>🔁 재시작</button>
-          <button className="btn ghost big" onClick={onHome}>🏠 메인 화면</button>
+          {(phase !== 'ready' || mapId === 'chaos') && (
+            <button className="btn big" onClick={() => setRound((r) => r + 1)}>
+              {phase === 'ready' ? '랜덤 맵 다시 뽑기' : '🔁 재시작'}
+            </button>
+          )}
         </div>
         {phase === 'done' && ranking.winner && (
           <div className="pb-winner" style={{ borderColor: hex(ranking.winner.color) }}>
