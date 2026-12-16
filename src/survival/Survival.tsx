@@ -1,0 +1,133 @@
+import { useEffect,useMemo,useRef,useState,type CSSProperties } from 'react';
+import { CHAR_BY_ID } from '../game/characters';
+import { assetUrl } from '../game/images';
+import {animal,type Entry} from '../ui/roster';
+import {isGuest} from '../game/guests';
+import { Avatar } from '../ui/Avatar';
+import { playBgm,sfx } from '../ui/sound';
+import { tournament,type Tile } from './sim';
+import './survival.css';
+
+type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
+type Phase='count'|'duel'|'warn'|'jump'|'fall'|'win';
+type Frame={phase:Phase;index:number;ms:number;label?:string};
+const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
+const tileKey=(t:Tile)=>t.q+','+t.r;
+const art=(name:string)=>assetUrl('survival/'+name+'.webp');
+
+export default function Survival({entries,seed,home,edit,replay,settings,soundOpen}:Props){
+  const defs=entries.map(e=>isGuest(e.id)?{...animal(e.id),name:e.name,portrait:e.photo}:CHAR_BY_ID[e.id]);
+  const {rounds,winner,eliminated}=useMemo(()=>tournament(entries.length,seed),[entries.length,seed]);
+  const frames=useMemo(()=>{
+    const f:Frame[]=['3','2','1'].map(label=>({phase:'count',label,index:0,ms:820}));
+    rounds.forEach((r,index)=>{
+      if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2200});
+      f.push({phase:'warn',index,ms:1450},{phase:'jump',index,ms:760},{phase:'fall',index,ms:1150});
+    });
+    f.push({phase:'win',index:rounds.length-1,ms:0});
+    return f;
+  },[rounds]);
+  const [step,setStep]=useState(0);
+  const [fast,setFast]=useState(false);
+  const [paused,setPaused]=useState(false);
+  const [copied,setCopied]=useState('');
+  const {phase,index,ms,label}=frames[step];
+  const round=rounds[index];
+  const ended=phase==='win',fall=phase==='fall',jump=phase==='jump';
+  const stopped=paused||soundOpen;
+  const speed=fast?2:1;
+  const clock=useRef({step:0,remaining:ms});
+  useEffect(()=>{
+    if(stopped||ended) return;
+    if(clock.current.step!==step) clock.current={step,remaining:ms};
+    const start=performance.now();
+    const timer=setTimeout(()=>setStep(s=>s+1),clock.current.remaining/speed);
+    return ()=>{
+      clearTimeout(timer);
+      clock.current.remaining=Math.max(0,clock.current.remaining-(performance.now()-start)*speed);
+    };
+  },[step,stopped,ended,ms,speed]);
+  useEffect(()=>{
+    if(phase==='count') sfx.countdown();
+    if(phase==='duel') sfx.heartbeat();
+    if(phase==='warn') (index===0?sfx.go:sfx.debuff)();
+    if(phase==='jump') sfx.dodge();
+    if(phase==='fall') sfx.hit();
+    if(phase==='win'){playBgm('victory');sfx.winner();}
+  },[step,phase,index]);
+  useEffect(()=>{playBgm('race');},[]);
+  const exits=eliminated.filter(e=>e.round<=index+Number(fall||ended));
+  const alive=entries.length-exits.length;
+  const lost=round.moves.filter(m=>m.out);
+  const rank=(n:number)=>entries.length-eliminated.filter(e=>e.round<=n).length+1;
+  const roster=defs.map((_,id)=>({id,exit:exits.find(e=>e.id===id)}))
+    .sort((a,b)=>(b.exit?.round??99)-(a.exit?.round??99));
+  const stage=round.tiles.map(xy);
+  const xs=stage.map(p=>p.x),ys=stage.map(p=>p.y);
+  const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
+  const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),865/(Math.max(...ys)-Math.min(...ys)+200));
+  const champ=defs[winner];
+  const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
+    jump ? round.moves.some(m=>m.bump) ? '자리 쟁탈! 밀려난 선수는 다시 점프!' : '안전한 발판으로 점프!' :
+    phase==='warn' ? round.event+'　·　빨간 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
+  async function copy(){
+    try{
+      await navigator.clipboard.writeText(roster.map(({id,exit})=>(exit?rank(exit.round):1)+'위 '+defs[id].name).join('\n'));
+      setCopied('복사 완료');
+    }catch{setCopied('복사 권한을 확인해 주세요');}
+  }
+  const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
+  return <main className={'sv '+phase+(stopped?' stopped':'')} style={{'--speed':speed,backgroundImage:'url("'+art('caldera')+'")'} as CSSProperties}>
+    <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
+    <header>
+      <h1>최후의 생존자</h1>
+      <strong>{ended?'최종 결과':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
+      <div className="sv-meter"><div style={{width:100*(index+Number(fall||ended))/rounds.length+'%'}}/></div>
+      {!ended&&<><button aria-pressed={fast} onClick={()=>setFast(!fast)}>{speed}배속</button>
+      <button onClick={()=>setPaused(!paused)}>{paused?'계속하기':'일시정지'}</button></>}
+      <button onClick={settings}>사운드 설정</button><button onClick={home}>나가기</button>
+    </header>
+    <section className="sv-field" data-event={round.event}>
+      {!ended && <>
+        <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
+          {round.tiles.map(t=>{
+            const hot=round.danger.includes(t)&&phase!=='count'&&phase!=='duel';
+            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r}}>
+              <i/><b/>{hot&&<><span>!</span><u/></>}
+            </div>;
+          })}
+          {round.moves.map(m=>{
+            const dest=jump||fall?m.to:m.at;
+            const pos=xy(dest);
+            return <div key={m.id} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&m.bump?' bump':'')}
+              style={{left:pos.x,top:pos.y,zIndex:100+dest.r+(m.out?10:0),'--dx':xy(m.at).x-pos.x+'px','--dy':xy(m.at).y-pos.y+'px'} as CSSProperties}>
+              <div><Avatar def={defs[m.id]} size={80}/><b title={defs[m.id].name}>{defs[m.id].name}</b></div>
+            </div>;
+          })}
+        </div>
+        <div className="sv-call" role="status" key={step}>{message}</div>
+        {(label||phase==='duel'||paused)&&<div className="sv-banner">{paused?'일시정지':label||<><small>최후의 두 명</small><div className="sv-vs">
+              {round.moves.map(({id})=><div key={id}><Avatar def={defs[id]} size={226} art="profile"/><strong>{defs[id].name}</strong></div>)}
+              <em>VS</em>
+            </div></>}</div>}
+      </>}
+      {ended&&<div className="sv-win">
+        <div className="sv-rays"/><img src={art('crown')} alt=""/>
+        <h2>최후의 생존자</h2>
+        <Avatar def={champ} art="win" pose={champ.portrait?'run':'victory'} size={310}/>
+        <strong>{champ.name}</strong>
+        <p>{entries.length}명 중 단 한 명 · {rounds.length}라운드 생존</p>
+        <div>{actions}</div>
+      </div>}
+    </section>
+    <aside>
+      <h2>{ended?'최종 순위':'생존 현황'} <b>{ended?entries.length+'명':alive+' / '+entries.length}</b></h2>
+      <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?'gone':''}>
+        <Avatar def={defs[id]} size={38} art="profile"/>
+        <strong title={defs[id].name}>{defs[id].name}</strong>
+        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':'생존'}</small>
+      </div>)}</div>
+      {ended?<button onClick={copy}>{copied||'순위 복사'}</button>:<p>같은 라운드에 탈락하면 공동 순위</p>}
+    </aside>
+  </main>;
+}

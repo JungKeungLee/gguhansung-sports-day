@@ -1,0 +1,32 @@
+import {expect,it} from 'vitest';
+import {tournament} from '../src/survival/sim';
+it('같은 시드는 같은 이동과 탈락을 만든다',()=>{
+  expect(tournament(11,42)).toEqual(tournament(11,42));
+  for(const n of [1,21,2.5]) expect(()=>tournament(n,5)).toThrow();
+});
+it('2~20명에서 중복 착지 없이 두 명의 결승과 한 명의 우승자를 보장한다',()=>{
+  for(let n=2;n<=20;n++) for(let seed=0;seed<12;seed++){
+    const {rounds,winner,eliminated}=tournament(n,seed);
+    expect(rounds.at(-1)?.moves.length).toBe(2);
+    expect(eliminated.length).toBe(n-1);
+    expect(new Set([winner,...eliminated.map(p=>p.id)]).size).toBe(n);
+    for(const r of rounds){
+      const safe=r.moves.filter(m=>!m.out);
+      expect(new Set(safe.map(m=>m.to)).size).toBe(safe.length);
+      expect(safe.every(m=>r.tiles.includes(m.to)&&!r.danger.includes(m.to))).toBe(true);
+    }
+  }
+});
+it('경고한 칸만 사라지며 생존자는 직전 착지 위치에서 출발한다',()=>{
+  const {rounds}=tournament(20,20261217);
+  for(const [i,r] of rounds.entries()){
+    const next=rounds[i+1];
+    if(!next) break;
+    expect(next.tiles).toEqual(r.tiles.filter(t=>!r.danger.includes(t)));
+    for(const m of next.moves){
+      const prior=r.moves.find(old=>old.id===m.id)!;
+      expect(prior.out).toBe(false);
+      expect(m.at).toEqual(prior.to);
+    }
+  }
+});

@@ -1,0 +1,72 @@
+import { Rng } from '../game/rng';
+
+export type Tile = { q:number; r:number };
+export type Player = { id:number; at:Tile };
+export type Move = Player & { to:Tile; out:boolean; bump:boolean };
+export const gap = (a:Tile,b:Tile) => Math.max(Math.abs(a.q-b.q), Math.abs(a.r-b.r), Math.abs(a.q+a.r-b.q-b.r));
+const origin = {q:0,r:0};
+
+function shuffle<T>(arr:T[], rng:Rng) {
+  for(let i=arr.length-1;i>0;i--) {
+    const j=rng.int(i+1);
+    [arr[i],arr[j]]=[arr[j],arr[i]];
+  }
+  return arr;
+}
+
+// Remove edge tiles without ever splitting the playable island.
+function connected(tiles:Tile[]) {
+  const reached=new Set([tiles[0]]);
+  for(const a of reached) for(const b of tiles) if(gap(a,b)===1) reached.add(b);
+  return reached.size===tiles.length;
+}
+export function tournament(count:number,seed:number) {
+  if(!Number.isInteger(count)||count<2||count>20) throw new RangeError('2~20명');
+  const rng=new Rng(seed);
+  const radius=count===2?1:count<=6?2:3;
+  let tiles:Tile[]=[];
+  for(let r=-radius;r<=radius;r++) for(let q=-radius;q<=radius;q++) {
+    if(gap({q,r},origin)<=radius) tiles.push({q,r});
+  }
+  let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
+  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:string; duel:boolean}[]=[];
+  const eliminated:{id:number;round:number}[]=[];
+  while(players.length>1) {
+    const duel=players.length===2;
+    const event=tiles.length===2?'왕관 쟁탈전':rng.pick(['용암 분출','균열 확산','돌풍']);
+    const danger:Tile[]=[];
+    const side=rng.pick(tiles);
+    let safe=[...tiles];
+    const loss=Math.ceil(tiles.length/6);
+    for(let i=0;i<loss;i++) {
+      const edge=shuffle(safe.filter(t=>safe.filter(o=>gap(t,o)===1).length<6),rng);
+      if(event==='돌풍') edge.sort((a,b)=>gap(a,side)-gap(b,side));
+      if(event==='균열 확산'&&i) edge.sort((a,b)=>gap(a,danger[i-1])-gap(b,danger[i-1]));
+      const target=edge.find(t=>connected(safe.filter(o=>o!==t)))!;
+      danger.push(target);
+      safe=safe.filter(t=>t!==target);
+    }
+    // Equal reaction priority for all entrants. An occupied landing forces a second jump.
+    const claimed=new Set<Tile>();
+    const moves:Move[]=[];
+    for(const player of shuffle([...players],rng)) {
+      const near=shuffle(safe.filter(t=>gap(player.at,t)===1),rng);
+      if(safe.includes(player.at)) near.push(player.at);
+      const preferred=near[0];
+      let landing=near.find(t=>!claimed.has(t));
+      if(!landing && (claimed.size<2 || rng.next()<.63)) {
+        const options=shuffle(safe.filter(t=>!claimed.has(t)),rng);
+        landing=options.sort((a,b)=>gap(player.at,a)-gap(player.at,b))[0];
+      }
+      // A late dodge can miss a crumbling tile, but never skip the final duel.
+      if (claimed.size>=2 && danger.includes(player.at) && rng.next()<.22) landing=undefined;
+      if(landing) claimed.add(landing);
+      else eliminated.push({id:player.id,round:rounds.length+1});
+      moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,bump:!!preferred&&preferred!==landing});
+    }
+    rounds.push({tiles,danger,moves,event,duel});
+    tiles=safe;
+    players=moves.filter(m=>!m.out).map(m=>({id:m.id,at:m.to}));
+  }
+  return {rounds,winner:players[0].id,eliminated};
+}

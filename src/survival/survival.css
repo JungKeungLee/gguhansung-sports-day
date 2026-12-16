@@ -1,0 +1,87 @@
+.sv{position:absolute;inset:0;background:center/cover #380b15;color:#fff;overflow:hidden;isolation:isolate}
+.sv:before{content:'';position:absolute;inset:0;background:linear-gradient(#12061788,transparent 30%,#31032044 75%,#140319bd);z-index:-1}
+.sv header,.sv aside h2,.sv-list>div,.sv-win>div:last-child{display:flex;align-items:center;gap:14px}
+.sv header{height:100px;background:linear-gradient(100deg,#22091df7,#1c0b1bf2);padding:0 36px;border-bottom:2px solid #f89847}
+.sv h1,.sv-win h2{font-size:46px;font-weight:950;letter-spacing:-2px;color:#ffda77;text-shadow:0 4px #a52b12}
+.sv header strong{font-size:26px;margin-left:42px;color:#ffe5bf}
+.sv-meter{height:12px;background:#512233;border-radius:10px;overflow:hidden;flex:1;margin:0 45px 0 12px}
+.sv-meter div{height:100%;background:linear-gradient(90deg,#ff5044,#ffcf58);transition:width .35s}
+.sv header button,.sv aside button{background:#311628;color:white;border:1px solid #945361;border-radius:13px;padding:12px 20px;font-size:22px;font-weight:750}
+.sv button:hover,.sv button[aria-pressed=true]{background:#994019;color:#fff3bf}
+.sv-field{position:absolute;inset:100px 400px 0 0}
+.sv-world{position:absolute;left:50%;top:47%;width:0;height:0;transition:transform calc(.6s / var(--speed)) ease}
+.sv-tile{position:absolute;width:171px;height:145px;margin:-72px -85px;pointer-events:none}
+.sv-tile:before,.sv-tile i,.sv-tile b{content:'';position:absolute;inset:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%)}
+.sv-tile:before{top:17px;bottom:-17px;background:linear-gradient(90deg,#381320 0%,#682137 49.9%,#290d27 50%,#150f25)}
+.sv-tile i{background:linear-gradient(#fff2be,#ae7055 55%,#f4ab6a 95%);filter:brightness(.94)}
+.sv-tile b{inset:3px;background:linear-gradient(135deg,#a98bc545,transparent 48%),linear-gradient(25deg,#2c2443,#4d4368);box-shadow:inset 0 0 36px #1d1434}
+.sv-tile b:after{content:'';position:absolute;inset:9px;background:linear-gradient(30deg,#9980d618,#dad0ff22);clip-path:inherit}
+.sv-tile.hot i{background:#ffed86}
+.sv-tile.hot b{background:radial-gradient(#ff9a35,#ed3822 60%,#94102e);animation:sv-heat .46s ease-in-out infinite alternate}
+.sv-tile.hot span{position:absolute;inset:0;line-height:150px;font-weight:1000;font-size:50px;text-align:center;text-shadow:0 3px 2px #9a2309}
+.sv.fall .hot{animation:sv-sink calc(.72s / var(--speed)) ease-in forwards}
+.sv-unit{position:absolute;width:0;height:0;pointer-events:none}
+.sv-unit:before{content:'';position:absolute;background:#11071988;width:76px;height:20px;border-radius:50%;left:-38px;top:10px;filter:blur(3px)}
+.sv-unit>div{position:absolute;width:154px;left:-77px;top:-60px;display:grid;justify-items:center}
+.sv-unit b{font-size:19px;line-height:27px;border-radius:10px;max-width:150px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-inline:9px;background:#170d23e8;border:1px solid #d5c3ed80}
+.sv-unit img{filter:drop-shadow(0 3px 4px #170823)}
+.sv.jump .sv-unit{animation:sv-move calc(.72s / var(--speed)) ease-in-out both}
+.sv.jump .sv-unit>div{animation:sv-hop calc(.72s / var(--speed)) ease-out both}
+.sv.jump .bump>div{filter:drop-shadow(0 0 12px gold)}
+.sv.fall .out{animation:sv-out calc(.94s / var(--speed)) ease-in forwards}
+.sv.fall .out b{background:#cf233f}
+.sv-call{position:absolute;bottom:19px;left:50%;transform:translateX(-50%);text-align:center;background:#19091def;color:#fff3c9;font-weight:850;font-size:27px;padding:14px 38px;border-radius:42px;border:2px solid #ffba68;width:max-content;max-width:96%;overflow-wrap:anywhere;box-shadow:0 5px 22px #1d001580}
+.sv-banner{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:68px;font-weight:950;text-shadow:0 6px #7d1125,0 10px 22px #300008;color:#ffe28e;background:linear-gradient(transparent 27%,#250616dc 48%,transparent 68%);text-align:center;overflow-wrap:anywhere}
+.sv-banner small{font-size:33px;letter-spacing:10px;color:white}
+.sv.count .sv-banner{font-size:180px}
+.sv aside{position:absolute;top:124px;bottom:24px;right:24px;width:366px;background:linear-gradient(#321024f5,#150b1bf7);border:2px solid #dc9859;padding:16px;border-radius:24px;display:flex;flex-direction:column;gap:10px}
+.sv aside h2{font-size:28px;justify-content:space-between;color:#ffda83;margin-bottom:4px}
+.sv aside h2 b{color:#fff;font-size:23px}
+.sv aside p{font-size:17px;color:#ebcacf;text-align:center}
+.sv-list{display:flex;flex-direction:column;gap:3px;flex:1;min-height:0;overflow:auto}
+.sv-list>div{border-radius:11px;padding:0 10px;background:#fff1eb10;min-height:37px;flex:1;max-height:73px;gap:9px}
+.sv-list strong{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:21px}
+.sv-list small{color:#78f6bb;font-size:17px;font-weight:800}
+.sv-list .gone{color:#d6bfc9;background:#11081688}
+.sv-list .gone small{color:#ff9b92}
+.sv.win .sv-list>div:first-child{background:#9c501b}
+.sv.win .sv-list small{color:#ffdf8a}
+.sv-win{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(#b43d2055,#24081bd4);isolation:isolate;overflow:hidden}
+.sv-win>img:first-of-type{width:168px;mask-image:radial-gradient(black 40%,transparent 71%)}
+.sv-win h2{font-size:65px}
+.sv-win>strong{font-size:58px;color:#fff5ce;max-width:95%;text-align:center;overflow-wrap:anywhere}
+.sv-win p{font-size:25px;margin-bottom:16px}
+.sv-win .btn{font-size:27px;padding:20px 38px}
+.sv-rays{position:absolute;width:1200px;height:1200px;z-index:-1;background:repeating-conic-gradient(#ffc75d40 0deg 9deg,transparent 9deg 21deg);mask-image:radial-gradient(black,transparent 68%);animation:sv-spin 34s linear infinite}
+.sv.stopped *{animation-play-state:paused!important}
+@keyframes sv-heat{to{filter:brightness(1.45)}}
+@keyframes sv-sink{to{opacity:0;transform:translateY(86px) scale(.35)}}
+@keyframes sv-move{from{transform:translate(var(--dx),var(--dy))}to{transform:translate(0,0)}}
+@keyframes sv-hop{0%,100%{transform:none}48%{transform:translateY(-80px) scale(1.13)}}
+@keyframes sv-out{30%{transform:translateY(-32px) rotate(8deg)}100%{transform:translateY(124px) scale(.25) rotate(32deg);opacity:0}}
+@keyframes sv-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.sv *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
+.sv-list>div{min-height:34px;gap:7px}
+.sv-list .avatar{width:34px;height:34px}
+.sv-list strong{font-size:20px}
+.sv-list .gone img{filter:grayscale(.8)}
+.sv.duel .sv-banner{background:radial-gradient(#59152be8,#150818f5)}
+.sv-vs{display:flex;align-items:center;gap:15px;margin-top:52px}
+.sv-vs>div{width:525px;display:grid;justify-items:center;gap:20px;font-size:45px}
+.sv-vs strong{overflow-wrap:anywhere;max-width:100%}
+.sv-vs em{order:1;font-size:124px;letter-spacing:-10px;color:white}
+.sv-vs>div:nth-child(2){order:2}
+.sv-vs img{filter:drop-shadow(0 0 32px #ffb53f88)}
+.sv-embers{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sv-embers i{position:absolute;bottom:0;width:5px;height:9px;border-radius:60%;box-shadow:0 0 12px #ff8324;background:#ffda61;animation:sv-ember 5s infinite linear}
+.sv-field[data-event="균열 확산"] .hot b:after{background:#fff7b8;clip-path:polygon(0 42%,38% 55%,23% 90%,55% 51%,100% 65%,62% 42%,74% 0,45% 44%)}
+.sv-field[data-event="돌풍"] .hot u{position:absolute;inset:40% 0 auto 0;height:4px;border-radius:100%;background:#ffeaca;box-shadow:17px 13px 0 #fff9,-32px 26px 0 #ffe1c0;animation:sv-wind .72s infinite}
+.sv-field[data-event="용암 분출"] .hot u{position:absolute;inset:20% 43%;border-radius:50%;box-shadow:0 0 22px #fff2bb,35px 6px 0 #ffc439,-35px 16px 0 #fff8b2;background:white;animation:sv-lava .85s infinite}
+@keyframes sv-ember{0%,100%{opacity:0}30%{opacity:1}100%{transform:translate(80px,-950px) rotate(100deg)}}
+@keyframes sv-wind{0%{transform:translateX(-52px)}100%{transform:translateX(52px);opacity:0}}
+@keyframes sv-lava{0%{transform:scale(.2)}100%{transform:translateY(-92px) scale(.45);opacity:0}}
+.sv-list .avatar{flex-shrink:0}
+.sv header button:focus-visible,.sv aside button:focus-visible{outline:3px solid gold}
+.sv.stopped .sv-embers i{animation-play-state:paused}
+.sv-win .avatar{max-height:300px;object-fit:contain}
+.sv-unit.bump>div:after{content:'↯';position:absolute;top:-18px;right:15px;color:#ffec69;font-size:39px;font-weight:900;text-shadow:1px 2px #9b3900}
