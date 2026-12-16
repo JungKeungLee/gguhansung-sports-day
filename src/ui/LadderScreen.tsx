@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { randomSeed } from '../game/rng';
 import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
 
+const colors = ['#ff858b','#69e9ff','#ffda56','#83ffa1','#bd9fff','#ff9c5a','#ff92de','#7baaff','#c7ff61','#44efcb','#ffeabf','#ed78ff'];
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
@@ -76,7 +77,8 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   useEffect(() => () => { if (timer.current !== null) clearTimeout(timer.current); }, []);
 
   const columns = names.slice(0, count);
-  const completed = twistMode && visited.length === count;
+  const [history, setHistory] = useState<Record<number, ReturnType<typeof walkLadder>>>({});
+  const completed = curtain === 'open' && (!twistMode || visited.length === count);
   useEffect(() => {
     if (completed) summary.current?.showModal();
   }, [completed]);
@@ -102,6 +104,43 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     upper && lower ? tracePath(upper.end, middleY, BOARD_HEIGHT, lower.turns) :
     upper ? tracePath(active, 0, middleY, upper.turns) :
     tracePath(active, 0, BOARD_HEIGHT, path.turns);
+
+  function revealAll() {
+    if (!rungs || moving) return;
+    if (!twistMode) {
+      setVisited(columns.map((_, i) => i));
+      openCurtain();
+      return;
+    }
+    // Apply a real twist per remaining player, in input order, locking earlier finishes.
+    let layout = rungs;
+    const settled = [...visited];
+    const saved = {...history};
+    for (let i = 0; i < count; i++) {
+      if (settled.includes(i)) continue;
+      layout = changeLadder(layout, midpoint, count, i, randomSeed(), settled).rungs;
+      saved[i] = walkLadder(i, layout);
+      settled.push(i);
+    }
+    setHistory(saved);
+    setVisited(settled);
+    setRungs(layout);
+    setTwist(null);
+    setActive(null);
+    sfx.finish();
+  }
+
+  function savedLine(index: number) {
+    const route = history[index] ?? paths[index];
+    let from = index;
+    // Offset opposite directions so both colors remain visible on shared rungs.
+    const steps = route.turns.map(({row, to}) => {
+      const y = rungY(row) + (to > from ? -1.8 : 1.8);
+      from = to;
+      return `V ${y} H ${columnX(to)}`;
+    });
+    return `M ${columnX(index)} 0 ${steps.join(' ')} V ${BOARD_HEIGHT}`;
+  }
 
   function cancelTimer() {
     if (timer.current !== null) clearTimeout(timer.current);
@@ -139,6 +178,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       setTwist(null);
       const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited);
       const apply = () => {
+        setHistory(old => ({...old, [index]: walkLadder(index, changed)}));
         setPrevious(rungs);
         setTwist(kind);
         sfx.skill();
@@ -178,6 +218,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   function edit() {
     cancelTimer();
     setActive(null);
+    setHistory({});
     setVisited([]);
     setTwist(null);
     setSegment('whole');
@@ -221,7 +262,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           {columns.map((name, index) => {
             const label = name.trim() || defaultName(index);
             if (rungs) return (
-              <button type="button" className={`ladder-player${active === index ? ' selected' : ''}${visited.includes(index) ? ' visited' : ''}`} key={index}
+              <button type="button" style={{borderTopColor:colors[index]}} className={`ladder-player${active === index ? ' selected' : ''}${visited.includes(index) ? ' visited' : ''}`} key={index}
                 title={label} aria-pressed={active === index} disabled={moving || curtain === 'lifting' || (twistMode && visited.includes(index))} onClick={() => selectPlayer(index)}>{label}</button>
             );
             return (
@@ -244,7 +285,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
                 {next != null && <path className="ld-added" d={line(next)}/>}
               </g>;
             })}
-            {active !== null && segment === 'whole' && path && (
+            {moving && active !== null && segment === 'whole' && path && (
               <path className={`ladder-trace${moving ? ' moving' : ''}`} key={active} pathLength={1}
                 d={tracePath(active, 0, BOARD_HEIGHT, path.turns)} />
             )}
@@ -259,9 +300,13 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           </svg>
           {!revealed && (
             <div style={{backgroundImage: `url("${assetUrl('ladder/velvet.webp')}")`}} className={`ladder-curtain${curtain === 'lifting' ? ' lifting' : ''}`} aria-label="사다리 가림막">
-              {!moving && <span>{rungs ? '모두 도착하면 커튼이 열려요' : twistMode ? '가로줄 추가 · 삭제 · 이동 · 직선 전환' : '이름과 결과를 입력해 주세요'}</span>}
+              {!moving && !visited.length && <span>{rungs ? '모두 도착하면 커튼이 열려요' : twistMode ? '가로줄 추가 · 삭제 · 이동 · 직선 전환' : '이름과 결과를 입력해 주세요'}</span>}
             </div>
           )}
+          {visited.length > 0 && <svg aria-hidden="true" className="ld-history" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none">
+            {visited.map(index => <path key={index} d={savedLine(index)} stroke={colors[index]}
+              opacity={moving ? 0.42 : 1} />)}
+          </svg>}
           {motionPath && active !== null && <svg key={segment} className="ld-motion" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
             {!revealed && <path className="ladder-trace moving" d={motionPath} pathLength={1}/>}
             <g>
@@ -279,8 +324,9 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
                 value={value} onChange={event => setResults(current => current.map((entry, i) => i === index ? event.target.value : entry))} spellCheck={false} />
             );
             const label = revealed ? resultLabel(index) : '미공개';
+            const owner = visited.find(i => (history[i] ?? paths[i]).end === index);
             return (
-              <span key={index} title={revealed ? label : undefined} className={`ladder-result${occupied.has(index) ? ' occupied' : ''}${revealed && !moving && path?.end === index ? ' selected' : ''}`}>{label}{occupied.has(index) && <span className="ladder-occupied-mark" aria-label="도착 완료"> ✓</span>}</span>
+              <span style={owner === undefined ? undefined : {borderBottomColor:colors[owner]}} key={index} title={revealed ? label : undefined} className={`ladder-result${occupied.has(index) ? ' occupied' : ''}${revealed && !moving && path?.end === index ? ' selected' : ''}`}>{revealed && owner !== undefined && <b style={{color:colors[owner]}}>{names[owner].trim() || defaultName(owner)}</b>}{label}{occupied.has(index) && <span className="ladder-occupied-mark" aria-label="도착 완료"> ✓</span>}</span>
             );
           })}
         </div>
@@ -290,7 +336,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             : revealed
             ? path && active !== null && !moving
               ? `${names[active].trim() || defaultName(active)} → ${resultLabel(path.end)}`
-              : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
+              : completed && twistMode ? '모든 참가자가 도착했어요. 전체 결과를 다시 볼 수 있어요.' : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
             : rungs ? `이동 완료 ${visited.length} / ${count}` : '빈칸은 참가자 번호와 결과 번호로 채워져요.'}
         </p>
       </section>
@@ -300,8 +346,8 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         {rungs ? (
           <div>
             <button type="button" className="btn ghost" onClick={edit}>등록 수정</button>
-            {completed && <button type="button" className="btn big" onClick={() => summary.current?.showModal()}>결과 다시 보기</button>}
-            {!twistMode && <button type="button" className="btn big" onClick={openCurtain} disabled={curtain !== 'closed'}>전체 결과 공개</button>}
+            {completed && <button type="button" className="btn big" onClick={() => summary.current?.showModal()}>전체 결과 다시 보기</button>}
+            {!completed && <button type="button" className="btn primary big" onClick={revealAll} disabled={moving || curtain === 'lifting'}>전체 결과 공개</button>}
           </div>
         ) : (
           <button type="button" className="btn primary big" onClick={start}>{twistMode ? '대환장 사다리 시작' : '일반 사다리 시작'} ▶</button>
@@ -311,7 +357,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       {completed && rungs && (
         <dialog className="ladder-summary" ref={summary} aria-labelledby="ladder-summary-title">
           <header>
-            <h2 id="ladder-summary-title">대환장 사다리 최종 결과</h2>
+            <h2 id="ladder-summary-title">{twistMode ? '대환장' : '일반'} 사다리 전체 결과</h2>
             <button type="button" className="btn ghost" onClick={() => summary.current?.close()}>사다리 보기</button>
           </header>
           <table>
@@ -319,7 +365,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             <tbody>
               {columns.map((name, index) => (
                 <tr key={index}>
-                  <th scope="row">{name.trim() || defaultName(index)}</th>
+                  <th scope="row"><i style={{background: colors[index]}}/>{name.trim() || defaultName(index)}</th>
                   <td>{resultLabel(paths[index].end)}</td>
                 </tr>
               ))}
