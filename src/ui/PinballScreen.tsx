@@ -1,3 +1,5 @@
+import { assetUrl, uiUrl } from '../game/images';
+import { ballNo } from '../pinball/result';
 import { liveOrder, type LiveBall } from '../pinball/live';
 import { arenas } from '../pinball/arena';
 import { gameCanvas } from './gameCanvas';
@@ -24,6 +26,9 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
     return v && /^\d+$/.test(v) ? Number(v) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
   }, [round]);
   const [phase, setPhase] = useState<'ready' | 'running' | 'done'>('ready');
+  const [count, setCount] = useState<number | null>(null);
+  const [slow, setSlow] = useState(false);
+  const [champion, setChampion] = useState<BallRecord | null>(null);
   const [board, setBoard] = useState<LiveBall[]>([]);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -43,8 +48,10 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
 
   useEffect(() => {
     watchRef.current = null;
+    setCount(null); setSlow(false); setChampion(null);
     setPhase('ready'); setBoard([]); setQuery(''); setPage(0); setWatch(null); setChange(''); setTick({ t: 0, finished: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
     let first = true;
+    let celebrationTimer: number | undefined;
     let resultTimer: number | undefined;
     let lastFlush = -Infinity, lastSfx = 0, lastChange = -Infinity;
     let previous: LiveBall | undefined;
@@ -66,7 +73,12 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       lastFlush = now;
     };
     const scene = new PinballScene(balls, seed, {
+      onSlowMotion: setSlow,
       onFinish: (rec) => {
+        if (rec.finishOrder === (mode === 'first' ? 1 : balls.length)) {
+          setChampion(rec);
+          celebrationTimer = window.setTimeout(() => setChampion(null), 1800);
+        }
         if (watchRef.current === rec.id) { watchRef.current = null; setWatch(null); }
         const now = performance.now();
         if (first) { lastFlush = -Infinity; first = false; lastSfx = now; if (mode === 'first') sfx.winner(); else sfx.finish(); }
@@ -79,7 +91,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       },
       onAllFinished: (all) => {
         refresh(0, true); setTick(t => ({ ...t, finished: all.length })); setPhase('done'); if (mode === 'last') sfx.winner();
-        resultTimer = window.setTimeout(() => doneRef.current(all), 1600); // 잠시 보여준 뒤 결과 화면으로
+        resultTimer = window.setTimeout(() => doneRef.current(all), 2100); // 잠시 보여준 뒤 결과 화면으로
       },
     }, mode, mapId);
     sceneRef.current = scene;
@@ -91,6 +103,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       scene: [scene],
     } as Phaser.Types.Core.GameConfig);
     return () => {
+      window.clearTimeout(celebrationTimer);
       window.clearTimeout(resultTimer);
       window.clearTimeout(changeTimer);
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
@@ -104,7 +117,25 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
   useEffect(() => { sceneRef.current?.scale?.refresh(); }, [stageScale]);
 
   const changeSpeed = (v: number) => { setSpeed(v); sceneRef.current?.setSpeed(v); };
-  const start = () => { sceneRef.current?.startRace(); setPhase('running'); sfx.go(); };
+  useEffect(() => {
+    if (count === null) return;
+    const timers = [2, 1, 0].map(n => window.setTimeout(() => {
+      setCount(n);
+      if (!n) {
+        sceneRef.current?.startRace();
+        setPhase('running');
+        sfx.go();
+      }
+    }, (3 - n) * 1000));
+    timers.push(window.setTimeout(() => setCount(null), 3620));
+    return () => timers.forEach(id => window.clearTimeout(id));
+  }, [round, count !== null]);
+  const start = () => {
+    setCount(3);
+    sfx.countdown();
+    const arena = new Image();
+    arena.src = assetUrl('ceremony/arena.webp');
+  };
   const candidate = phase === 'ready' || tick.t === 0 ? undefined : board[0];
   const winner = candidate?.finishOrder && (mode === 'first' || phase === 'done');
   const watched = watch && board.find(b => b.id === watch);
@@ -146,11 +177,11 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
         </div>
         {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
         <div className="pb-actions">
-          {phase === 'ready' && <button className="btn primary big" onClick={start}>출발 ▶</button>}
-          {phase === 'ready' && (
+          {phase === 'ready' && count === null && <button className="btn primary big" onClick={start}>출발 ▶</button>}
+          {phase === 'ready' && count === null && (
             <button className="btn big" disabled={balls.length < 2} onClick={() => sceneRef.current?.shuffleStartingBalls()}>🎲 공 섞기</button>
           )}
-          {(phase !== 'ready' || mapId === 'chaos') && (
+          {(phase !== 'ready' || (count === null && mapId === 'chaos')) && (
             <button className="btn big" onClick={() => setRound((r) => r + 1)}>
               {phase === 'ready' ? '랜덤 맵 다시 뽑기' : '🔁 재시작'}
             </button>
@@ -174,6 +205,17 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       </aside>
 
       <div className="pb-host" ref={hostRef} />
+      <div className="pb-show" aria-live="polite">
+        {count !== null && <div className="pb-start-frame" style={{ backgroundImage: `url("${uiUrl('countdown')}")` }}>
+          <b key={count}>{count || 'GO'}</b>
+          <span>{count ? '출발 준비' : '레이스 시작'}</span>
+        </div>}
+        {slow && <strong className="pb-slow">결승 순간 · 슬로모션</strong>}
+        {champion && <div className="pb-champion">
+          <small>🏆　{mode === 'first' ? '첫 번째 도착' : '마지막 도착'}　·　우승</small>
+          <b><i style={{ backgroundColor: hex(champion.color) }} />{ballNo(champion)}</b>
+        </div>}
+      </div>
 
       <aside className="pb-right">
         <h2>{phase === 'ready' ? '참가 명단' : phase === 'done' ? '최종 순위' : '실시간 순위'}

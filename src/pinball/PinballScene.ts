@@ -157,6 +157,7 @@ interface Portal { ax: number; ay: number; bx: number; by: number; color: number
 
 export interface PinballHooks {
   onFinish(rec: BallRecord, all: BallRecord[]): void;
+  onSlowMotion?(active: boolean): void;
   onTick(s: { t: number; finished: number; unstuck: number; portals: number }): void;
   onAllFinished(all: BallRecord[]): void;
 }
@@ -197,9 +198,13 @@ export class PinballScene extends Phaser.Scene {
   private skillSys!: PinballSkills; // 구슬 고유 스킬 5종 // 랜덤 방해 이벤트 (활성 최대 1개)
   private gate!: GateBurst;         // 결승 입구 역전 충격파 (결승 입구 전용)
 
-  constructor(specs: BallSpec[], seed: number, hooks: PinballHooks, _followMode: 'first' | 'last', mapId: MapId = 'basic') {
+  private slowUntil = 0;
+  private readonly winMode: 'first' | 'last';
+
+  constructor(specs: BallSpec[], seed: number, hooks: PinballHooks, followMode: 'first' | 'last', mapId: MapId = 'basic') {
     super('pinball');
     this.specs = specs;
+    this.winMode = followMode;
     // 추가 출발 행은 위로 배치해 기존 장애물 좌표와 앞줄의 간격을 유지한다.
     const extraRows = Math.max(0, Math.ceil(specs.length / START_COLS) - START_ROWS);
     this.startTop = -extraRows * START_ROW_GAP;
@@ -616,13 +621,17 @@ export class PinballScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.started) {
       // 실시간 × 배속만큼 고정 간격 물리 스텝 실행 → 게임 내 경과 시간 = 스텝 수 × 16.67ms
-      this.acc += Math.min(delta, 100) * this.speed;
+      // Only pace the existing fixed steps. Never change gravity, velocity or finish ordering.
+      if (this.slowUntil > 0 && this.time.now >= this.slowUntil) this.endSlowMotion();
+      this.acc += Math.min(delta, 100) * (this.slowUntil > 0 ? 0.32 : this.speed);
       const dense = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT;
       const deadline = dense ? performance.now() + LARGE_FIELD_FRAME_BUDGET_MS : Infinity;
       let n = 0;
       while (this.acc >= STEP_MS && n < MAX_STEPS_PER_FRAME) {
+        const slow = this.slowUntil > 0;
         this.simStep();
         this.acc -= STEP_MS;
+        if (!slow && this.slowUntil > 0) break;
         n++;
         if (dense && performance.now() >= deadline) break;
       }
@@ -741,6 +750,11 @@ export class PinballScene extends Phaser.Scene {
   }
 
   /** 물리 1스텝 + 완주·끼임 판정 (모두 게임 내 경과 시간 기준) */
+  private endSlowMotion(): void {
+    this.slowUntil = -1;
+    this.hooks.onSlowMotion?.(false);
+  }
+
   private simStep(): void {
     // 회전체: 스텝마다 각도 갱신 + 각속도 반영(true) → 충돌 시 실제로 공을 밀어냄. 고정 스텝이라 배속과 무관하게 동일
     for (const r of this.rotors) M.Body.setAngle(r.body, r.body.angle + (r.omega * STEP_MS) / 1000, true);
@@ -796,6 +810,13 @@ export class PinballScene extends Phaser.Scene {
       // 휴면: 결승 대기 구역의 정지 더미만 (입구 바로 위 흐름 구간과 그 밖의 맵에서는 항상 깨어 있음)
       const ff = this.finishFlipper; // 회전 막대 반경 안 공은 휴면 금지 (정적 바디는 휴면 공을 깨우지 못해 막대가 공을 통과하는 것 방지)
       if (b.go.body.isSleeping && (y < QUEUE_TOP || y > FIN_GATE_Y - FLOW_BAND || (ff && Math.hypot(x - ff.x, y - ff.y) < ff.sweep + BALL_R + 6))) wake(b.go.body);
+      if (this.slowUntil === 0 && y >= FINISH_Y - 53 && y < FINISH_Y &&
+          Math.abs(x - W / 2) <= FIN_GAP / 2 && y > b.prevY &&
+          (this.winMode === 'first' ? this.finishedCount === 0 : this.finishedCount === this.balls.length - 1) &&
+          !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.slowUntil = this.time.now + 900;
+        this.hooks.onSlowMotion?.(true);
+      }
       // 결승선 통과: 이전·현재 위치 보간으로 통과 시각 계산
       if (b.record.finishTime === null && y >= FINISH_Y && Math.abs(x - W / 2) <= FIN_GAP / 2) { // 통로 안을 지난 공만 완주
         const k = b.prevY < FINISH_Y && y > b.prevY ? (FINISH_Y - b.prevY) / (y - b.prevY) : 1;
@@ -832,6 +853,7 @@ export class PinballScene extends Phaser.Scene {
     this.gate.step(this.elapsed); // 결승 입구 밀집·정체 감지(주기적) → 충전 → 역전 이벤트
     // 같은 스텝에 통과한 공들: 공 고유 ID 번호 오름차순으로 도착 순서 부여 (일관·중복 없음)
     if (!crossed.length) return;
+    if (this.slowUntil > 0) this.endSlowMotion();
     for (const b of orderSameStep(crossed.map((c) => ({ id: c.spec.id, b: c }))).map((x) => x.b)) {
       b.record.finishOrder = ++this.finishedCount;
       this.lastFinishPass = this.elapsed;
