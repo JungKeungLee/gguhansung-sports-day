@@ -18,13 +18,30 @@ export function makeLadder(count: number, seed: number) {
   const columns = Array.from({ length: count }, (_, i) => i);
   const destinationOrder = shuffle([...columns], rng);
   const rungs: number[] = [];
-  destinationOrder.forEach((start, destination) => {
-    let column = columns.indexOf(start);
-    while (column > destination) {
-      [columns[column - 1], columns[column]] = [columns[column], columns[column - 1]];
-      rungs.push(--column);
+  function cross(left: number) {
+    [columns[left], columns[left + 1]] = [columns[left + 1], columns[left]];
+    rungs.push(left);
+  }
+
+  // Weave the lanes before routing them to the already drawn destinations.
+  // Disjoint swaps in a pass can be shuffled without affecting each other.
+  const passes = count <= 3 ? 18 : count === 4 ? 16 : 12;
+  const offset = rng.int(2);
+  for (let pass = 0; pass < passes; pass++) {
+    const edges: number[] = [];
+    for (let left = count === 2 ? 0 : (pass + offset) % 2; left < count - 1; left += 2) {
+      if (count <= 3 || pass % 4 < 2 || rng.next() < 0.75) edges.push(left);
     }
-  });
+    shuffle(edges, rng).forEach(cross);
+  }
+
+  // Odd-even transposition spreads the final turns across the board.
+  const target = columns.map((_, start) => destinationOrder.indexOf(start));
+  for (let pass = 0; pass < count; pass++) {
+    for (let left = pass % 2; left < count - 1; left += 2) {
+      if (target[columns[left]] > target[columns[left + 1]]) cross(left);
+    }
+  }
 
   // A pair of equal rungs joins an otherwise unused edge without changing results.
   const connected = new Set(rungs);

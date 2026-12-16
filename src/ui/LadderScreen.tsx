@@ -9,8 +9,8 @@ import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
-const TRACE_MS = 1600;
-const TWIST_TRACE_MS = 1250;
+const TRACE_MS = 3200;
+const TWIST_TRACE_MS = 1900;
 const CURTAIN_MS = 650;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
@@ -217,9 +217,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       </div>
 
       <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-trace-time': (segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms', '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
-        <div className="ladder-labels ld-portraits" aria-hidden="true">
-          {columns.map((_, i) => <img key={i} src={portrait(i)} alt="" className={active === i ? 'ld-active' : ''}/>)}
-        </div>
         <div className="ladder-labels">
           {columns.map((name, index) => {
             const label = name.trim() || defaultName(index);
