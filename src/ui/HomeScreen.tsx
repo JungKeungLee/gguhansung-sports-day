@@ -31,6 +31,7 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
           <div className="ec-go">참가 선수 고르기 ▶</div>
         </button>
         <button type="button" className="event-card pinball" onClick={onPinball}>
+          <div className="ec-ribbon">UPDATE</div>
           <div className="ec-visual" aria-hidden="true"><div className="ec-ball">🎱</div></div>
           <div className="ec-title">🎱 핀볼 레이스</div>
           <div className="ec-desc">핀을 튕겨 내려오는<br />닉네임 공의 레이스!</div>

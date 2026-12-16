@@ -141,6 +141,7 @@ interface MatterBall extends Phaser.GameObjects.Image {
 
 interface BallState {
   spec: BallSpec;
+  readonly displayIndex: number;
   labelHalfWidth: number;
   verticalAnchor?: { y: number; t: number };
   go: MatterBall;
@@ -572,7 +573,7 @@ export class PinballScene extends Phaser.Scene {
       }) as unknown as MatterBall;
       const label = ballLabel(spec);
       this.balls.push({
-        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 8, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, wallRotorReadyAt: 0, removed: false, skill: skills[specIdx],
+        spec, displayIndex: slot, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 8, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, wallRotorReadyAt: 0, removed: false, skill: skills[specIdx],
         record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
       });
     });
@@ -603,13 +604,14 @@ export class PinballScene extends Phaser.Scene {
       ball.prevY = slot.y;
       ball.anchor = { ...slot, t: 0 };
     });
-    this.updateBallDisplay();
+    if (!this.started) this.game.resume();
   }
 
   /** 출발: 모든 공을 동시에 물리 시뮬레이션에 투입 (시간차 없음) */
   startRace(): void {
     if (this.running) return;
     this.running = true;
+    this.game.resume();
     this.started = true;
     this.matter.world.setGravity(0, 1);
     for (const b of this.balls) {
@@ -625,6 +627,7 @@ export class PinballScene extends Phaser.Scene {
   private marker?: Phaser.GameObjects.Arc;
 
   watchBall(id: string | null): void {
+    if (!this.started) this.game.resume();
     this.watched = id ? this.balls.find(b => b.spec.id === id && !b.removed) : undefined;
     if (this.watched && !this.marker) {
       this.marker = this.add.circle(0, 0, BALL_R + 6).setStrokeStyle(3, 0xffe46b).setDepth(7);
@@ -688,6 +691,12 @@ export class PinballScene extends Phaser.Scene {
       this.tickTimer = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT ? 180 : 120;
       this.hooks.onTick({ t: this.elapsed / 1000, finished: this.finishedCount, unstuck: this.unstuck, portals: this.portalUses });
     }
+    // React owns all pre-race controls. Freeze only static frames and resume
+    // on shuffle, tracking changes or launch. Keep visible portals animated.
+    if (!this.started) {
+      const bottom = this.cameras.main.scrollY + PB_VIEW_H + PORTAL_R + 10;
+      if (this.reducedMotion || !this.portals.some(p => p.ay <= bottom || p.by <= bottom)) this.game.pause();
+    }
   }
 
   /** 카메라 밖의 공은 렌더링만 생략하고, 보이는 미완주 공에 이름표를 배정한다. */
@@ -736,9 +745,9 @@ export class PinballScene extends Phaser.Scene {
     }
     let k = 0;
     // Give the selected ball first choice of label space without reordering physics.
-    for (let slot = watched ? -1 : 0; slot < this.balls.length; slot++) {
-      const i = slot === -1 ? this.balls.indexOf(watched!) : slot;
-      const b = this.balls[i];
+    for (let slot = watched ? -1 : 0; slot < this.racing.length; slot++) {
+      const b = slot === -1 ? watched! : this.racing[slot];
+      const i = b.displayIndex;
       if (slot >= 0 && b === watched) continue;
       if (b.removed) continue;
       const visible = b.go.y >= top && b.go.y <= bottom;
