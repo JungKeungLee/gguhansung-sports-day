@@ -8,7 +8,7 @@ import Phaser from 'phaser';
 import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
 import { LARGE_FIELD_BALL_COUNT, PB_VIEW_H, PB_VIEW_W, PinballScene } from '../pinball/PinballScene';
 import { type MapId, mapInfo } from '../pinball/maps';
-import { sfx } from './sound';
+import { pinballCue, sfx } from './sound';
 import { useSoundSettings } from './SoundPanel';
 
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
@@ -73,7 +73,8 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       lastFlush = now;
     };
     const scene = new PinballScene(balls, seed, {
-      onSlowMotion: setSlow,
+      onCue: pinballCue,
+      onSlowMotion: active => { setSlow(active); if (active) sfx.heartbeat(); },
       onFinish: (rec) => {
         if (rec.finishOrder === (mode === 'first' ? 1 : balls.length)) {
           setChampion(rec);
@@ -179,6 +180,9 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
         </div>
         {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
         {balls.length > LARGE_FIELD_BALL_COUNT && speed > 1 && phase !== "done" && <small style={{color: "#d0d9ee", fontSize: 17}}>공이 많으면 실제 배속이 낮아질 수 있어요.</small>}
+        {phase === "running" && balls.length > 3 && balls.length - tick.finished <= 3 && tick.finished < balls.length && (
+          <div className="pb-stat"><span>결승 집중 중계</span><b>남은 공 {balls.length - tick.finished}개</b></div>
+        )}
         <div className="pb-actions">
           {phase === 'ready' && count === null && <button className="btn primary big" disabled={!board.length} onClick={start}>출발 ▶</button>}
           {phase === 'ready' && count === null && (

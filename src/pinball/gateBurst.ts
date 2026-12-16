@@ -70,6 +70,7 @@ export interface GbHost {
   isFree(x: number, y: number, r: number): boolean;                        // 맵 구조물·포털과 겹치지 않는지
   teleport(b: GbBall, x: number, y: number, color: number): boolean;       // 씬 기존 순간이동 (다른 공과 겹치면 false)
   /** QA 전용(개발 환경): true면 판정·기록만 하고 이벤트는 적용하지 않음 (효과 비교용 대조군) */
+  onCue?(cue: 'charge' | GateEventKind): void;
   dry?: boolean;
   /** QA 전용(개발 환경): 이벤트 종류 고정 */
   force?: GateEventKind | null;
@@ -416,6 +417,8 @@ export class GateBurst {
     }
     if (this.chargeAt < 0) return;
     const p = Phaser.Math.Clamp((now - this.chargeAt) / CHARGE_MS, 0, 1), pulse = 0.5 + 0.5 * Math.sin((now / 1000) * (10 + 20 * p));
+    const seconds = Math.max(1, Math.ceil((CHARGE_MS - now + this.chargeAt) / 1000));
+    this.banners.charge.setText(`⚡ 결승 역전 예고 · ${seconds}초`);
     this.warn.setScale(1 - 0.7 * p).setAlpha(0.5 + 0.5 * pulse);
     this.core.setScale((8 + 18 * p) / 26).setAlpha(0.6 + 0.4 * pulse);
     this.rays.setScale(1 - 0.85 * p).setRotation(now / 400);
@@ -449,15 +452,16 @@ export class GateBurst {
     });
     this.screen.setAlpha(0.45);
     sc.tweens.add({ targets: this.screen, alpha: 0, duration: 280 });
-    sc.cameras.main.shake(380, 0.014);
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) sc.cameras.main.shake(260, 0.008);
   }
 
   private say(kind: 'charge' | GateEventKind): void {
+    this.h.onCue?.(kind);
     const sc = this.h.scene, all = Object.values(this.banners), b = this.banners[kind];
     sc.tweens.killTweensOf(all);
     for (const x of all) x.setAlpha(0);
     b.setAlpha(1);
-    sc.tweens.add({ targets: b, alpha: 0, delay: 1100, duration: 300 });
+    if (kind !== 'charge') sc.tweens.add({ targets: b, alpha: 0, delay: 1100, duration: 300 });
   }
 
   private fade(t: Phaser.GameObjects.Text): void {

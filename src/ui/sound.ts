@@ -291,3 +291,18 @@ export function signatureSound(frame: number) {
   const intervals = [[0,4,7],[7,12,16],[12,7,4],[0,7,12],[4,0,12]][frame%5];
   intervals.forEach((note,i) => tone(base*2**(note/12),.19,'triangle',.065,.07*i));
 }
+
+/** Short pinball cues share the existing effects volume and mute bus. */
+export function pinballCue(kind: 'pin' | 'bumper' | 'rotor' | 'charge' | 'blast' | 'wind' | 'hole' | 'final') {
+  if (settings.muted || !settings.sfx) return;
+  switch (kind) {
+    case 'pin': tone(1150, .045, 'sine', .022, 0, 790); break;
+    case 'bumper': tone(300, .12, 'triangle', .06, 0, 740); break;
+    case 'rotor': noise(.06, .018); tone(260, .1, 'triangle', .045, 0, 100); break;
+    case 'charge': tone(260, .32, 'sine', .06, 0, 540); break;
+    case 'blast': noise(.3, .06); tone(145, .38, 'sine', .11, 0, 40); break;
+    case 'wind': noise(.36, .035); tone(210, .45, 'sine', .04, 0, 710); break;
+    case 'hole': tone(650, .55, 'triangle', .055, 0, 60); break;
+    case 'final': sfx.heartbeat(); break;
+  }
+}

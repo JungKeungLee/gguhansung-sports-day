@@ -20,8 +20,9 @@ try {
   page.on('pageerror', e => { console.error(e); process.exitCode = 1; });
   await page.goto(server.resolvedUrls.local[0]);
   const maps = await page.evaluate(async () => (await import('/src/pinball/maps.ts')).PINBALL_MAPS.map(m => m.id));
-  for (const map of maps) {
-    for (let seed = 1; seed <= runs; seed++) {
+  for (const [index, map] of maps.entries()) {
+    for (let attempt = 1; attempt <= runs; attempt++) {
+      const seed = index * runs + attempt;
       const result = await page.evaluate(async ({ map, seed, count }) => {
         const { PinballScene } = await import('/src/pinball/PinballScene.ts');
         const { parseEntries } = await import('/src/pinball/entries.ts');
@@ -46,7 +47,7 @@ try {
           const rows = scene.getRecords().filter(b => b.finishOrder !== null).sort((a,b) => a.finishOrder - b.finishOrder);
           const valid = rows.length === count && rows.every((r,i) => r.finishOrder === i + 1 && Number.isFinite(r.finishTime));
           return { map, seed, valid, finished: rows.length, first: rows[0]?.finishTime?.toFixed(2),
-            last: rows.at(-1)?.finishTime?.toFixed(2), unstuck: scene.unstuck, winner: rows[0]?.id };
+            last: rows.at(-1)?.finishTime?.toFixed(2), unstuck: scene.unstuck, winner: rows[0]?.id, tail: rows.at(-1)?.id, gates: scene.gate.stats.events.length };
         } finally {
           game.destroy(true);
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));

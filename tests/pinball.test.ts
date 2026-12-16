@@ -265,3 +265,19 @@ it('미로 맵의 오른쪽 갈림길에서 핀과 범퍼 사이에 공 지름 �
     }
   }
 });
+
+describe('핀볼 대규모 결과', () => {
+  it('1,500개 공의 순서가 모두 보존되고 마지막 공만 꼴등 모드에서 우승한다', async () => {
+    const { liveOrder } = await import('../src/pinball/live');
+    const { formatPinballCopy } = await import('../src/pinball/result');
+    const all = parseEntries('시청자*1500').balls.map((ball, i) => ({
+      ...ball, label: '시청자' + ball.ordinal, y: 0, progress: 100,
+      finishOrder: i + 1, finishTime: i / 10, unstuckCount: 0, portals: 0,
+    }));
+    const result = rankBalls(all, 'last');
+    expect(result.winner?.id).toBe(all.at(-1)?.id);
+    expect(liveOrder(all, 'last').map(b => b.id)).toEqual(result.rows.map(b => b.id));
+    expect(new Set(result.rows.map(r => r.id)).size).toBe(1500);
+    expect(formatPinballCopy(result, 'last', 1500)).toContain('1500등: 시청자 1번');
+  });
+});

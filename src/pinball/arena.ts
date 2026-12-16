@@ -104,7 +104,18 @@ function paintRail(c: Brush, light: string, glow: string) {
 export function drawArena(scene: Phaser.Scene, id: MapId, top: number, finish: number, gap: number) {
   const { light, glow } = arenas[id];
   const field = scene.textures.createCanvas('pb-field', 800, 800)!;
-  paintField(field.context, id);
+  if (scene.textures.exists('pb-art')) {
+    const ctx = field.context;
+    ctx.fillStyle = arenas[id].base;
+    ctx.fillRect(0, 0, 800, 800);
+    ctx.globalAlpha = 0.84;
+    ctx.drawImage(scene.textures.get('pb-art').getSourceImage() as HTMLImageElement, 40, 0, 720, 800);
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#06061938';
+    ctx.fillRect(0, 0, 800, 800);
+  } else {
+    paintField(field.context, id);
+  }
   field.refresh();
   scene.add.image(0, 0, field).setOrigin(0).setScrollFactor(0).setDepth(-5);
   const rail = scene.textures.createCanvas('pb-rail', 40, 800)!;
