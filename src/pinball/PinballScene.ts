@@ -1,3 +1,4 @@
+import { blade, hub, portalRing, stud } from './hardware';
 import { drawArena } from './arena';
 // 핀볼 레이스 공통 씬 (Phaser 3 내장 Matter.js 물리). 맵별 장애물은 maps.ts 에서 생성
 // 구조: 넓은 출발 공간(동시 출발) → 분산 핀 → 맵(기존 좌표를 아래로 평행이동) → V자 깔때기·회전 막대 → 단일 결승 입구
@@ -188,7 +189,7 @@ export class PinballScene extends Phaser.Scene {
   private readonly pinViews: Phaser.GameObjects.Image[] = [];
   private phys: ReturnType<typeof mapPhysics>;
   private effects?: Phaser.GameObjects.Graphics;
-  private impacts: { x: number; y: number; tint: number; time: number }[] = [];
+  private impacts: { x: number; y: number; tint: number; kind: string; time: number }[] = [];
   private labels: { text: Phaser.GameObjects.Text; owner: number }[] = [];
   private lastFinishPass = 0;
   private seed: number;
@@ -229,6 +230,9 @@ export class PinballScene extends Phaser.Scene {
           const ball = colors.has(bodyA.id) ? bodyA : bodyB;
           const tint = colors.get(ball.id);
           if (tint === undefined || (colors.has(bodyA.id) && colors.has(bodyB.id))) continue;
+          const obstacle = ball === bodyA ? bodyB : bodyA;
+          if (obstacle.isSensor) continue;
+          const kind = obstacle.label;
           const { x, y } = ball.position;
           const top = this.cameras.main.scrollY;
           if (y < top || y > top + PB_VIEW_H) continue;
@@ -236,7 +240,7 @@ export class PinballScene extends Phaser.Scene {
           const speed = Math.abs(ball.velocity.x * normal.x + ball.velocity.y * normal.y);
           if (speed < 4) continue;
           const side = ball === bodyA ? -BALL_R : BALL_R;
-          this.impacts.push({ x: x + side * normal.x, y: y + side * normal.y, tint, time: this.time.now });
+          this.impacts.push({ x: x + side * normal.x, y: y + side * normal.y, tint, kind, time: this.time.now });
         }
       });
     }
@@ -317,10 +321,10 @@ export class PinballScene extends Phaser.Scene {
     joint.lineStyle(2, this.theme.stroke, 0.55).lineBetween(railX, railY, x, y);
     joint.fillStyle(this.theme.accent, 0.4).fillCircle(railX, railY, 7);
     const view = this.add.container(x, y).setDepth(3);
-    // 두꺼운 청록 날개에 은은한 광택만 추가. 회전 중심은 왼쪽 끝.
-    view.add(this.add.rectangle(len / 2, 0, len + 4, thick + 14, this.theme.accent, 0.16));
-    view.add(this.add.rectangle(len / 2, 0, len, thick, this.theme.accent).setStrokeStyle(2, 0xd7f8f4));
-    view.add(this.add.circle(0, 0, 12, this.theme.accent).setStrokeStyle(3, 0xe9ffff));
+    const paddle = this.add.graphics();
+    blade(paddle, len, thick, true);
+    hub(paddle, 12, true);
+    view.add(paddle);
     view.setRotation(angle);
     this.finishFlipper = { x, y, len, sweep: Math.hypot(len, thick / 2), body: body as MatterJS.BodyType, view };
   }
@@ -336,10 +340,9 @@ export class PinballScene extends Phaser.Scene {
   }
 
   private addPin(x: number, y: number, r: number, restitution: number): void {
-    this.matter.add.circle(x, y, r, { isStatic: true, restitution, friction: 0.01, ...(this.phys.staticFriction0 ? { frictionStatic: 0 } : {}) });
+    this.matter.add.circle(x, y, r, { label: 'pin', isStatic: true, restitution, friction: 0.01, ...(this.phys.staticFriction0 ? { frictionStatic: 0 } : {}) });
     const { graphics, localY } = this.pinLayer(y);
-    graphics.fillStyle(this.theme.pin).fillCircle(x, localY, r)
-      .lineStyle(2, this.theme.pinStroke, 0.8).strokeCircle(x, localY, r);
+    stud(graphics, x, localY, r);
   }
 
   private buildMap(): void {
@@ -360,10 +363,9 @@ export class PinballScene extends Phaser.Scene {
       pin: (x, y, r = PIN_R) => this.addPin(x, y + dy, r, this.phys.pin),
       bumper: (x, y, r = 18) => {
         // 탄성 범퍼: 반발 1.1 → 0.75로 낮춰 과도한 튕김 완화
-        this.matter.add.circle(x, y + dy, r, { isStatic: true, restitution: 0.75, friction: 0 });
+        this.matter.add.circle(x, y + dy, r, { label: 'bumper', isStatic: true, restitution: 0.75, friction: 0 });
         const { graphics, localY } = this.pinLayer(y + dy);
-        graphics.fillStyle(t.plate).fillCircle(x, localY, r).lineStyle(3, t.accent, 0.75).strokeCircle(x, localY, r)
-          .fillStyle(0xffffff, 0.16).fillCircle(x - r * 0.3, localY - r * 0.3, r * 0.3);
+        stud(graphics, x, localY, r, true);
       },
       wallRotor: (x, y, inward) => this.addWallRotor(x, y + dy, inward),
       rotor: (x, y, len, omega, arms = 1, thick = 16) => this.addRotor(x, y + dy, len, omega, arms, thick),
@@ -416,28 +418,27 @@ export class PinballScene extends Phaser.Scene {
 
   /** 회전 장애물: 실제 물리 바디(정적 + 매 스텝 각도·각속도 갱신 → 공을 실제로 밀어냄) */
   private addRotor(x: number, y: number, len: number, omega: number, arms: number, thick: number, restitution = this.phys.rotor): void {
-    const parts = Array.from({ length: arms }, (_, i) => M.Bodies.rectangle(x, y, len, thick, { angle: (Math.PI * i) / arms }));
+    const parts = Array.from({ length: arms }, (_, i) => M.Bodies.rectangle(x, y, len, thick, { label: 'rotor', angle: (Math.PI * i) / arms }));
     const body = M.Body.create({ parts, isStatic: true, restitution, friction: 0.01, ...(this.phys.staticFriction0 ? { frictionStatic: 0 } : {}) });
     this.matter.world.add(body);
     const view = this.add.container(x, y).setDepth(2);
     for (let i = 0; i < arms; i++) {
-      view.add(this.add.rectangle(0, 0, len, thick, this.theme.accent, 0.7).setStrokeStyle(2, this.theme.stroke).setRotation((Math.PI * i) / arms));
+      const arm = this.add.graphics().setRotation((Math.PI * i) / arms);
+      blade(arm, len, thick);
+      view.add(arm);
     }
-    view.add(this.add.circle(0, 0, thick * 0.8, this.theme.accent));
+    const center = this.add.graphics();
+    hub(center, thick * 0.8);
+    view.add(center);
     this.rotors.push({ body: body as unknown as MatterJS.BodyType, omega, view });
   }
 
   /** 포털 한 쌍: 입구(소용돌이) → 출구(고리). 입구 진입 판정은 simStep 에서 */
   private addPortal(p: Portal): void {
     this.portals.push(p);
-    const g = this.add.graphics().setDepth(1);
-    g.fillStyle(p.color, 0.25).fillCircle(p.ax, p.ay, PORTAL_R + 12).lineStyle(4, p.color, 1).strokeCircle(p.ax, p.ay, PORTAL_R + 8)
-      .fillStyle(0x000000, 0.85).fillCircle(p.ax, p.ay, PORTAL_R - 2);
-    g.lineStyle(3, p.color, 0.9).strokeCircle(p.bx, p.by, PORTAL_R).lineStyle(1, p.color, 0.5).strokeCircle(p.bx, p.by, PORTAL_R + 8);
-    const swirl = this.add.arc(p.ax, p.ay, PORTAL_R + 2, 0, 270, false).setStrokeStyle(3, 0xffffff, 0.8).setDepth(1);
-    this.tweens.add({ targets: swirl, angle: 360, duration: 1400, repeat: -1 });
-    this.add.text(p.ax, p.ay - PORTAL_R - 14, 'IN', { fontFamily: 'Arial Black, sans-serif', fontSize: '12px', color: '#ffffff' }).setOrigin(0.5).setDepth(1);
-    this.add.text(p.bx, p.by - PORTAL_R - 12, 'OUT', { fontFamily: 'Arial Black, sans-serif', fontSize: '12px', color: '#ffffff' }).setOrigin(0.5).setDepth(1);
+    const animate = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    portalRing(this, p.ax, p.ay, PORTAL_R, p.color, true, animate);
+    portalRing(this, p.bx, p.by, PORTAL_R, p.color, false, animate);
   }
 
   /** 순간이동: 출구 근처 빈자리(다른 공과 겹치지 않는 위치)에 놓고 안전한 속도로 시작 */
@@ -452,7 +453,7 @@ export class PinballScene extends Phaser.Scene {
       b.anchor = { x, y, t: this.elapsed };
       b.portalReadyAt = this.elapsed + PORTAL_COOLDOWN;
       if (count) { b.record.portals = (b.record.portals ?? 0) + 1; this.portalUses++; }
-      if (fx) { this.portalFx(p.ax, p.ay, p.color); this.portalFx(x, y, p.color); }
+      if (fx && this.effects) { this.portalFx(p.ax, p.ay, p.color); this.portalFx(x, y, p.color); }
       return true;
     }
     return false; // 출구가 막혀 있으면 이번 스텝은 보류
@@ -645,10 +646,21 @@ export class PinballScene extends Phaser.Scene {
         const hit = this.impacts[j];
         const t = (this.time.now - hit.time) / 190;
         if (t >= 1) { this.impacts.splice(j, 1); continue; }
-        fx.lineStyle(2, hit.tint, 0.8 * (1 - t)).strokeCircle(hit.x, hit.y, 5 + 17 * t);
+        if (hit.kind === 'bumper') {
+          fx.lineStyle(3, 0xff9d51, 1 - t).strokeCircle(hit.x, hit.y, 7 + 26 * t);
+          fx.lineStyle(2, 0xffef9e, 1 - t).strokeCircle(hit.x, hit.y, 4 + 18 * t);
+          continue;
+        }
+        if (hit.kind === 'pin') {
+          fx.fillStyle(0xdffaff, 1 - t).fillCircle(hit.x, hit.y, 5 * (1 - t));
+          fx.lineStyle(1, hit.tint, 1 - t).strokeCircle(hit.x, hit.y, 4 + 9 * t);
+          continue;
+        }
+        const rotor = hit.kind === 'rotor';
+        fx.lineStyle(2, rotor ? 0x64ffef : hit.tint, 0.8 * (1 - t)).strokeCircle(hit.x, hit.y, 5 + 17 * t);
         fx.lineStyle(2, 0xffffff, 1 - t);
         for (let n = 0; n < 4; n++) {
-          const a = n * Math.PI / 2 + 0.55;
+          const a = n * Math.PI / 2 + 0.55 + (rotor ? t : 0);
           const r = 9 + t * 18;
           fx.lineBetween(hit.x + r * Math.cos(a), hit.y + r * Math.sin(a),
             hit.x + (r + 6) * Math.cos(a), hit.y + (r + 6) * Math.sin(a));

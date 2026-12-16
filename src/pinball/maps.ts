@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '긴 경사로 없이 십자 풍차와 핀을 통과하는 빠른 마블 레이스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '십자 풍차와 범퍼 사이로 튕겨 내려가는 코스', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '순간이동 핀볼', icon: '🌌', desc: '포털에 빠진 공은 다른 곳으로 순간이동!', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -164,16 +164,12 @@ function shelf(api: MapApi, fromX: number, toX: number, yTop: number, deg: numbe
 // ───────────── 1. 기본 핀볼: 긴 경사판 없이 회전체와 핀으로 구성 ─────────────
 function buildBasic(api: MapApi): MapBuildResult {
   const { W } = api;
-  // 좌우 쌍과 중앙 십자 회전체를 번갈아 배치. 넓은 통과 공간 확보.
+  // 첫 구간과 마지막 구간에만 좌우 쌍을 두고 중간에는 범퍼를 배치한다.
   const rotors = [
     { x: W * 0.28, y: 760, len: 150, w: 1.2 },
     { x: W * 0.72, y: 760, len: 150, w: -1.4 },
     { x: W * 0.50, y: 1280, len: 180, w: 1.6 },
-    { x: W * 0.28, y: 1800, len: 160, w: -1.3 },
-    { x: W * 0.72, y: 1800, len: 160, w: 1.5 },
     { x: W * 0.50, y: 2320, len: 180, w: -1.7 },
-    { x: W * 0.28, y: 2840, len: 150, w: 1.4 },
-    { x: W * 0.72, y: 2840, len: 150, w: -1.2 },
     { x: W * 0.50, y: 3360, len: 180, w: 1.6 },
     { x: W * 0.28, y: 3880, len: 160, w: -1.5 },
     { x: W * 0.72, y: 3880, len: 160, w: 1.3 },
@@ -181,6 +177,14 @@ function buildBasic(api: MapApi): MapBuildResult {
   rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.w, 2, 12));
   // 회전 반경 밖에 공 지름과 핀 반경 이상 여유. 핀 줄은 기존보다 성기게.
   const zones = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 42 }));
+  const bumpers = [
+    { x: W * 0.5, y: 1720 }, { x: W * 0.32, y: 1840 }, { x: W * 0.68, y: 1840 },
+    { x: W * 0.36, y: 2840 }, { x: W * 0.64, y: 2840 },
+  ];
+  for (const { x, y } of bumpers) {
+    api.bumper(x, y, 20);
+    zones.push({ x, y, r: 64 });
+  }
   pinField(api, 400, 4360, { step: 100, zones, deflect: true });
   return {};
 }
