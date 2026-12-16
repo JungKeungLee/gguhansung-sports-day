@@ -6,7 +6,7 @@ import { Avatar } from './Avatar';
 /** 운동회 메인 화면: 종목 선택 + 사운드 설정 */
 export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }: { onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
-    <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#02082433,#06143780 45%,#040822d9),url("${assetUrl("lobby/5.webp")}")`}}>
+    <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#26000a22,#36001033 45%,#18000c88),url("${assetUrl("lobby/5.webp")}")`}}>
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
       <header className="home-header">
         <div className="home-badge">✦　GGUHANSUNG SPORTS DAY　✦</div>
@@ -14,10 +14,11 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
         <p className="home-intro">종목을 고르고 함께할 멤버를 응원해 보세요!</p>
       </header>
 
-      <div className="home-parade" aria-hidden="true">
+      <div className="home-parade" aria-label="꾸한성 멤버">
         {CHARACTERS.map((c, i) => (
           <div key={c.id} className="parade-runner" style={{ animationDelay: `${(i % 5) * 0.12}s` }}>
-            <Avatar def={c} size={104} />
+            <Avatar def={c} size={142} art="profile" />
+            <span>{c.name}</span>
           </div>
         ))}
       </div>
