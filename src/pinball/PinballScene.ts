@@ -591,13 +591,16 @@ export class PinballScene extends Phaser.Scene {
   private updateBallDisplay(): void {
     const cam = this.cameras.main;
     const top = cam.scrollY - 20, bottom = cam.scrollY + PB_VIEW_H + 20;
-    for (const view of this.pinViews) view.setVisible(view.y <= bottom && view.y + view.height >= top);
+    for (const view of this.pinViews) {
+      const visible = view.y <= bottom && view.y + view.height >= top;
+      if (view.visible !== visible) view.setVisible(visible);
+    }
     let k = 0;
     for (let i = 0; i < this.balls.length; i++) {
       const b = this.balls[i];
       if (b.removed) continue;
       const visible = b.go.y >= top && b.go.y <= bottom;
-      b.go.setVisible(visible);
+      if (b.go.visible !== visible) b.go.setVisible(visible);
       if (!visible || k === this.labels.length) continue;
       const x = Phaser.Math.Clamp(b.go.x, b.labelHalfWidth, W - b.labelHalfWidth);
       const y = b.go.y - BALL_R - 2;
@@ -614,9 +617,14 @@ export class PinballScene extends Phaser.Scene {
       if (overlaps) continue;
       const L = this.labels[k++];
       if (L.owner !== i) { L.owner = i; L.text.setText(b.record.label); }
-      L.text.setPosition(x, y).setVisible(true);
+      L.text.setPosition(x, y);
+      if (!L.text.visible) L.text.setVisible(true);
     }
-    for (; k < this.labels.length; k++) { this.labels[k].text.setVisible(false); this.labels[k].owner = -1; }
+    // Assigned labels always form a contiguous prefix.
+    for (; k < this.labels.length && this.labels[k].owner !== -1; k++) {
+      this.labels[k].text.setVisible(false);
+      this.labels[k].owner = -1;
+    }
   }
 
   /** 물리 1스텝 + 완주·끼임 판정 (모두 게임 내 경과 시간 기준) */

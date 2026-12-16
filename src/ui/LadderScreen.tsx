@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { randomSeed } from '../game/rng';
 import { changeLadder, makeLadder, makeTwistLadder, type LadderTwist, MAX_LADDER_ENTRIES, MIN_LADDER_ENTRIES, walkLadder } from '../ladder/ladder';
 
@@ -45,8 +45,10 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const rungY = (row: number) => BOARD_EDGE + (row + 1) * (BOARD_HEIGHT - 2 * BOARD_EDGE) / ((rungs?.length ?? 0) + 1);
   const midpoint = Math.ceil((rungs?.length ?? 0) / 2);
   const middleY = (rungY(midpoint - 1) + rungY(midpoint)) / 2;
-  const occupied = new Set(twistMode && rungs ? visited.map(index => walkLadder(index, rungs).end) : []);
-  const path = rungs && active !== null ? walkLadder(active, rungs) : undefined;
+  const paths = useMemo(() => rungs
+    ? Array.from({length: count}, (_, i) => walkLadder(i,rungs)) : [], [count,rungs]);
+  const occupied = new Set(twistMode && rungs ? visited.map(index => paths[index].end) : []);
+  const path = rungs && active !== null ? paths[active] : undefined;
   const upper = rungs && active !== null && segment !== 'whole' ? walkLadder(active, rungs, 0, midpoint) : undefined;
   const lower = rungs && upper && segment === 'lower' ? walkLadder(upper.end, rungs, midpoint) : undefined;
 
@@ -241,7 +243,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
               {columns.map((name, index) => (
                 <tr key={index}>
                   <th scope="row">{name.trim() || defaultName(index)}</th>
-                  <td>{resultLabel(walkLadder(index, rungs).end)}</td>
+                  <td>{resultLabel(paths[index].end)}</td>
                 </tr>
               ))}
             </tbody>

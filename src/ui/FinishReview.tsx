@@ -66,7 +66,7 @@ export function FinishReview({photo,race,rows,replay,onClose}:{
         {!revealed ? <div className="review-await"><b>기록 확인 중</b><div className="review-meter"/></div> :
           <>
             <div className="review-winner">
-              <div className="win-art">{winners.slice(0,2).map(r=><Avatar key={r.id} def={CHAR_BY_ID[r.id]} pose="victory" size={winners.length===1?148:86}/>)}</div>
+              <div className="win-art">{winners.slice(0,2).map(r=><Avatar key={r.id} def={CHAR_BY_ID[r.id]} pose="victory" art="win" size={winners.length===1?164:86}/>)}</div>
               <div><b>{winners.length>1?'공동 우승':'우승'}</b>
                 <strong>{winners.map(w=>w.name).join(' · ')}</strong></div>
             </div>
