@@ -56,7 +56,7 @@ const PORTAL_COOLDOWN = 1500;  // 같은 공 재진입 대기(ms, 게임 시간)
 const PORTAL_MAX = 5;          // 공 하나가 경기 중 쓸 수 있는 최대 포털 횟수
 const FLOW_BAND = 320;         // 결승 입구 위 이 높이 안의 공은 휴면 금지 (흐름 유지)
 const QUEUE_TOP = 2550 + MAP_EXT + MAP_DY; // 이 아래(맵 하단~결승 깔때기)는 결승 대기 줄이 생기는 구역: 휴면 허용, 개별 끼임 복구는 줄이 멈췄을 때만
-const LABEL_FONT_SIZE = 14;
+const LABEL_FONT_SIZE = 16;
 const LABEL_FONT_FAMILY = 'Malgun Gothic, sans-serif';
 const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀
 
@@ -186,6 +186,8 @@ export class PinballScene extends Phaser.Scene {
   private readonly pinLayers = new Map<number, Phaser.GameObjects.Graphics>();
   private readonly pinViews: Phaser.GameObjects.Image[] = [];
   private phys: ReturnType<typeof mapPhysics>;
+  private effects?: Phaser.GameObjects.Graphics;
+  private impacts: { x: number; y: number; tint: number; time: number }[] = [];
   private labels: { text: Phaser.GameObjects.Text; owner: number }[] = [];
   private lastFinishPass = 0;
   private seed: number;
@@ -216,6 +218,27 @@ export class PinballScene extends Phaser.Scene {
     this.drawBackdrop();
     this.buildMap();
     this.spawnBalls();
+    if (this.specs.length <= 120 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.effects = this.add.graphics().setDepth(4);
+      const colors = new Map(this.balls.map(b => [b.go.body.id, b.spec.color]));
+      this.matter.world.on('collisionstart', (event: Phaser.Physics.Matter.Events.CollisionStartEvent) => {
+        if (!this.running) return;
+        for (const { bodyA, bodyB, collision } of event.pairs) {
+          if (this.impacts.length >= 12) break;
+          const ball = colors.has(bodyA.id) ? bodyA : bodyB;
+          const tint = colors.get(ball.id);
+          if (tint === undefined || (colors.has(bodyA.id) && colors.has(bodyB.id))) continue;
+          const { x, y } = ball.position;
+          const top = this.cameras.main.scrollY;
+          if (y < top || y > top + PB_VIEW_H) continue;
+          const normal = collision.normal;
+          const speed = Math.abs(ball.velocity.x * normal.x + ball.velocity.y * normal.y);
+          if (speed < 4) continue;
+          const side = ball === bodyA ? -BALL_R : BALL_R;
+          this.impacts.push({ x: x + side * normal.x, y: y + side * normal.y, tint, time: this.time.now });
+        }
+      });
+    }
     this.initEvents();
     this.skillSys = new PinballSkills({ scene: this, balls: this.balls, seed: this.seed, H, R: BALL_R, noSkillY: FIN_TOP - 60, rewindMaxY: FIN_TOP - 700, viewH: PB_VIEW_H });
     // 결승 입구 역전 이벤트(폭발·블랙홀·상승 바람): 전용 난수(기존 경기·이벤트 난수 흐름과 분리)
@@ -454,16 +477,41 @@ export class PinballScene extends Phaser.Scene {
     const atlas = this.textures.createCanvas('pinball-balls', cols * tile, Math.ceil(this.specs.length / cols) * tile);
     if (!atlas) throw new Error('Pinball ball texture already exists');
     const ctx = atlas.context;
-    ctx.strokeStyle = '#fff';
-    ctx.lineWidth = 2;
+    // 한 번만 구슬 표면을 그려 모든 프레임에서 재사용한다.
+    const shade = ctx.createRadialGradient(-4, -6, 1, 0, 0, BALL_R);
+    shade.addColorStop(0, '#ffffff66');
+    shade.addColorStop(0.48, '#ffffff00');
+    shade.addColorStop(0.8, '#10073188');
+    shade.addColorStop(1, '#09091acc');
+    const rim = ctx.createLinearGradient(0, -13, 0, 13);
+    rim.addColorStop(0, '#ffffff');
+    rim.addColorStop(0.55, '#ffffff66');
+    rim.addColorStop(1, '#dcf7ff');
     this.specs.forEach((spec, i) => {
       const x = (i % cols) * tile;
       const y = Math.floor(i / cols) * tile;
+      ctx.save();
+      ctx.translate(x + tile / 2, y + tile / 2);
       ctx.beginPath();
-      ctx.arc(x + tile / 2, y + tile / 2, BALL_R, 0, 2 * Math.PI);
+      ctx.arc(0, 0, BALL_R, 0, Math.PI * 2);
       ctx.fillStyle = `#${spec.color.toString(16).padStart(6, '0')}`;
       ctx.fill();
+      ctx.fillStyle = shade;
+      ctx.fill();
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1.6;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0.4, 2.1);
+      ctx.strokeStyle = '#ffffff99';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(-4, -6, 4.4, 2.2, -0.52, 0, Math.PI * 2);
+      ctx.moveTo(5.3, -7);
+      ctx.ellipse(4, -7, 1.3, 1.3, 0, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffffed';
+      ctx.fill();
+      ctx.restore();
       atlas.add(spec.id, 0, x, y, tile, tile);
     });
     atlas.refresh();
@@ -501,7 +549,7 @@ export class PinballScene extends Phaser.Scene {
       }) as unknown as MatterBall;
       const label = ballLabel(spec);
       this.balls.push({
-        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 5, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, wallRotorReadyAt: 0, removed: false, skill: skills[specIdx],
+        spec, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 8, go, prevY: y, anchor: { x, y, t: 0 }, portalReadyAt: 0, wallRotorReadyAt: 0, removed: false, skill: skills[specIdx],
         record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
       });
     });
@@ -509,7 +557,8 @@ export class PinballScene extends Phaser.Scene {
     for (let i = 0; i < Math.min(n, LABEL_POOL); i++) {
       this.labels.push({
         text: this.add.text(0, 0, '', {
-          fontFamily: LABEL_FONT_FAMILY, fontSize: `${LABEL_FONT_SIZE}px`, color: '#ffffff', fontStyle: 'bold', stroke: '#000000', strokeThickness: 3,
+          fontFamily: LABEL_FONT_FAMILY, fontSize: `${LABEL_FONT_SIZE}px`, color: '#ffffff', fontStyle: 'bold', stroke: '#080819', strokeThickness: 2,
+          backgroundColor: '#080819da', padding: { x: 5, y: 2 },
         }).setOrigin(0.5, 1).setDepth(6).setVisible(false),
         owner: -1,
       });
@@ -593,20 +642,54 @@ export class PinballScene extends Phaser.Scene {
       const visible = view.y <= bottom && view.y + view.height >= top;
       if (view.visible !== visible) view.setVisible(visible);
     }
+    const fx = this.effects;
+    let trails = 0;
+    const labelLimit = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT
+      ? Math.min(16, this.labels.length) : this.labels.length;
+    if (fx) {
+      fx.clear();
+      for (let j = this.impacts.length - 1; j >= 0; j--) {
+        const hit = this.impacts[j];
+        const t = (this.time.now - hit.time) / 190;
+        if (t >= 1) { this.impacts.splice(j, 1); continue; }
+        fx.lineStyle(2, hit.tint, 0.8 * (1 - t)).strokeCircle(hit.x, hit.y, 5 + 17 * t);
+        fx.lineStyle(2, 0xffffff, 1 - t);
+        for (let n = 0; n < 4; n++) {
+          const a = n * Math.PI / 2 + 0.55;
+          const r = 9 + t * 18;
+          fx.lineBetween(hit.x + r * Math.cos(a), hit.y + r * Math.sin(a),
+            hit.x + (r + 6) * Math.cos(a), hit.y + (r + 6) * Math.sin(a));
+        }
+      }
+    }
     let k = 0;
     for (let i = 0; i < this.balls.length; i++) {
       const b = this.balls[i];
       if (b.removed) continue;
       const visible = b.go.y >= top && b.go.y <= bottom;
       if (b.go.visible !== visible) b.go.setVisible(visible);
-      if (!visible || k === this.labels.length) continue;
+      if (!visible) continue;
+      if (fx && trails < 32) {
+        const v = b.go.body.velocity;
+        const speed = Math.hypot(v.x, v.y);
+        if (speed > 3) {
+          trails++;
+          const scale = Math.min(5, 48 / speed);
+          for (let n = 3; n > 0; n--) {
+            const d = scale * n / 3;
+            fx.fillStyle(b.spec.color, (4 - n) * 0.09)
+              .fillCircle(b.go.x - v.x * d, b.go.y - v.y * d, BALL_R - n * 2);
+          }
+        }
+      }
+      if (k === labelLimit) continue;
       const x = Phaser.Math.Clamp(b.go.x, b.labelHalfWidth, W - b.labelHalfWidth);
       const y = b.go.y - BALL_R - 2;
-      if (y - LABEL_FONT_SIZE - 6 < cam.scrollY || y > cam.scrollY + PB_VIEW_H) continue;
+      if (y - LABEL_FONT_SIZE - 10 < cam.scrollY || y > cam.scrollY + PB_VIEW_H) continue;
       let overlaps = false;
       for (let j = 0; j < k; j++) {
         const shown = this.labels[j];
-        if (Math.abs(y - shown.text.y) < LABEL_FONT_SIZE + 8 &&
+        if (Math.abs(y - shown.text.y) < LABEL_FONT_SIZE + 11 &&
             Math.abs(x - shown.text.x) < b.labelHalfWidth + this.balls[shown.owner].labelHalfWidth) {
           overlaps = true;
           break;
