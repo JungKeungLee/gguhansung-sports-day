@@ -6,7 +6,7 @@ import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
 import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
-import { PB_VIEW_H, PB_VIEW_W, PinballScene } from '../pinball/PinballScene';
+import { LARGE_FIELD_BALL_COUNT, PB_VIEW_H, PB_VIEW_W, PinballScene } from '../pinball/PinballScene';
 import { type MapId, mapInfo } from '../pinball/maps';
 import { sfx } from './sound';
 import { useSoundSettings } from './SoundPanel';
@@ -148,8 +148,10 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
     return matches;
   }, [board, query]);
   const pages = Math.max(1, Math.ceil(rows.length / 10));
-  const arrivals = useMemo(() => board.filter(b => b.finishOrder !== null)
-    .sort((a,b) => b.finishOrder! - a.finishOrder!).slice(0, 5), [board]);
+  const arrivals = useMemo(() => {
+    const done = board.filter(b => b.finishOrder !== null);
+    return mode === 'first' ? done.slice(-5).reverse() : done.slice(0, 5);
+  }, [board, mode]);
 
   return (
     <div className="pb-screen" style={{ "--rail": arenas[mapId].light, "--arena": arenas[mapId].base } as React.CSSProperties}>
@@ -176,10 +178,11 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
           <small>도착 {tick.finished.toLocaleString()} / {balls.length.toLocaleString()}개</small>
         </div>
         {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
+        {balls.length > LARGE_FIELD_BALL_COUNT && speed > 1 && phase !== "done" && <small style={{color: "#d0d9ee", fontSize: 17}}>공이 많으면 실제 배속이 낮아질 수 있어요.</small>}
         <div className="pb-actions">
-          {phase === 'ready' && count === null && <button className="btn primary big" onClick={start}>출발 ▶</button>}
+          {phase === 'ready' && count === null && <button className="btn primary big" disabled={!board.length} onClick={start}>출발 ▶</button>}
           {phase === 'ready' && count === null && (
-            <button className="btn big" disabled={balls.length < 2} onClick={() => sceneRef.current?.shuffleStartingBalls()}>🎲 공 섞기</button>
+            <button className="btn big" disabled={!board.length || balls.length < 2} onClick={() => sceneRef.current?.shuffleStartingBalls()}>🎲 공 섞기</button>
           )}
           {(phase !== 'ready' || (count === null && mapId === 'chaos')) && (
             <button className="btn big" onClick={() => setRound((r) => r + 1)}>

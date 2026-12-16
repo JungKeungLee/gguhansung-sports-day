@@ -1,5 +1,5 @@
 import { assetUrl } from '../game/images';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { type BallRecord, type WinMode, WIN_MODE_LABEL, rankBalls } from '../pinball/entries';
 import { ballNo, copyToClipboard, fmtOrder, formatPinballCopy } from '../pinball/result';
 import { type MapId, mapInfo } from '../pinball/maps';
@@ -12,6 +12,16 @@ export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome 
   records: BallRecord[]; mode: WinMode; mapId: MapId; onReplay: () => void; onSetup: () => void; onHome: () => void;
 }) {
   const ranking = useMemo(() => rankBalls(records, mode), [records, mode]);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const pageSize = 50;
+  const matches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return q ? ranking.rows.filter(r => r.label.toLowerCase().includes(q) || ballNo(r).toLowerCase().includes(q)) : ranking.rows;
+  }, [ranking, query]);
+  const pages = Math.max(1, Math.ceil(matches.length / pageSize));
+  const copyTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(copyTimer.current), []);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const podium = ranking.rows.slice(0, Math.min(3, ranking.rows.length)); // 2개면 3등 없음
   const order = [1, 0, 2].filter((i) => i < podium.length);               // 2등 왼쪽, 1등 가운데, 3등 오른쪽
@@ -19,7 +29,8 @@ export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome 
   const onCopy = async () => {
     const ok = await copyToClipboard(formatPinballCopy(ranking, mode, records.length));
     setMsg(ok ? { ok: true, text: '✅ 전체 순위를 복사했어요!' } : { ok: false, text: '❌ 복사에 실패했어요. 클립보드 권한을 확인해주세요.' });
-    setTimeout(() => setMsg(null), 2500);
+    window.clearTimeout(copyTimer.current);
+    copyTimer.current = window.setTimeout(() => setMsg(null), 2500);
   };
 
   return (
@@ -53,11 +64,24 @@ export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome 
 
       </div>
       <div className="pbr-body">
-        <section className="pbr-table-wrap">
+        <section className="pbr-list">
+          {ranking.rows.length > pageSize && (
+            <div className="pbr-search">
+              <input type="search" aria-label="결과에서 공 찾기" placeholder="닉네임 또는 공 이름 검색" value={query}
+                onChange={event => { setQuery(event.target.value); setPage(0); }} />
+              <span>{matches.length}개</span>
+              {pages > 1 && <>
+                <button disabled={!page} onClick={() => setPage(page - 1)}>이전</button>
+                {page + 1} / {pages}
+                <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>다음</button>
+              </>}
+            </div>
+          )}
+          <div className="pbr-table-wrap" key={page + ':' + query}>
           <table className="result-table pbr-table">
             <thead><tr><th>순위</th><th>닉네임</th><th>공 번호</th><th>도착 순서</th></tr></thead>
             <tbody>
-              {ranking.rows.map((r) => (
+              {matches.slice(page * pageSize, (page + 1) * pageSize).map((r) => (
                 <tr key={r.id} className={`rank${r.rank}`}>
                   <td className="t-rank">{MEDAL[r.rank - 1] ?? ''} {r.rank}등</td>
                   <td className="t-name"><span className="dot" style={{ background: hex(r.color) }} />{r.name}</td>
@@ -67,9 +91,10 @@ export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome 
               ))}
             </tbody>
           </table>
+          </div>
         </section>
       <footer className="pbr-btns">
-        <button className="btn primary big" onClick={onCopy}>📋 결과 복사</button>
+        <button className="btn primary big" onClick={onCopy}>📋 전체 순위 복사</button>
         <button className="btn big" onClick={onReplay}>🔁 다시 하기</button>
         <button className="btn ghost big" onClick={onSetup}>✏️ 참가자 재설정</button>
         <button className="btn ghost big" onClick={onHome}>🏠 메인 화면</button>

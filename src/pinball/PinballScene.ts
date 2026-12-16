@@ -50,8 +50,8 @@ const STUCK_MS = 2000;         // 이 시간 동안 거의 안 움직이면 끼�
 const NUDGE_SPEED = 3.2;       // 끼인 공에 주는 작은 속도 (강제 완주 아님)
 const GATE_IDLE_MS = 900;      // 결승 입구 위에 공이 있는데 이 시간 동안 아무도 못 지나가면 입구 위 공들을 살짝 흔듦
 const STEP_MS = 1000 / 60;     // 물리 고정 시간 간격 — 배속은 스텝 '횟수'로만 조절 (간격·속도·중력 불변)
-const LARGE_FIELD_BALL_COUNT = 520;
-const LARGE_FIELD_FRAME_BUDGET_MS = 10; // 큰 경기에서 렌더링 전에 물리 스텝이 오래 쌓이지 않도록 제한
+export const LARGE_FIELD_BALL_COUNT = 520;
+const LARGE_FIELD_FRAME_BUDGET_MS = [0, 10, 14, 18]; // 큰 경기에서 렌더링 전에 물리 스텝이 오래 쌓이지 않도록 제한
 const MAX_STEPS_PER_FRAME = 12; // 느린 프레임에서 따라잡기 상한
 const PORTAL_R = 22;           // 공 중심이 포털 중심에서 이 거리 안이면 진입
 const PORTAL_COOLDOWN = 1500;  // 같은 공 재진입 대기(ms, 게임 시간) — 무한 반복 방지
@@ -619,13 +619,13 @@ export class PinballScene extends Phaser.Scene {
   getRecords(): BallRecord[] { return this.balls.map((b) => ({ ...b.record })); }
 
   update(_time: number, delta: number): void {
-    if (this.started) {
+    if (this.running) {
       // 실시간 × 배속만큼 고정 간격 물리 스텝 실행 → 게임 내 경과 시간 = 스텝 수 × 16.67ms
       // Only pace the existing fixed steps. Never change gravity, velocity or finish ordering.
       if (this.slowUntil > 0 && this.time.now >= this.slowUntil) this.endSlowMotion();
       this.acc += Math.min(delta, 100) * (this.slowUntil > 0 ? 0.32 : this.speed);
       const dense = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT;
-      const deadline = dense ? performance.now() + LARGE_FIELD_FRAME_BUDGET_MS : Infinity;
+      const deadline = dense ? performance.now() + LARGE_FIELD_FRAME_BUDGET_MS[this.speed] : Infinity;
       let n = 0;
       while (this.acc >= STEP_MS && n < MAX_STEPS_PER_FRAME) {
         const slow = this.slowUntil > 0;
@@ -633,13 +633,23 @@ export class PinballScene extends Phaser.Scene {
         this.acc -= STEP_MS;
         if (!slow && this.slowUntil > 0) break;
         n++;
-        if (dense && performance.now() >= deadline) break;
+        if (!this.running || (dense && performance.now() >= deadline)) break;
       }
       // 늦은 프레임의 정수 스텝을 버려도 고정 간격·충돌 판정은 그대로 유지된다.
       this.acc %= STEP_MS;
     }
-    for (const r of this.rotors) r.view.setRotation(r.body.angle);
-    for (const r of this.wallRotors) r.view.setRotation(wallRotorAngle(this.elapsed, r.inward));
+    const top = this.cameras.main.scrollY - 250;
+    const bottom = top + PB_VIEW_H + 500;
+    for (const r of this.rotors) {
+      const visible = r.view.y >= top && r.view.y <= bottom;
+      if (visible !== r.view.visible) r.view.setVisible(visible);
+      if (visible) r.view.setRotation(r.body.angle);
+    }
+    for (const r of this.wallRotors) {
+      const visible = r.y >= top && r.y <= bottom;
+      if (visible !== r.view.visible) r.view.setVisible(visible);
+      if (visible) r.view.setRotation(wallRotorAngle(this.elapsed, r.inward));
+    }
     if (this.finishFlipper) {
       this.finishFlipper.view.setRotation(this.finishFlipper.body.angle);
       this.finishFlipper.view.setAlpha(1);
@@ -651,7 +661,7 @@ export class PinballScene extends Phaser.Scene {
     this.updateBallDisplay();
     this.tickTimer -= delta;
     if (this.tickTimer <= 0) {
-      this.tickTimer = 120;
+      this.tickTimer = this.balls.length - this.finishedCount > LARGE_FIELD_BALL_COUNT ? 180 : 120;
       this.hooks.onTick({ t: this.elapsed / 1000, finished: this.finishedCount, unstuck: this.unstuck, portals: this.portalUses });
     }
   }
@@ -749,12 +759,12 @@ export class PinballScene extends Phaser.Scene {
     }
   }
 
-  /** 물리 1스텝 + 완주·끼임 판정 (모두 게임 내 경과 시간 기준) */
   private endSlowMotion(): void {
     this.slowUntil = -1;
     this.hooks.onSlowMotion?.(false);
   }
 
+  /** 물리 1스텝 + 완주·끼임 판정 (모두 게임 내 경과 시간 기준) */
   private simStep(): void {
     // 회전체: 스텝마다 각도 갱신 + 각속도 반영(true) → 충돌 시 실제로 공을 밀어냄. 고정 스텝이라 배속과 무관하게 동일
     for (const r of this.rotors) M.Body.setAngle(r.body, r.body.angle + (r.omega * STEP_MS) / 1000, true);
@@ -767,7 +777,7 @@ export class PinballScene extends Phaser.Scene {
       M.Body.setPosition(f.body, { x: f.x + Math.cos(angle) * f.len / 2, y: f.y + Math.sin(angle) * f.len / 2 }, true);
       // 물리 스텝 전에 접촉한 공을 직접 들어 올린다. 밀집 공도 매 스텝 힘을 받아 막대를 그냥 통과하지 않는다.
       if (this.running) for (const b of this.balls) {
-        if (b.removed || b.go.y >= FIN_GATE_Y - BALL_R ||
+        if (b.removed || b.go.y < f.y - f.sweep - 24 || b.go.y >= FIN_GATE_Y - BALL_R ||
             outsideFinishFunnel(b.go.x, b.go.y, W, FIN_GAP, FIN_GATE_Y, FIN_TOP)) continue;
         const kick = finishFlipVelocity(b.go.x, b.go.y, f.x, f.y, f.len, angle, previousAngle);
         if (!kick) continue;
@@ -833,8 +843,10 @@ export class PinballScene extends Phaser.Scene {
       }
       // 끼임 감지·복구: 결승 깔때기 위쪽만. 결승 대기 구역에서는 줄이 멈췄을 때만 (줄 서서 기다리는 공은 건드리지 않음)
       if (b.record.finishTime === null && y < FIN_TOP - 40 && (y < QUEUE_TOP || queueStalled)) {
-        if (Math.hypot(x - b.anchor.x, y - b.anchor.y) > STUCK_MOVE_PX) b.anchor = { x, y, t: this.elapsed };
-        else if (this.elapsed - b.anchor.t > STUCK_MS) {
+        const dx = x - b.anchor.x, dy = y - b.anchor.y;
+        if (dx * dx + dy * dy > STUCK_MOVE_PX * STUCK_MOVE_PX) {
+          b.anchor.x = x; b.anchor.y = y; b.anchor.t = this.elapsed;
+        } else if (this.elapsed - b.anchor.t > STUCK_MS) {
           wake(b.go.body);
           b.go.setVelocity(this.rng.range(-NUDGE_SPEED, NUDGE_SPEED), -NUDGE_SPEED * 0.6);
           b.record.unstuckCount++;

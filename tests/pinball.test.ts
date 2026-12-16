@@ -248,3 +248,20 @@ describe('중계 순위', () => {
     expect(rows.map(r => r.id)).toEqual(['a','b','c','d']);
   });
 });
+
+it('미로 맵의 오른쪽 갈림길에서 핀과 범퍼 사이에 공 지름 이상의 공간을 남긴다', async () => {
+  const { buildPinballMap } = await import('../src/pinball/maps');
+  const pins: number[][] = [], bumpers: number[][] = [];
+  buildPinballMap('maze', {
+    W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
+    pin: (x, y, r = 7) => pins.push([x, y, r]),
+    bumper: (x, y, r = 18) => bumpers.push([x, y, r]),
+    rect() {}, wallRotor() {}, rotor() {}, portal() {},
+  });
+  expect(bumpers.length).toBeGreaterThan(0);
+  for (const [x, y, r] of bumpers) {
+    for (const [px, py, pr] of pins) {
+      expect(Math.hypot(px - x, py - y) - pr - r).toBeGreaterThan(26);
+    }
+  }
+});

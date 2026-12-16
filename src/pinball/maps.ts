@@ -195,17 +195,18 @@ function buildMaze(api: MapApi): MapBuildResult {
   // 1구역: 가운데 칸막이로 좌(긴 지그재그)·우(핀+범퍼, 빠름) 갈림길
   api.pin(400, 585, 12);
   api.rect(400, 1125, 16, 1060, 0);
-  [[680, 'wall'], [840, 'div'], [1000, 'wall'], [1160, 'div'], [1320, 'wall'], [1480, 'div']].forEach(([y, from]) => {
-    if (from === 'wall') shelf(api, 40, 322, y as number, 18); else shelf(api, 392, 110, y as number, -18);
+  [[680, 'wall'], [920, 'div'], [1160, 'wall'], [1400, 'div']].forEach(([y, from]) => {
+    if (from === 'wall') shelf(api, 40, 295, y as number, 18); else shelf(api, 392, 137, y as number, -18);
   });
   const bumpers = [{ x: 584, y: 1020, r: 18 }, { x: 520, y: 1380, r: 18 }];
   bumpers.forEach((b) => api.bumper(b.x, b.y, b.r));
-  // 오른쪽(빠른 길)도 짧은 지그재그 2단 → 좌우 이동 추가 (왼쪽 6단보다 짧은 경로 유지)
+  // 오른쪽(빠른 길)도 짧은 지그재그 2단 → 좌우 이동 추가 (왼쪽 4단보다 짧은 경로 유지)
   const rz = [shelf(api, 760, 520, 820, -15), shelf(api, 408, 640, 1180, 15)];
+  const bumperZones = bumpers.map(b => ({ ...b, r: 56 }));
   let row = 0;
   for (let y = 660; y <= 1620; y += 80, row++) {
     const xs = row % 2 ? [488, 552, 616, 680] : [456, 520, 584, 648, 712];
-    for (const x of xs) if (!inZones(bumpers.map((b) => ({ ...b, r: 44 })), x, y) && !inRects(rz, x, y)) api.pin(x, y);
+    for (const x of xs) if (!inZones(bumperZones, x, y) && !inRects(rz, x, y)) api.pin(x, y);
   }
   // 합류: 양쪽 벽에서 가운데로 모으는 판 (가운데 통로 200px)
   shelf(api, 40, 300, 1760, 16);
@@ -220,20 +221,21 @@ function buildMaze(api: MapApi): MapBuildResult {
   // 마지막: 세 갈래가 지그재그로 엇갈려 합류
   const fz = [shelf(api, 40, 330, 2660, 14), shelf(api, 760, 470, 2760, -14)];
   pinField(api, 2720, 2860, { rects: fz, deflect: true });
-  // ── 확장 구간: 두 번째 좌우 갈림길 (좌 지그재그 5단 / 우 핀+범퍼) → 합류 → 엇갈림 ──
+  // ── 확장 구간: 두 번째 좌우 갈림길 (좌 지그재그 3단 / 우 핀+범퍼) → 합류 → 엇갈림 ──
   pinField(api, 2940, 2940);
   api.pin(400, 3040, 12);
   api.rect(400, 3500, 16, 880, 0);
-  [[3120, 'wall'], [3280, 'div'], [3440, 'wall'], [3600, 'div'], [3760, 'wall']].forEach(([y, from]) => {
-    if (from === 'wall') shelf(api, 40, 322, y as number, 18); else shelf(api, 392, 110, y as number, -18);
+  [[3120, 'wall'], [3440, 'div'], [3760, 'wall']].forEach(([y, from]) => {
+    if (from === 'wall') shelf(api, 40, 295, y as number, 18); else shelf(api, 392, 137, y as number, -18);
   });
   const xb = [{ x: 584, y: 3300, r: 18 }, { x: 520, y: 3650, r: 18 }];
   xb.forEach((b) => api.bumper(b.x, b.y, b.r));
   const xrz = [shelf(api, 760, 520, 3200, -15), shelf(api, 408, 640, 3560, 15)];
+  const exitZones = xb.map(b => ({ ...b, r: 56 }));
   row = 0;
   for (let y = 3100; y <= 3900; y += 80, row++) {
     const xs = row % 2 ? [488, 552, 616, 680] : [456, 520, 584, 648, 712];
-    for (const x of xs) if (!inZones(xb.map((b) => ({ ...b, r: 44 })), x, y) && !inRects(xrz, x, y)) api.pin(x, y);
+    for (const x of xs) if (!inZones(exitZones, x, y) && !inRects(xrz, x, y)) api.pin(x, y);
   }
   shelf(api, 40, 300, 4020, 16); shelf(api, 760, 500, 4020, -16);
   const xfz = [shelf(api, 40, 330, 4160, 14), shelf(api, 760, 470, 4250, -14)];
