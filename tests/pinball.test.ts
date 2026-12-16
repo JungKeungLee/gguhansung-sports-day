@@ -236,3 +236,15 @@ it('랜덤 맵은 같은 유형을 연달아 놓지 않고 포털 뒤에 출구 
     expect(order.some((kind, i) => kind === order[i - 1])).toBe(false);
   }
 });
+
+describe('중계 순위', () => {
+  it('높이로 미완주 순위를 추정하고 완주 순서를 우선하며 원본 순서를 보존한다', async () => {
+    const { liveOrder } = await import('../src/pinball/live');
+    const make = (id: string, y: number, finishOrder: number | null = null) =>
+      ({ id, label: id, color: 1, y, finishOrder, progress: 0 });
+    const rows = [make('a', 90), make('b', 10, 2), make('c', 20, 1), make('d', 50)];
+    expect(liveOrder(rows, 'first').map(r => r.id)).toEqual(['c','b','a','d']);
+    expect(liveOrder(rows, 'last').map(r => r.id)).toEqual(['d','a','b','c']);
+    expect(rows.map(r => r.id)).toEqual(['a','b','c','d']);
+  });
+});

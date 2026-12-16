@@ -592,6 +592,25 @@ export class PinballScene extends Phaser.Scene {
   /** 배속 변경 (경기 중 언제든). 물리 간격은 그대로, 스텝 횟수만 변함 */
   setSpeed(v: number): void { this.speed = Math.max(1, Math.min(3, Math.round(v))); }
 
+  private watched?: BallState;
+  private marker?: Phaser.GameObjects.Arc;
+
+  watchBall(id: string | null): void {
+    this.watched = id ? this.balls.find(b => b.spec.id === id && !b.removed) : undefined;
+    if (this.watched && !this.marker) {
+      this.marker = this.add.circle(0, 0, BALL_R + 6).setStrokeStyle(3, 0xffe46b).setDepth(7);
+    }
+  }
+
+  liveBalls() {
+    const start = this.startTop + START_FIRST_ROW;
+    return this.balls.map(({ record, go, removed }) => ({
+      id: record.id, label: record.label, color: record.color, finishOrder: record.finishOrder,
+      y: go.y, progress: removed ? 100 : !this.started ? 0 :
+        Phaser.Math.Clamp(Math.floor((go.y - start) * 100 / (FINISH_Y - start)), 0, 99),
+    }));
+  }
+
   getRecords(): BallRecord[] { return this.balls.map((b) => ({ ...b.record })); }
 
   update(_time: number, delta: number): void {
@@ -667,9 +686,17 @@ export class PinballScene extends Phaser.Scene {
         }
       }
     }
+    const watched = this.watched;
+    if (this.marker) {
+      this.marker.setVisible(!!watched && !watched.removed);
+      if (watched) this.marker.setPosition(watched.go.x, watched.go.y);
+    }
     let k = 0;
-    for (let i = 0; i < this.balls.length; i++) {
+    // Give the selected ball first choice of label space without reordering physics.
+    for (let slot = watched ? -1 : 0; slot < this.balls.length; slot++) {
+      const i = slot === -1 ? this.balls.indexOf(watched!) : slot;
       const b = this.balls[i];
+      if (slot >= 0 && b === watched) continue;
       if (b.removed) continue;
       const visible = b.go.y >= top && b.go.y <= bottom;
       if (b.go.visible !== visible) b.go.setVisible(visible);
@@ -811,6 +838,7 @@ export class PinballScene extends Phaser.Scene {
       // 완주한 공은 물리 바디 제거 (결승 구역에 쌓이지 않게)
       this.matter.world.remove(b.go.body);
       b.removed = true;
+      if (this.watched === b) this.watched = undefined;
       this.tweens.add({ targets: b.go, alpha: 0, scale: 0.4, duration: 350 });
       this.hooks.onFinish({ ...b.record }, []);
     }
@@ -874,7 +902,12 @@ export class PinballScene extends Phaser.Scene {
   }
 
   private updateCamera(delta: number): void {
-    if (!this.running && this.elapsed === 0) return;
+    if (!this.running && this.elapsed === 0) {
+      this.cameras.main.scrollY = this.watched
+        ? Phaser.Math.Clamp(this.watched.go.y - PB_VIEW_H / 2, this.startTop, H - PB_VIEW_H)
+        : this.startTop;
+      return;
+    }
     this.camClock += delta;
     const cam = this.cameras.main;
     const clamp = (y: number) => Phaser.Math.Clamp(y, this.startTop, H - PB_VIEW_H);
@@ -927,6 +960,7 @@ export class PinballScene extends Phaser.Scene {
         }
       }
     } else { this.camEvent = null; this.camEventKind = null; }
+    if (this.watched && !this.watched.removed) target = clamp(this.watched.go.y - PB_VIEW_H / 2);
     const step = (target - cam.scrollY) * (1 - Math.exp(-delta * 0.004));
     const cap = 2.5 * delta;
     cam.scrollY += Phaser.Math.Clamp(step, -cap, cap);

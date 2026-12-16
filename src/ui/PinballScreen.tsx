@@ -1,8 +1,9 @@
+import { liveOrder, type LiveBall } from '../pinball/live';
 import { arenas } from '../pinball/arena';
 import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Phaser from 'phaser';
-import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL, rankBalls } from '../pinball/entries';
+import { type BallRecord, type BallSpec, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
 import { PB_VIEW_H, PB_VIEW_W, PinballScene } from '../pinball/PinballScene';
 import { type MapId, mapInfo } from '../pinball/maps';
 import { sfx } from './sound';
@@ -23,7 +24,17 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
     return v && /^\d+$/.test(v) ? Number(v) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
   }, [round]);
   const [phase, setPhase] = useState<'ready' | 'running' | 'done'>('ready');
-  const [records, setRecords] = useState<BallRecord[]>([]);
+  const [board, setBoard] = useState<LiveBall[]>([]);
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const watchRef = useRef<string | null>(null);
+  const [watch, setWatch] = useState<string | null>(null);
+  const [change, setChange] = useState('');
+  const follow = (id: string | null) => {
+    sceneRef.current?.watchBall(id);
+    watchRef.current = id;
+    setWatch(id);
+  };
   const [tick, setTick] = useState({ t: 0, finished: 0, portals: 0 });
   const { muted } = useSoundSettings();
   const [speed, setSpeed] = useState(1);
@@ -31,26 +42,43 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
   doneRef.current = onDone;
 
   useEffect(() => {
-    setPhase('ready'); setRecords([]); setTick({ t: 0, finished: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
+    watchRef.current = null;
+    setPhase('ready'); setBoard([]); setQuery(''); setPage(0); setWatch(null); setChange(''); setTick({ t: 0, finished: 0, portals: 0 }); setSpeed(1); // 새 경기는 1배속
     let first = true;
     let resultTimer: number | undefined;
-    // 도착 기록은 ref 에 모으고 화면 갱신은 0.3초마다 한 번, 완주음도 0.15초에 최대 1번
-    const recs: BallRecord[] = [];
-    let dirty = false, lastFlush = 0, lastSfx = 0;
+    let lastFlush = -Infinity, lastSfx = 0, lastChange = -Infinity;
+    let previous: LiveBall | undefined;
+    let changeTimer: number | undefined;
+    const refresh = (time: number, complete = false) => {
+      const rows = scene.liveBalls();
+      const ordered = time || complete ? liveOrder(rows, mode) : rows;
+      setBoard(ordered);
+      const candidate = ordered[0];
+      const now = performance.now();
+      if (candidate && !candidate.finishOrder && time > 2) {
+        if (previous && previous.id !== candidate.id && now - lastChange > 2400) {
+          lastChange = now;
+          setChange(mode === 'first' ? '선두 교체' : '꼴등 후보 교체');
+          changeTimer = window.setTimeout(() => setChange(''), 1350);
+        }
+        previous = candidate;
+      }
+      lastFlush = now;
+    };
     const scene = new PinballScene(balls, seed, {
       onFinish: (rec) => {
-        recs.push(rec); dirty = true;
+        if (watchRef.current === rec.id) { watchRef.current = null; setWatch(null); }
         const now = performance.now();
-        if (first) { first = false; lastSfx = now; if (mode === 'first') sfx.winner(); else sfx.finish(); }
+        if (first) { lastFlush = -Infinity; first = false; lastSfx = now; if (mode === 'first') sfx.winner(); else sfx.finish(); }
         else if (now - lastSfx > 150) { lastSfx = now; sfx.finish(); }
       },
       onTick: (t) => {
         setTick({ t: t.t, finished: t.finished, portals: t.portals });
         const now = performance.now();
-        if (dirty && now - lastFlush > 300) { dirty = false; lastFlush = now; setRecords([...recs]); }
+        if (lastFlush === -Infinity || (t.t > 0 && now - lastFlush >= 300)) refresh(t.t);
       },
       onAllFinished: (all) => {
-        setRecords(all); setPhase('done'); if (mode === 'last') sfx.winner();
+        refresh(0, true); setTick(t => ({ ...t, finished: all.length })); setPhase('done'); if (mode === 'last') sfx.winner();
         resultTimer = window.setTimeout(() => doneRef.current(all), 1600); // 잠시 보여준 뒤 결과 화면으로
       },
     }, mode, mapId);
@@ -64,6 +92,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
     } as Phaser.Types.Core.GameConfig);
     return () => {
       window.clearTimeout(resultTimer);
+      window.clearTimeout(changeTimer);
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
       game.destroy(true);
       sceneRef.current = null;
@@ -76,9 +105,20 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
 
   const changeSpeed = (v: number) => { setSpeed(v); sceneRef.current?.setSpeed(v); };
   const start = () => { sceneRef.current?.startRace(); setPhase('running'); sfx.go(); };
-  const ranking = useMemo(() => rankBalls(records, mode), [records, mode]);
-  const arrivalsAll = useMemo(() => records.filter((r) => r.finishOrder !== null).sort((a, b) => a.finishOrder! - b.finishOrder!), [records]);
-  const arrivals = arrivalsAll.slice(0, 100); // 경기 중 목록은 앞 100개만 (전체는 결과 화면)
+  const candidate = phase === 'ready' || tick.t === 0 ? undefined : board[0];
+  const winner = candidate?.finishOrder && (mode === 'first' || phase === 'done');
+  const watched = watch && board.find(b => b.id === watch);
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matches = board.map((ball, index) => ({ ball, rank: index + 1 }))
+      .filter(row => !q || row.ball.label.toLowerCase().includes(q));
+    // Keep search targets stationary while their displayed ranks change.
+    if (q) matches.sort((a, b) => Number(a.ball.id.slice(5)) - Number(b.ball.id.slice(5)));
+    return matches;
+  }, [board, query]);
+  const pages = Math.max(1, Math.ceil(rows.length / 10));
+  const arrivals = useMemo(() => board.filter(b => b.finishOrder !== null)
+    .sort((a,b) => b.finishOrder! - a.finishOrder!).slice(0, 5), [board]);
 
   return (
     <div className="pb-screen" style={{ "--rail": arenas[mapId].light, "--arena": arenas[mapId].base } as React.CSSProperties}>
@@ -99,8 +139,11 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
       </header>
 
       <aside className="pb-left">
-        <div className="pb-stat"><span>참가 공</span><b>{balls.length}개</b></div>
-        <div className="pb-stat"><span>도착</span><b>{tick.finished}개</b></div>
+        <div className="pb-meter">
+          <span>완주율</span><b>{Math.floor(tick.finished * 100 / balls.length)}%</b>
+          <progress max={balls.length} value={tick.finished} aria-label="완주율" />
+          <small>도착 {tick.finished.toLocaleString()} / {balls.length.toLocaleString()}개</small>
+        </div>
         {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
         <div className="pb-actions">
           {phase === 'ready' && <button className="btn primary big" onClick={start}>출발 ▶</button>}
@@ -113,35 +156,52 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
             </button>
           )}
         </div>
-        {phase === 'done' && ranking.winner && (
-          <div className="pb-winner" style={{ borderColor: hex(ranking.winner.color) }}>
-            🏆 우승 <b>{ranking.winner.label}</b>
-            <small>{ranking.winner.finishOrder}번째 도착 · {mode === 'first' ? '가장 먼저 도착' : '가장 늦게 도착'}</small>
+        {candidate && (
+          <div className="pb-contender">
+            <span>{winner ? '🏆 우승 확정' : mode === 'first' ? '현재 선두' : '현재 꼴등 후보'}</span>
+            <b><i style={{ backgroundColor: hex(candidate.color) }} />{candidate.label}</b>
+            <small>{winner ? `${candidate.finishOrder}번째 도착` : `코스 진행 ${candidate.progress}%`}</small>
+            {!winner && change && <em>{change}</em>}
           </div>
         )}
-        {phase === 'running' && mode === 'first' && ranking.winner && (
-          <div className="pb-winner" style={{ borderColor: hex(ranking.winner.color) }}>🥇 1등 확정 <b>{ranking.winner.label}</b><small>나머지 공 도착 중…</small></div>
-        )}
-        {phase === 'running' && mode === 'last' && (
-          <div className="pb-note">🐢 마지막 공이 도착할 때까지 우승자는 정해지지 않아요</div>
-        )}
+        {watched && <button className="pb-follow" onClick={() => follow(null)}>
+          <b>{watched.label}</b>추적 해제 ×
+        </button>}
+        {arrivals.length > 0 && <div className="pb-recent">
+          <h3>최근 도착</h3>
+          {arrivals.map(r => <div key={r.id}><span>{r.finishOrder}</span><i style={{ backgroundColor: hex(r.color) }} />{r.label}</div>)}
+        </div>}
       </aside>
 
       <div className="pb-host" ref={hostRef} />
 
       <aside className="pb-right">
-        <h2>도착 순서</h2>
+        <h2>{phase === 'ready' ? '참가 명단' : phase === 'done' ? '최종 순위' : '실시간 순위'}
+          <small>{mode === 'first' ? '선두부터' : '꼴등부터'}</small>
+        </h2>
+        <input type="search" aria-label="공 찾기" placeholder="닉네임으로 공 찾기" value={query}
+          onChange={e => { setQuery(e.target.value); setPage(0); }} />
+        <p>{query.trim() ? `검색 결과 ${rows.length}개` : '공을 선택하면 카메라가 따라가요'}</p>
         <ol className="pb-arrivals">
-          {arrivals.map((r) => (
+          {rows.slice(page * 10, page * 10 + 10).map(({ ball: r, rank }) => (
             <li key={r.id}>
-              <span className="pa-no">{r.finishOrder}</span>
-              <i style={{ background: hex(r.color) }} />
-              <span className="pa-name">{r.label}</span>
+              <button disabled={r.finishOrder !== null} aria-pressed={watch === r.id}
+                onClick={() => follow(watch === r.id ? null : r.id)}>
+                <span className="pa-no">{phase === 'ready' ? '·' : rank}</span>
+                <i style={{ backgroundColor: hex(r.color) }} />
+                <span className="pa-name">{r.label}</span>
+                <small>{r.finishOrder ? '완주' : phase === 'ready' ? '대기' : r.progress + '%'}</small>
+                {phase !== 'ready' && <span className="pb-distance" style={{width: r.progress + '%', background: hex(r.color)}} />}
+              </button>
             </li>
           ))}
-          {arrivalsAll.length > 100 && <li className="pb-empty">… 외 {arrivalsAll.length - 100}개 도착 (전체 순위는 결과 화면)</li>}
-          {!arrivals.length && <li className="pb-empty">{phase === 'ready' ? '출발 버튼을 눌러주세요' : '첫 도착을 기다리는 중…'}</li>}
         </ol>
+        {pages > 1 && <div className="pb-pages">
+          <button disabled={!page} onClick={() => setPage(page - 1)}>이전</button>
+          {page + 1} / {pages}
+          <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}>다음</button>
+        </div>}
+        <p>{phase === 'running' ? '달리는 공은 현재 높이 기준 예상 순위예요.' : WIN_MODE_LABEL[mode]}</p>
       </aside>
     </div>
   );

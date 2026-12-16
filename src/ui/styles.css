@@ -411,10 +411,6 @@ img.avatar { border: none; border-radius: 0; object-fit: contain; background: tr
 .pb-stat b { color: #ffd166; }
 .pb-actions { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .pb-actions .btn.big { padding: 10px 14px; font-size: 20px; }
-.pb-winner { padding: 16px 20px; border-radius: 16px; border: 4px solid; background: rgba(0,0,0,.4); font-size: 26px; }
-.pb-winner b { color: #ffd166; font-size: 32px; margin-left: 6px; }
-.pb-winner small { display: block; font-size: 17px; color: #e8cfd8; margin-top: 4px; }
-.pb-note { padding: 14px 18px; border-radius: 14px; background: rgba(0,119,182,.25); font-size: 19px; }
 .pb-right { position: absolute; left: 1390px; top: 86px; width: 506px; bottom: 20px; padding: 16px; border-radius: 18px; border: 3px solid #7a1a1a; background: rgba(0,0,0,.35); display: flex; flex-direction: column; }
 .pb-right h2 { font-size: 26px; color: #ffd166; margin-bottom: 10px; }
 .pb-arrivals { list-style: none; overflow: auto; flex: 1; }
@@ -801,3 +797,43 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .pb-screen .pb-right h2 { color:var(--rail); border-bottom:1px solid #ffffff26; padding-bottom:14px; }
 .pb-screen .pb-stat { background:#171a32; border:1px solid #ffffff20; }
 .pb-screen .pb-stat b { color:var(--rail); }
+
+/* Pinball broadcast */
+.pb-screen .pb-left { top:86px; gap:15px; }
+.pb-meter,.pb-contender,.pb-recent,.pb-follow { background:linear-gradient(135deg,#222740,#101327); border:1px solid #ffffff33; border-radius:18px; padding:18px; font-size:22px; color:white; }
+.pb-meter b { float:right; color:var(--rail); font-size:28px; }
+.pb-meter progress { display:block; margin:18px 0 9px; width:100%; height:14px; accent-color:var(--rail); }
+.pb-meter small,.pb-contender small { color:#d2d8ee; font-size:19px; }
+.pb-contender { border-color:#f7cc70; background:linear-gradient(120deg,#4a3038,#1c1829); color:#ffdc8a; }
+.pb-contender b,.pb-follow b { display:block; color:white; font-size:27px; margin:10px 0; overflow-wrap:anywhere; }
+.pb-contender em { display:block; margin-top:10px; font-style:normal; color:#fff2ac; }
+@media (prefers-reduced-motion:no-preference) {
+  .pb-contender em { animation:pb-lead .35s ease-out; }
+  @keyframes pb-lead { from { transform:translateY(6px); opacity:0; } }
+}
+.pb-follow { border-color:var(--rail); color:var(--rail); padding:8px 14px 13px; }
+.pb-follow b { font-size:20px; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.pb-recent h3 { font-size:22px; color:var(--rail); margin-bottom:10px; }
+.pb-recent div { font-size:19px; line-height:34px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pb-recent span { display:inline-block; min-width:50px; color:#ffd884; }
+.pb-screen :is(.pb-recent,.pb-contender,.pb-arrivals) i {
+  display:inline-block; border-radius:50%; width:21px; height:21px; flex:none; margin-right:8px; vertical-align:middle;
+  background-image:radial-gradient(circle at 32% 26%,#fff 4%,transparent 30%,#0006 78%,#fff8); border:1px solid #fff9;
+}
+.pb-screen .pb-right { padding:22px; }
+.pb-right h2 small { float:right; font-size:20px; color:#d8dcf3; margin-top:5px; }
+.pb-right input { background:#0b0d20; color:white; border:2px solid #505678; border-radius:12px; padding:12px 16px; font:inherit; font-size:22px; color-scheme:dark; }
+.pb-right input::placeholder { color:#b4b8d3; }
+.pb-right p { margin:12px 0; font-size:19px; color:#c5cae1; text-align:center; }
+.pb-screen .pb-arrivals li { padding:3px 0; border:0; }
+.pb-arrivals button { position:relative; overflow:hidden; display:flex; width:100%; height:58px; padding:0 12px; gap:8px; align-items:center; color:#fff; background:#ffffff0a; border:2px solid transparent; border-radius:11px; font-size:21px; }
+.pb-arrivals button:not(:disabled):hover { background:#ffffff1a; }
+.pb-arrivals button:disabled { cursor:default; }
+.pb-arrivals button[aria-pressed=true] { border-color:#ffde78; background:#ffcd5d21; }
+.pb-arrivals .pa-no { width:50px; text-align:center; }
+.pb-arrivals .pa-name { text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pb-arrivals small { font-size:19px; color:#d0d9ee; }
+.pb-distance { position:absolute; left:0; bottom:0; height:3px; }
+.pb-pages { display:flex; align-items:center; justify-content:space-between; font-size:20px; }
+.pb-pages button { font-size:19px; border:1px solid #ffffff30; border-radius:10px; padding:6px 20px; color:white; background:#333759; }
+.pb-pages button:disabled { opacity:.45; }
