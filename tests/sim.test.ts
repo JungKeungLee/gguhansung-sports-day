@@ -37,8 +37,8 @@ describe('경기 시뮬레이션', () => {
     expect(a.map((x) => [x.id, x.timeMs])).toEqual(b.map((x) => [x.id, x.timeMs]));
   });
 
-  it('2~10명 모두 완주, 강제 종료 없음, 결과 정렬', () => {
-    for (let n = 2; n <= 10; n++) {
+  it('2명부터 전체 멤버까지 모두 완주, 강제 종료 없음, 결과 정렬', () => {
+    for (let n = 2; n <= ALL.length; n++) {
       for (let s = 0; s < 20; s++) {
         const race = new Race(ALL.slice(0, n), s * 7919 + n).runToEnd();
         expect(race.forcedEnd).toBe(false);
@@ -201,7 +201,7 @@ describe('특수 스킬 결승선 보호', () => {
     for (const x of race.runners) x.gauge = 100, x.ultReadyAt = 0;
     for (const x of race.runners) if (!x.ultUsed) useSkill(race, x, x.def.ult, 'ult');
     race.runToEnd();
-    expect(buildResults(race).length).toBe(10);
+    expect(buildResults(race).length).toBe(ALL.length);
   });
 });
 
@@ -461,7 +461,7 @@ describe('필살기 발동 구조 (2차)', () => {
 });
 
 describe('이미지 매니페스트', () => {
-  it('10명 × 4종 WebP 표준 파일명 (_run/_skill/_ultimate/_victory)', async () => {
+  it('전체 멤버 × 4종 WebP 표준 파일명 (_run/_skill/_ultimate/_victory)', async () => {
     const m = await import('../src/game/images');
     for (const id of ALL) {
       const want = { run: `${id}_run.webp`, skill: `${id}_skill.webp`, ultimate: `${id}_ultimate.webp`, victory: `${id}_victory.webp` };

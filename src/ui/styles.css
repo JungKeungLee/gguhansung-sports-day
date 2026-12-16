@@ -738,7 +738,7 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .final-stretch .commentary .cm-side {padding-right:420px}
 
 /* Skill announcements stay inside the grandstand, clear of the timing board. */
-.emblem {display:inline-block;width:24px;height:24px;background-size:500% 600%;flex:none;vertical-align:middle}
+.emblem {display:inline-block;width:24px;height:24px;background-size:500% 700%;flex:none;vertical-align:middle}
 .signature {
   position:absolute;left:14px;top:149px;z-index:24;pointer-events:none;
   display:flex;align-items:center;gap:10px;width:520px;height:108px;
@@ -914,7 +914,8 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 }
 @media(max-width:680px) and (orientation:portrait){
   .home-screen.arena {background-size:100% 100%}
-  .arena .home-parade {display:grid;grid-template-columns:repeat(5,1fr);row-gap:6px;margin-top:8px}
-  .arena .parade-runner .avatar {width:min(16vw,86px)!important;height:min(16vw,86px)!important}
+  .arena .home-parade {display:flex;flex-wrap:wrap;justify-content:center;row-gap:6px;margin-top:8px}
+  .arena .parade-runner {width:16%}
+  .arena .parade-runner .avatar {width:min(14vw,80px)!important;height:min(14vw,80px)!important}
   .arena .parade-runner span {font-size:clamp(10px,2.7vw,14px);margin-top:-1px}
 }

@@ -287,7 +287,7 @@ export const sfx = {
 
 // Short, distinct arpeggios on the existing effects bus.
 export function signatureSound(frame: number) {
-  const base = [330,392,440,494,523,587][Math.floor(frame/5)];
+  const base = [330,392,440,494,523,587,659][Math.floor(frame/5)];
   const intervals = [[0,4,7],[7,12,16],[12,7,4],[0,7,12],[4,0,12]][frame%5];
   intervals.forEach((note,i) => tone(base*2**(note/12),.19,'triangle',.065,.07*i));
 }

@@ -12,17 +12,17 @@ import { tickRandomEvents } from './events';
 // Full field calibration by action set, shared by members and guests.
 const largeField: Partial<Record<CharId, number>> = {
   yappu: 1.010, harunotsuki: .989, manjo: 1.015, moya: 1.012, yuntami: .987,
-  yamuji: 1.010, nanwony: 1.010, kkutinho: 1, kimokdok: .994, damyu: .980,
+  yamuji: 1.010, nanwony: 1.010, bomsei: 1.010, kkutinho: 1, kimokdok: .994, damyu: .980,
 };
 
 // Interpolate by field size. An animal and its matching skill set share the same coefficients.
 const smallField: Partial<Record<CharId,number>> = {
   yappu:.981, harunotsuki:1.035, manjo:.962, moya:.946, yuntami:1.039,
-  yamuji:.990, nanwony:.996, kkutinho:.996, kimokdok:1.026, damyu:1.033,
+  yamuji:.990, nanwony:.996, bomsei: .996, kkutinho:.996, kimokdok:1.026, damyu:1.033,
 };
 const fiveField: Partial<Record<CharId,number>> = {
   yappu:.993, harunotsuki:1.012, manjo:.987, moya:.981, yuntami:1.013,
-  yamuji:.978, nanwony:1.006, kkutinho:1.002, kimokdok:1.013, damyu:1.015,
+  yamuji:.978, nanwony:1.006, bomsei: 1.006, kkutinho:1.002, kimokdok:1.013, damyu:1.015,
 };
 function fieldSpeed(id:CharId,n:number,normal:number) {
   const five=fiveField[id]??1;

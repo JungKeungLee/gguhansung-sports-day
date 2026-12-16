@@ -21,7 +21,7 @@ describe('외부 선수', () => {
       expect(existsSync('public/characters/'+id+'_'+pose+'.webp')).toBe(true);
   });
   it('혼합·외부 전용 완주와 이름 복사', () => {
-    for (const lineup of [ids.slice(0,2), ids, [...members,...ids.slice(0,10)], [...members,ids[0]]]) {
+    for (const lineup of [ids.slice(0,2), ids, [...members,...ids.slice(0,20-members.length)], [...members,ids[0]]]) {
       expect(canStart(lineup)).toBe(true);
       for (let i=0;i<10;i++) {
         const race = new Race(lineup,i).runToEnd();

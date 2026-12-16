@@ -1,4 +1,4 @@
-// 자동 밸런스 시뮬레이션: npm run balance -- [경기수=10000] [인원=10]
+// 자동 밸런스 시뮬레이션: npm run balance -- [경기수=10000] [인원=전체]
 import { CHARACTERS } from '../src/game/characters';
 import { Race } from '../src/game/sim/race';
 import { buildResults } from '../src/game/result';
@@ -6,7 +6,7 @@ import type { CharId } from '../src/game/types';
 
 const args = process.argv.slice(2).filter((a) => /^\d+$/.test(a));
 const N = Number(args[0] ?? 10000);
-const PLAYERS = Number(args[1] ?? 10);
+const PLAYERS = Number(args[1] ?? CHARACTERS.length);
 const ids = CHARACTERS.map((c) => c.id);
 
 type Acc = { ultWins: number; ultRaces: number; ultTimeSum: number; wins: number; races: number; time: number; skills: number; ults: number; hits: number; dodges: number; podium: number; rankSum: number };
@@ -21,7 +21,7 @@ const started = Date.now();
 
 for (let g = 0; g < N; g++) {
   let lineup: CharId[] = ids;
-  if (PLAYERS < 10) {
+  if (PLAYERS < ids.length) {
     const pool = [...ids];
     lineup = [];
     for (let k = 0; k < PLAYERS; k++) lineup.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0]);

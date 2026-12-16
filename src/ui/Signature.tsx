@@ -7,7 +7,7 @@ export function Emblem({ id }: { id: CharId }) {
   const { frame } = signature(id);
   return <i aria-hidden="true" className="emblem" style={{
     backgroundImage:'url('+assetUrl(atlas)+')',
-    backgroundPosition: (frame%5)*25+'% '+Math.floor(frame/5)*20+'%',
+    backgroundPosition: (frame%5)*25+'% '+Math.floor(frame/5)*100/6+'%',
   }} />;
 }
 

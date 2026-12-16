@@ -13,7 +13,7 @@
 .roster-heading{margin-bottom:18px;min-height:48px}
 .roster-heading h2{font-size:30px;margin-right:auto;display:flex;align-items:center;gap:16px}
 .roster-heading b{font-size:22px;color:#ffdc82}
-.lobby .char-grid{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,1fr)}
+.lobby .char-grid{grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:repeat(2,1fr)}
 .lobby .char-card{height:auto;min-height:0;justify-content:center;background:radial-gradient(ellipse at 50% 28%,color-mix(in srgb,var(--c) 32%,#192748),#202e50 68%);border:3px solid #ffffff15}
 .lobby .char-card.on{border-color:#ffda68;box-shadow:inset 0 0 24px #ffda6826}
 .lobby .pick-badge{width:32px;height:32px;background:#111d38;border:2px solid #ffffff52;z-index:1}
