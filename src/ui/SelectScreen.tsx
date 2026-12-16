@@ -80,7 +80,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
           {outsiders.length>0 && <button onClick={()=>update(members)}>외부만 비우기</button>}
         </div>
         <div className="guest-input">
-          <textarea aria-label="참가자 닉네임" placeholder="닉네임 입력  예) 황원태, 감초, 꽁아지" value={input}
+          <textarea aria-label="참가자 닉네임" placeholder="닉네임 입력  예) 감스트, 조경훈, 울산큰고래" value={input}
             onChange={e=>{setInput(e.target.value);setError('');}}
             onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();add();}}}/>
           <button className="btn primary" onClick={add}>+ 추가</button>
