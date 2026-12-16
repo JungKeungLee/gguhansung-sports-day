@@ -39,6 +39,7 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
           <div className="ec-go">참가자 입력 ▶</div>
         </button>
         <button type="button" className="event-card ladder" onClick={onLadder}>
+          <div className="ec-ribbon">UPDATE</div>
           <img className="cover" alt="" src={assetUrl("lobby/2.webp")} />
           <div className="ec-title">사다리타기</div>
           <div className="ec-desc">최대 12명이 함께<br />사다리를 타고 결과를 확인해요.</div>
