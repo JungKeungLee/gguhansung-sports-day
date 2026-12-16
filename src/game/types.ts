@@ -3,7 +3,7 @@
 export type CharId =
   | `guest${number}`
   | 'yappu' | 'harunotsuki' | 'manjo' | 'moya' | 'yuntami'
-  | 'yamuji' | 'nanwony' | 'kkutinho' | 'kimokdok' | 'damyu';
+  | 'yamuji' | 'nanwony' | 'kkutinho' | 'kimokdok' | 'damyu' | 'bomsei';
 
 /** 방해/스킬 대상 선택 방식 */
 export type TargetSel =

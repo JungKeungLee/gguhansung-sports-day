@@ -29,6 +29,7 @@ export const CHARACTER_IMAGES: Record<CharId, Partial<Record<Pose, string>>> = {
   kkutinho: standardSet('kkutinho'),
   kimokdok: standardSet('kimokdok'),
   damyu: standardSet('damyu'),
+  bomsei: standardSet('bomsei'),
 };
 
 function baseUrl(): string {

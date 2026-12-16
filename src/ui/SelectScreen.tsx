@@ -55,7 +55,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
     </header>
     <div className="roster">
       <section className="member-panel">
-        <div className="roster-heading"><h2>꾸한성 멤버 <b>{members.length} / 10</b></h2>
+        <div className="roster-heading"><h2>꾸한성 멤버 <b>{members.length} / {CHARACTERS.length}</b></h2>
           <button onClick={()=>update([...CHARACTERS.map(({id,name})=>({id,name})),...outsiders])}>멤버 전체 선택</button>
           <button onClick={()=>update(outsiders)}>멤버 전체 해제</button>
         </div>

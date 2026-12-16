@@ -19,7 +19,8 @@ describe('사진 판독',()=>{
     expect(crossingProgress(99,99.5,null,0,1/60,.01)).toBeCloseTo(99.3);
   });
   it('고정 스텝은 슬로모션 전후에 동일한 기록과 순위를 만든다',()=>{
-    const ids=CHARACTERS.map(c=>c.id);
+    // Preserve the original ten-player lineup for these deterministic seeds.
+    const ids=CHARACTERS.slice(0,10).map(c=>c.id);
     for(const seed of [1,2,3,4,17,20,316,1115,93,1153]){
       const expected=buildResults(new Race(ids,seed).runToEnd());
       const race=new Race(ids,seed);

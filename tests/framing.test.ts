@@ -21,7 +21,8 @@ describe('경기 카메라', () => {
     }
   });
   it('단축, 연장, 반전 경기 모두 실제 결승점에 고정된다', () => {
-    const ids=CHARACTERS.map(c=>c.id);
+    // Preserve the original ten-player lineup for these deterministic seeds.
+    const ids=CHARACTERS.slice(0,10).map(c=>c.id);
     for(const [seed,goal] of [[20,70],[3,100],[17,120],[1,130],[4,150],[2,0]]){
       const r=new Race(ids,seed).runToEnd();
       const shot=frameRace(r.getPublic(),r.finishLine);

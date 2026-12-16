@@ -4,6 +4,7 @@ import type { CharId } from '../game/types';
 // tail above the hem, then draw independently articulated legs underneath.
 type Rig = [hipX:number, hipY:number, shoe:string, leg:string, hem:number[], scale?:number];
 const members: Record<string,Rig> = {
+  bomsei:[90,112,'292438','ffdfcc',[0,108,62,108,81,120,113,116,127,108,180,108]],
   damyu:[90,111,'384879','ffe1cc',[0,105,66,105,79,117,108,107,112,98,180,105]],
   harunotsuki:[97,117,'ffc1cc','fff4ef',[0,126,68,122,88,124,110,124,120,116,180,113],.94],
   kimokdok:[102,116,'47537d','ffe0d5',[0,111,83,110,93,121,120,122,125,105,180,103]],

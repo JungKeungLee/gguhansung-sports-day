@@ -121,6 +121,17 @@ export const CHARACTERS: CharDef[] = [
     ult: { id: 'damyu_ult', name: '뮤람단 총출동', cutin: '뮤람단, 총출동—!', desc: '5초 동안 빠르게 가속 증가 (최대 68%)', cooldown: 0, fx: 'star',
       actions: [{ type: 'ramp', step: 0.28, max: 0.68, dur: 5 }] },
   },
+  {
+    id: 'bomsei', name: '봄세이', type: '봄바람 역전형', color: '#65cf9a', accent: '#ffed9f',
+    skills: [
+      { id: 'bomsei_breeze', name: '봄바람 달리기', desc: '2.5초 동안 속도 35% 증가', cooldown: 14, fx: 'star',
+        actions: [{ type: 'boost', value: 0.35, dur: 2.5 }] },
+      { id: 'bomsei_bloom', name: '늦게 핀 꽃', desc: '하위 절반일 때 3초간 41% 가속', cooldown: 12, condition: 'bottomHalf', fx: 'star',
+        actions: [{ type: 'boost', value: 0.41, dur: 3 }] },
+    ],
+    ult: { id: 'bomsei_ult', name: '봄꽃 대폭발', cutin: '지금이야, 활짝 피어라!', desc: '5초간 55% 가속 + 주변 1초간 20% 감속', cooldown: 0, fx: 'star',
+      actions: [{ type: 'boost', value: 0.55, dur: 5 }, { type: 'slow', target: 'around', radius: 6, value: 0.2, dur: 1 }] },
+  },
 ];
 
 export const CHAR_BY_ID: Record<CharId, CharDef> = Object.fromEntries(

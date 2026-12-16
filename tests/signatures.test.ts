@@ -7,15 +7,15 @@ import type Phaser from 'phaser';
 
 describe('전용 스킬 연출',()=>{
   const characters=[...CHARACTERS,...guests];
-  it('30개 프레임이 중복 없이 선수와 연결된다',()=>{
-    expect(characters.map(c=>signature(c.id).frame)).toEqual(Array.from({length:30},(_,i)=>i));
+  it('31개 프레임이 중복 없이 선수와 연결된다',()=>{
+    expect(characters.map(c=>signature(c.id).frame).sort((a,b)=>a-b)).toEqual(Array.from({length:31},(_,i)=>i));
   });
   it('일반 스킬은 필살기 진행 중에 덮어쓰지 않는다',()=>{
     expect(canPlayEffect(1,3,1500)).toBe(false);
     expect(canPlayEffect(2,3,1600)).toBe(true);
     expect(canPlayEffect(3,2,1)).toBe(true);
   });
-  it('30종 × 세 단계에서 정상·역방향 렌더 좌표가 유효하고 종료 후 효과가 사라진다',()=>{
+  it('31종 × 세 단계에서 정상·역방향 렌더 좌표가 유효하고 종료 후 효과가 사라진다',()=>{
     let calls=0;
     const g:Phaser.GameObjects.Graphics=new Proxy({} as Phaser.GameObjects.Graphics,{
       get:()=> (...args:number[])=>{
