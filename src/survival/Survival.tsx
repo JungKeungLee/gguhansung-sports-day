@@ -13,7 +13,7 @@ type Phase='count'|'duel'|'warn'|'jump'|'fall'|'win';
 type Frame={phase:Phase;index:number;ms:number;label?:string};
 const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
 const tileKey=(t:Tile)=>t.q+','+t.r;
-const art=(name:string)=>assetUrl('survival/'+name+'.webp');
+const art=(name:string)=>new URL(assetUrl('survival/'+name+'.webp'),document.baseURI).href;
 
 export default function Survival({entries,seed,home,edit,replay,settings,soundOpen}:Props){
   const defs=entries.map(e=>isGuest(e.id)?{...animal(e.id),name:e.name,portrait:e.photo}:CHAR_BY_ID[e.id]);
@@ -65,7 +65,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const stage=round.tiles.map(xy);
   const xs=stage.map(p=>p.x),ys=stage.map(p=>p.y);
   const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
-  const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),865/(Math.max(...ys)-Math.min(...ys)+200));
+  const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
   const champ=defs[winner];
   const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
     jump ? round.moves.some(m=>m.bump) ? '자리 쟁탈! 밀려난 선수는 다시 점프!' : '안전한 발판으로 점프!' :
@@ -77,7 +77,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     }catch{setCopied('복사 권한을 확인해 주세요');}
   }
   const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
-  return <main className={'sv '+phase+(stopped?' stopped':'')} style={{'--speed':speed,backgroundImage:'url("'+art('caldera')+'")'} as CSSProperties}>
+  return <main className={'sv '+phase+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
     <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
     <header>
       <h1>최후의 생존자</h1>
@@ -92,10 +92,16 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
         <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
           {round.tiles.map(t=>{
             const hot=round.danger.includes(t)&&phase!=='count'&&phase!=='duel';
-            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r}}>
-              <i/><b/>{hot&&<><span>!</span><u/></>}
+            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
+              <i/><b/>{hot&&<><span aria-hidden="true">!</span><u/></>}
             </div>;
           })}
+          {fall && round.danger.map(t=><div key={'shards'+tileKey(t)} className="sv-break" aria-hidden="true" style={{left:xy(t).x,top:xy(t).y}}>
+            {[0,1,2,3,4,5].map(n=>{
+              const angle=n*Math.PI/3+t.q;
+              return <i key={n} style={{'--x':Math.cos(angle)*96+'px','--y':Math.sin(angle)*58+'px'} as CSSProperties}/>;
+            })}
+          </div>)}
           {round.moves.map(m=>{
             const dest=jump||fall?m.to:m.at;
             const pos=xy(dest);
