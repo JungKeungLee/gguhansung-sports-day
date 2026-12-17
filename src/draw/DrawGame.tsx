@@ -137,7 +137,6 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
   },[automatic,phase,done,ready,canDraw,soundOpen,mode,winners,roster,limit]);
 
   useEffect(()=>{
-    if(mode!=='lotto') return;
     if(sidebar.current) sidebar.current.scrollTop=0;
     if(locked&&root.current) root.current.scrollTop=0;
   },[locked,mode]);
@@ -232,8 +231,8 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
             <div className="draw-panel-heading"><h2>당첨 순위</h2>
               <button className="btn ghost" disabled={!winners.length} onClick={async () => setCopied(await copyToClipboard(winners.map(({ label }, index) => `${index + 1}위 ${label}`).join('\n')) ? '복사됨' : '복사 실패')}>{copied || '복사'}</button>
             </div>
-            {mode==='lotto'&&locked&&<div className="lotto-track" aria-hidden="true"><i style={{width:(100*winners.length/limit)+'%'}}/></div>}
-            {mode==='lotto'&&locked&&!winners.length&&<p className="lotto-wait">첫 번째 당첨 공을 기다리는 중</p>}
+            {locked&&<div className="lotto-track" aria-hidden="true"><i style={{width:(100*winners.length/limit)+'%'}}/></div>}
+            {locked&&!winners.length&&<p className="lotto-wait">첫 번째 당첨 공을 기다리는 중</p>}
             <ol>{winners.map((winner, index) => <li key={winner.id}><b>{index + 1}위</b><EntryAvatar entry={winner} size={37} />{winner.label}</li>)}</ol>
             {done && <p role="status">추첨 완료</p>}
           </div>

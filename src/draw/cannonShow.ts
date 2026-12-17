@@ -54,6 +54,24 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
     ball.classList.add('cannon-ball-lit');
   }
 
+  function sparks(x: number, y: number, finale = false) {
+    if (reduced) return;
+    const count = finale ? 32 : 18;
+    for (let i = 0; i < count; i++) {
+      const spark = document.createElement('i');
+      spark.className = 'cannon-spark';
+      spark.style.left = x + '%';
+      spark.style.top = y + '%';
+      flight.append(spark);
+      const angle = finale ? i * 360 / count : -72 + i * 5;
+      const distance = (finale ? 19 : 9) + (i * 7 % 13);
+      animate(spark, [
+        { transform: `rotate(${angle}deg) translateX(0)`, opacity: 1 },
+        { transform: `rotate(${angle}deg) translateX(${distance}cqw) scale(.3)`, opacity: 0 },
+      ], (finale ? 920 : 490) + i % 5 * 55, 'ease-out');
+    }
+  }
+
   return {
     setRoster(entries) {
       clear();
@@ -74,17 +92,21 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
       entries.splice(9);
       entries.splice(Math.floor(Math.random() * (entries.length + 1)), 0, winner);
       const winnerIndex = entries.findIndex(({ id }) => id === winnerId);
-      const origin = [32, 44];
+      const origin = [30, 39];
+      if (!reduced) animate(flash, [
+        { opacity: 0, scale: .12 }, { opacity: .8, scale: .94 },
+      ], 3450, 'ease-in', 'none');
       phase('장전 중', 'skill');
       later(450, () => phase('3', 'countdown'));
       later(1450, () => phase('2'));
       later(2450, () => phase('1'));
       later(3450, () => {
         phase('발사!', 'ultimate');
-        animate(backdrop, [
+        sparks(origin[0], origin[1]);
+        if (!reduced) animate(backdrop, [
           { translate: '0' }, { translate: '-1.6% .6%', offset: .16 }, { translate: '0' },
         ], 460, 'ease-out', 'none');
-        animate(flash, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1, offset: .12 }, { opacity: 0, scale: 2.6 }], 740);
+        if (!reduced) animate(flash, [{ opacity: 0, scale: .4 }, { opacity: 1, scale: 1, offset: .12 }, { opacity: 0, scale: 2.6 }], 740);
         const balls = entries.map((_, index) => {
           const ball = document.createElement('span');
           ball.className = 'cannon-show-ball';
@@ -97,25 +119,31 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
           const column = row ? index - rowSize : index;
           const x = 58 + (column - (columns - 1) / 2) * 13;
           const y = entries.length > 5 ? 47 + 21 * row : 57;
-          animate(ball, [
-            { left: origin[0] + '%', top: origin[1] + '%', transform: 'translate(-50%, -50%) scale(.1)', opacity: 0 },
-            { left: ((x + origin[0]) / 2) + '%', top: (22 + (index % 3) * 4) + '%', transform: 'translate(-50%, -50%) scale(.65) rotate(210deg)', opacity: 1, offset: .51 },
-            { left: x + '%', top: (y - 3) + '%', transform: 'translate(-50%, -50%) scale(1.07) rotate(365deg)', opacity: 1, offset: .86 },
-            { left: x + '%', top: y + '%', transform: 'translate(-50%, -50%) scale(1) rotate(360deg)', opacity: 1 },
-          ], 760 + index * 24, 'ease-out');
+          const arc: Keyframe[] = Array.from({ length: 17 }, (_, frame) => {
+            const t = frame / 16;
+            const height = (82 + index % 3 * 10) * t * (1 - t);
+            return {
+              left: (origin[0] + (x - origin[0]) * t) + '%',
+              top: (origin[1] + (y - origin[1]) * t - height) + '%',
+              transform: `translate(-50%, -50%) scale(${.16 + .84 * t}) rotate(${360 * t}deg)`,
+              offset: .8 * t,
+            };
+          });
+          arc.push(
+            { left: x+'%', top: (y-3)+'%', transform: 'translate(-50%, -50%) scale(1.04) rotate(360deg)', offset: .9 },
+            { left: x+'%', top: y+'%', transform: 'translate(-50%, -50%) scale(1) rotate(360deg)' },
+          );
+          animate(ball, reduced ? arc.slice(-1) : arc, 760 + index * 24);
           return ball;
         });
         later(990, () => {
           phase('당첨 공 선택 중');
-          let last = -1;
-          spotlightSteps.forEach((time, step) => later(time, () => {
-            const isLast = step === spotlightSteps.length - 1;
-            const next = isLast || balls.length === 1 ? winnerIndex
-              : (last + 1 + Math.floor(Math.random() * (balls.length - 1))) % balls.length;
-            light(balls[next]);
-            last = next;
+          const steps = balls.length === 1 || reduced ? [0] : spotlightSteps;
+          steps.forEach((time, step) => later(time, () => {
+            const remaining = steps.length - step - 1;
+            light(balls[(winnerIndex + remaining) % balls.length]);
           }));
-          later(1970, () => {
+          later(steps.length === 1 ? 450 : 1970, () => {
             const ball = balls[winnerIndex];
             const left = getComputedStyle(ball).left;
             const top = getComputedStyle(ball).top;
@@ -123,12 +151,14 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
             ball.classList.add('cannon-ball-featured');
             animate(ball, [
               { left, top, transform: 'translate(-50%, -50%) scale(1) rotateY(0deg)' },
-              { left: '57%', top: '43%', transform: 'translate(-50%, -50%) scale(2.65) rotateY(360deg)' },
+              { left: '57%', top: '43%', transform: 'translate(-50%, -50%) scale(2.65) rotateY(0deg)' },
             ], 510, 'cubic-bezier(.16,1,.3,1)');
             later(390, () => {
               const name = document.createElement('span');
               name.className = 'cannon-ball-name';
               name.textContent = winner.name;
+              const length = Array.from(winner.name).length;
+              if (length > 4) name.style.fontSize = length <= 5 ? "1.38cqw" : "1.14cqw";
               if (winner.label === winner.name) ball.replaceChildren(name);
               else {
                 const number = document.createElement('small');
@@ -136,6 +166,7 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
                 ball.replaceChildren(name, number);
               }
               ball.classList.add('cannon-ball-revealed');
+              sparks(57, 43, true);
               roster.delete(winnerId);
               running = false;
               reveal();

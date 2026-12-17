@@ -34,3 +34,29 @@
 }
 .cannon-ball-name { max-width: 100%; }
 .cannon-ball-revealed small { white-space: nowrap; font-size: .78em; }
+.cannon-show { container-type: inline-size; }
+.cannon-show-flash { left:30%; top:39%; }
+.cannon-spark {
+  position:absolute; width:3.2%; height:.45%; border-radius:100%;
+  background:linear-gradient(90deg,transparent,#ffbe45,#fffbe1);
+  box-shadow:0 0 7px #ffbc42;
+}
+.cannon-show-ball { font-size:4.4cqw; }
+.cannon-ball-revealed {
+  font-size:1.65cqw; line-height:1.13; padding:0 .7cqw;
+  background:radial-gradient(circle at 35% 22%,#fff,#fff3ad 28%,#ffca50 62%,#b75310 90%);
+  border: .25cqw solid #fff4bf;
+}
+.cannon-ball-name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.draw-cannon .draw-phase, .draw-cannon .draw-winner {
+  background:linear-gradient(115deg,#131436f7,#24367df7,#101133f7);
+  border:1px solid #f5c575; box-shadow:0 6px 25px #04021a99,inset 0 0 12px #6387ff40;
+}
+.draw-cannon .draw-sidebar[data-drawing=true] .draw-ranking { flex:0 0 auto; }
+@media(min-width:761px){
+  .draw-cannon .draw-sidebar[data-drawing=true] .draw-ranking { order:-1; }
+}
+.draw-cannon .draw-ranking li:first-child { background:linear-gradient(100deg,#97632666,transparent);color:#ffdf90; }
+.draw-cannon .draw-ranking li:last-child { box-shadow:inset 3px 0 #ffce6a; }
+.draw-cannon .lotto-track i { background:linear-gradient(90deg,#779aff,#ffe385); }
+.draw-cannon .lotto-wait { font-size:14px;text-align:center;color:#dde2ff; }
