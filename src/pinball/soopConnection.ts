@@ -87,7 +87,7 @@ export function startSoopConnection(id: string, onEvent: (event: SoopEvent) => v
   });
   chat.on('adconEffect', ({ data, raw, receivedAt }) => {
     if (stopped || data.streamerId.trim().toLowerCase() !== id.toLowerCase() || !isNewGift(raw, receivedAt)) return;
-    onEvent({ type: 'adBalloon', channelId: id, userId: data.senderId, count: data.count });
+    onEvent({ type: 'donation', channelId: id, userId: data.senderId, count: data.count });
   });
   chat.on('mission', ({ data, raw, receivedAt }) => {
     if (stopped || data.action !== 'gift' || data.isRelay) return;

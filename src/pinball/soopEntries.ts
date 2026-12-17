@@ -3,10 +3,9 @@ import { MAX_BALLS, MAX_NAME_LEN } from './entries';
 export interface SoopRules {
   balloonMode: 'cumulative' | 'individual';
   balloonsPerBall: number;
-  adBalloonsPerBall: number; // 0 disables live ad balloons
 }
 
-export const defaultRules: SoopRules = { balloonMode: 'cumulative', balloonsPerBall: 1, adBalloonsPerBall: 0 };
+export const defaultRules: SoopRules = { balloonMode: 'cumulative', balloonsPerBall: 1 };
 
 export interface SoopParticipant {
   id: string;
@@ -18,11 +17,10 @@ export interface SoopParticipant {
 interface SoopDonor {
   pendingBalls: number;
   remainder: number;
-  adRemainder: number;
 }
 
 export type SoopEvent = { userId: string; channelId: string } &
-  ({ type: 'donation' | 'adBalloon'; count: number } | { type: 'chat'; message: string });
+  ({ type: 'donation'; count: number } | { type: 'chat'; message: string });
 
 export interface SoopEntries {
   participants: Record<string, SoopParticipant>;
@@ -32,29 +30,27 @@ export interface SoopEntries {
 
 export const emptySoopEntries: SoopEntries = { participants: {}, donors: {}, overflow: false };
 
-function collectDonation(state: SoopEntries, donorId: string, count: number, rules: SoopRules, ad: boolean): SoopEntries {
+function collectDonation(state: SoopEntries, donorId: string, count: number, rules: SoopRules): SoopEntries {
   if (!Number.isSafeInteger(count) || count < 1) return state;
-  const before = state.donors[donorId] ?? { pendingBalls: 0, remainder: 0, adRemainder: 0 };
-  const threshold = ad ? rules.adBalloonsPerBall : rules.balloonsPerBall;
-  if (!Number.isSafeInteger(threshold) || threshold < 1) return state;
-  const key = ad ? 'adRemainder' : 'remainder';
+  const before = state.donors[donorId] ?? { pendingBalls: 0, remainder: 0 };
+  const threshold = rules.balloonsPerBall;
   let gained = Math.floor(count / threshold);
   let remainder = 0;
   if (rules.balloonMode === 'cumulative') {
     const leftover = count % threshold;
-    const needed = threshold - before[key];
+    const needed = threshold - before.remainder;
     if (leftover >= needed) {
       gained += 1;
       remainder = leftover - needed;
     } else {
-      remainder = before[key] + leftover;
+      remainder = before.remainder + leftover;
     }
   }
   const available = MAX_BALLS - before.pendingBalls;
   const pendingBalls = before.pendingBalls + Math.min(available, gained);
   return {
     ...state,
-    donors: { ...state.donors, [donorId]: { ...before, pendingBalls, [key]: remainder } },
+    donors: { ...state.donors, [donorId]: { pendingBalls, remainder } },
     overflow: state.overflow || gained > available,
   };
 }
@@ -69,7 +65,7 @@ export function collectSoopEvent(state: SoopEntries, event: SoopEvent, rules: So
   const userId = event.userId.trim().toLowerCase().replace(/\(\d+\)$/, '');
   if (!userId) return state;
   const donorId = JSON.stringify([event.channelId, userId]);
-  if (event.type !== 'chat') return collectDonation(state, donorId, event.count, rules, event.type === 'adBalloon');
+  if (event.type === 'donation') return collectDonation(state, donorId, event.count, rules);
 
   const donor = state.donors[donorId];
   if (!donor?.pendingBalls) return state;
@@ -94,15 +90,11 @@ export function countSoopBalls(state: SoopEntries) {
   return Object.values(state.participants).reduce((sum, row) => sum + row.count, 0);
 }
 
-export function clearBalloonRemainders(state: SoopEntries, kind?: 'star' | 'ad'): SoopEntries {
+export function clearBalloonRemainders(state: SoopEntries): SoopEntries {
   return {
     ...state,
     donors: Object.fromEntries(Object.entries(state.donors)
-      .map(([id, donor]) => [id, {
-        ...donor,
-        remainder: kind === 'ad' ? donor.remainder : 0,
-        adRemainder: kind === 'star' ? donor.adRemainder : 0,
-      }])),
+      .map(([id, donor]) => [id, { ...donor, remainder: 0 }])),
   };
 }
 
