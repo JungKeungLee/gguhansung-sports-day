@@ -4,7 +4,7 @@ import { assetUrl } from '../game/images';
 import {animal,type Entry} from '../ui/roster';
 import {isGuest} from '../game/guests';
 import { Avatar } from '../ui/Avatar';
-import { playBgm,sfx } from '../ui/sound';
+import { playBgm,sfx,survivalCue } from '../ui/sound';
 import {tower} from './tower';
 import { gap,type Round,type Tile,type Move } from './sim';
 import {icons,type Item} from './items';
@@ -68,25 +68,41 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const stopped=paused||soundOpen;
   const speed=fast?2:1;
   const clock=useRef({step:0,remaining:ms});
+  const sounded=useRef(-1);
   useEffect(()=>{
     if(stopped||ended) return;
     if(clock.current.step!==step) clock.current={step,remaining:ms};
     const start=performance.now();
+    // Match the impact keyframe, including pause and playback-rate changes.
+    let cue:number|undefined;
+    if(crown&&jump&&sounded.current!==step){
+      const wait=Math.max(0,clock.current.remaining-ms*.62);
+      cue=window.setTimeout(()=>{sounded.current=step;survivalCue('clash');},wait/speed);
+    }
     const timer=setTimeout(()=>setStep(s=>s+1),clock.current.remaining/speed);
     return ()=>{
       clearTimeout(timer);
+      clearTimeout(cue);
       clock.current.remaining=Math.max(0,clock.current.remaining-(performance.now()-start)*speed);
     };
-  },[step,stopped,ended,ms,speed]);
+  },[step,stopped,ended,ms,speed,crown,jump]);
   useEffect(()=>{
     if(phase==='prank') sfx.kkuro();
-    if(phase==='count') sfx.countdown();
+    if(phase==='count') survivalCue('tick');
     if(phase==='duel'||phase==='standoff') sfx.heartbeat();
     if(phase==='warn') (index===0?sfx.go:sfx.debuff)();
-    if(phase==='jump') sfx.dodge();
-    if(phase==='fall') sfx.hit();
-    if(phase==='win'){playBgm('victory');sfx.winner();}
-  },[step,phase,index]);
+    if(phase==='jump'){
+      if(crown) sfx.heartbeat();
+      else if(round.item) survivalCue('item');
+      else sfx.dodge();
+    }
+    if(phase==='fall'){
+      if(round.arrivals.length) survivalCue('drop');
+      else if((round.basement??round).moves.some(m=>m.out)) survivalCue('knockout');
+      else sfx.hit();
+    }
+    if(phase==='win'){playBgm('victory');survivalCue('champion');}
+  },[step,phase,index,round,crown]);
   useEffect(()=>{playBgm('race');},[]);
   const exits=eliminated.filter(e=>e.round<=index+Number(fall||ended));
   const alive=entries.length-exits.length;
@@ -98,6 +114,8 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const roster=defs.map((_,id)=>({id,exit:exits.find(e=>e.id===id)}))
     .sort((a,b)=>(b.exit?.round??99)-(a.exit?.round??99));
   const champ=defs[winner];
+  const runnerUp=eliminated.at(-1)!.id;
+  const podium=new URL(assetUrl('ceremony/arena.webp'),document.baseURI).href;
   const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const trick=phase==='prank'?round.trick:undefined;
@@ -267,12 +285,21 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
               <em>VS</em>
             </div><p>아이템과 꾸로의 방해 없이 마지막 발판을 차지하세요!</p></>}</div>}
       </>}
-      {ended&&<div className="sv-win">
-        <div className="sv-rays"/><img src={art('crown')} alt=""/>
+      {ended&&<div className="sv-win" style={{'--stadium':`url("${podium}")`} as CSSProperties}>
+        <div className="sv-rays"/>
+        <div className="sv-confetti" aria-hidden="true">{Array.from({length:54},(_,i)=>
+          <i key={i} style={{left:(i*37%101)+'%',animationDelay:(i%13)*.105+'s',animationDuration:2.8+i%7*.33+'s'}}/>
+        )}</div>
         <h2>최후의 생존자</h2>
-        <Avatar def={champ} art="win" pose={champ.portrait?'run':'victory'} size={310}/>
-        <strong>{champ.name}</strong>
-        <p>{entries.length}명 중 단 한 명 · {rounds.length}라운드 생존</p>
+        <div className="sv-champion">
+          <img className="sv-award" src={art('crown')} alt="우승"/>
+          <Avatar def={champ} art="win" pose={champ.portrait?'run':'victory'} size={315}/>
+        </div>
+        <div className="sv-podium" aria-hidden="true">1</div>
+        <strong title={champ.name} aria-live="polite">{champ.name}</strong>
+        <p className="sv-record"><span>참가 <b>{entries.length}명</b></span>
+          <span>생존 <b>{rounds.length}라운드</b></span>
+          <span>준우승 <b title={defs[runnerUp].name}>{shortName(runnerUp)}</b></span></p>
         <div>{actions}</div>
       </div>}
     </section>
@@ -281,7 +308,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
       <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?(!ended&&exit.round===lastExit?'gone fresh':'gone'):item?.owner===id?'powered':''}>
         <Avatar def={defs[id]} size={38} art="profile"/>
         <strong title={defs[id].name}>{defs[id].name}</strong>
-        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id&&!fall?item.kind:final?'결승':upstairs.has(id)?'상층':'하층'}</small>
+        <small>{exit?(ended?(eliminated.filter(e=>e.round===exit.round).length>1?'공동 ':'')+rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id&&!fall?item.kind:final?'결승':upstairs.has(id)?'상층':'하층'}</small>
       </div>)}</div>
       {ended?<button onClick={copy}>{copied||'순위 복사'}</button>:<p>같은 라운드에 탈락하면 공동 순위</p>}
     </aside>
