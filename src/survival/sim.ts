@@ -1,3 +1,4 @@
+import {activate,kinds,type Use} from './items';
 import { Rng } from '../game/rng';
 
 export type Tile = { q:number; r:number };
@@ -32,8 +33,10 @@ export function tournament(count:number,seed:number) {
     if(gap({q,r},origin)<=radius) tiles.push({q,r});
   }
   let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
-  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean}[]=[];
+  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean; item?:Use}[]=[];
   const eliminated:{id:number;round:number}[]=[];
+  const loot=new Rng(seed^0x53415645);
+  let deck=shuffle([...kinds],loot);
   let bag:Disaster[]=[];
   while(players.length>1) {
     const duel=players.length===2;
@@ -70,7 +73,17 @@ export function tournament(count:number,seed:number) {
     // Equal reaction priority for all entrants. An occupied landing forces a second jump.
     const claimed=new Set<Tile>();
     const moves:Move[]=[];
-    for(const player of shuffle([...players],rng)) {
+    const order=shuffle([...players],rng);
+    let item:Use|undefined;
+    if(!duel && deck[0]==='무적'){
+      const protectedPlayer=order.find(p=>danger.includes(p.at));
+      if(protectedPlayer){
+        order.splice(order.indexOf(protectedPlayer),1);
+        order.unshift(protectedPlayer);
+        item={kind:'무적',owner:protectedPlayer.id,target:protectedPlayer.id,from:protectedPlayer.at};
+      }
+    }
+    for(const player of order) {
       const near=shuffle(safe.filter(t=>gap(player.at,t)===1),rng);
       if(safe.includes(player.at)) near.push(player.at);
       const preferred=near[0];
@@ -84,10 +97,23 @@ export function tournament(count:number,seed:number) {
       // Record contact before claiming the landing. This consumes no random draws.
       const via=preferred && claimed.has(preferred) ? preferred : undefined;
       if(landing) claimed.add(landing);
-      else eliminated.push({id:player.id,round:rounds.length+1});
+
       moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,via,bump:!!preferred&&preferred!==landing});
     }
-    rounds.push({tiles,danger,moves,event,duel});
+    if(!duel&&!item){
+      const free=safe.filter(t=>!claimed.has(t));
+      for(const kind of deck){
+        if(kind==='무적') continue;
+        item=activate(kind,moves,free,loot,gap);
+        if(item) break;
+      }
+    }
+    if(item){
+      deck.splice(deck.indexOf(item.kind),1);
+      if(!deck.length) deck=shuffle([...kinds],loot);
+    }
+    for(const m of moves) if(m.out) eliminated.push({id:m.id,round:rounds.length+1});
+    rounds.push({tiles,danger,moves,event,duel,item});
     tiles=safe;
     players=moves.filter(m=>!m.out).map(m=>({id:m.id,at:m.to}));
   }

@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {disasters,tournament} from '../src/survival/sim';
+import {disasters,tournament,gap} from '../src/survival/sim';
 it('같은 시드는 같은 이동과 탈락을 만든다',()=>{
   expect(tournament(11,42)).toEqual(tournament(11,42));
   for(const n of [1,21,2.5]) expect(()=>tournament(n,5)).toThrow();
@@ -52,4 +52,23 @@ it('매 7회 재난이 모두 등장하고 연속 중복 없이 마지막 두 �
     expect(new Set(events.slice(0,7))).toEqual(new Set(disasters));
     expect(events.every((e,i)=>e!==events[i-1])).toBe(true);
   }
+});
+it('아이템 6종은 실제 이동에 반영되고 결승에서는 발동하지 않는다',()=>{
+  const seen=new Set();
+  for(let seed=0;seed<30;seed++) for(const r of tournament(20,seed).rounds){
+    const item=r.item;
+    if(!item) continue;
+    expect(r.duel).toBe(false);
+    seen.add(item.kind);
+    const owner=r.moves.find(m=>m.id===item.owner)!;
+    const target=r.moves.find(m=>m.id===item.target)!;
+    expect(owner.out||target.out).toBe(false);
+    if(item.kind==='장갑'||item.kind==='자석'){
+      expect(owner).not.toBe(target);
+      expect(gap(owner.to,target.to)).toBe(item.kind==='장갑'?2:1);
+    }else expect(owner).toBe(target);
+    if(item.kind==='날개') expect(gap(owner.at,owner.to)).toBeGreaterThan(1);
+    if(item.kind==='무적') expect(r.danger).toContain(owner.at);
+  }
+  expect(seen.size).toBe(6);
 });

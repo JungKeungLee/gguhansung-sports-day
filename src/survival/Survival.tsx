@@ -6,7 +6,16 @@ import {isGuest} from '../game/guests';
 import { Avatar } from '../ui/Avatar';
 import { playBgm,sfx } from '../ui/sound';
 import { gap,tournament,type Tile } from './sim';
+import {icons,type Item} from './items';
 import './survival.css';
+
+function Medal({kind}:{kind:Item}){
+  const [color,path]=icons[kind];
+  return <svg className="sv-medal" viewBox="0 0 40 40" aria-hidden="true" style={{color}}>
+    <circle cx="20" cy="20" r="18" fill="#200d28" stroke="currentColor" strokeWidth="2"/>
+    <path d={path} transform="translate(6 6) scale(.875)" fill="currentColor" fillRule="evenodd" stroke="white" strokeWidth=".8"/>
+  </svg>;
+}
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
 type Phase='count'|'duel'|'warn'|'jump'|'fall'|'win';
@@ -67,6 +76,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
   const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
   const champ=defs[winner];
+  const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
     jump ? contacts.size ? '자리 쟁탈! 발판을 지켜라!' : '안전한 발판으로 점프!' :
@@ -120,19 +130,25 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             const pushX=(center.x-incoming.x)/length;
             const pushY=(center.y-incoming.y)/length;
             const pos=xy(dest), start=xy(m.at), target=xy(drop);
-            const via=xy(m.via??m.at);
+            const effect=item?.target===m.id?item:undefined;
+            const redirect=effect&&(effect.kind==='장갑'||effect.kind==='자석'||effect.kind==='부활');
+            const via=xy(redirect?effect.from:m.via??m.at);
             const dx=target.x-start.x;
-            const lift=Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
-            return <div key={m.id} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&m.via?' bump':'')+(jump&&attacker?' brace':'')}
+            const lift=effect?.kind==='날개'?130:Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
+            return <div key={m.id} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
               style={{left:pos.x,top:pos.y,zIndex:100+dest.r+(m.out?10:0),
                 '--px':pushX*24+'px','--py':pushY*18+'px','--spin':(pushX>0?-1:1)*310+'deg',
                 '--dx':start.x-pos.x+'px','--dy':start.y-pos.y+'px',
                 '--vx':via.x-pos.x+'px','--vy':via.y-pos.y+'px',
                 '--lift':-lift+'px','--face':dx<0?-1:1,'--beat':-(m.id%7)*.13+'s'} as CSSProperties}>
-              <div><span className="sv-body"><Avatar def={defs[m.id]} size={80}/></span><b title={defs[m.id].name}>{defs[m.id].name}</b></div>
+              <div>{item?.owner===m.id&&<Medal kind={item.kind}/>}<span className="sv-body"><Avatar def={defs[m.id]} size={80}/></span><b title={defs[m.id].name}>{defs[m.id].name}</b></div>
             </div>;
           })}
         </div>
+        {item&&<div className="sv-loot" key={index}>
+          <Medal kind={item.kind}/><div><strong>{item.kind}</strong> · {icons[item.kind][2]}
+          <span>{defs[item.owner].name}{item.target!==item.owner?' → '+defs[item.target].name:''}</span></div>
+        </div>}
         <div className="sv-call" role="status" key={step}>{message}</div>
         {(label||phase==='duel'||paused)&&<div className="sv-banner">{paused?'일시정지':label||<><small>최후의 두 명</small><div className="sv-vs">
               {round.moves.map(({id})=><div key={id}><Avatar def={defs[id]} size={226} art="profile"/><strong>{defs[id].name}</strong></div>)}
@@ -150,10 +166,10 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     </section>
     <aside>
       <h2>{ended?'최종 순위':'생존 현황'} <b>{ended?entries.length+'명':alive+' / '+entries.length}</b></h2>
-      <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?'gone':''}>
+      <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?'gone':item?.owner===id?'powered':''}>
         <Avatar def={defs[id]} size={38} art="profile"/>
         <strong title={defs[id].name}>{defs[id].name}</strong>
-        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':'생존'}</small>
+        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id?item.kind:'생존'}</small>
       </div>)}</div>
       {ended?<button onClick={copy}>{copied||'순위 복사'}</button>:<p>같은 라운드에 탈락하면 공동 순위</p>}
     </aside>
