@@ -3,23 +3,18 @@
   place-items: center;
   padding: 0 0 76px;
   container-type: size;
-  background: #14131d;
+  background: radial-gradient(ellipse at 50% 65%,#391449,#100a21 65%,#080513);
 }
-.lotto-photo { position: relative; width: min(100cqw, 133.33cqh); aspect-ratio: 4 / 3; container-type: inline-size; }
-.lotto-photo > img { display: block; width: 100%; height: 100%; object-fit: fill; }
-.lotto-chamber { position: absolute; left: 30%; top: 11%; width: 29%; height: 37%; overflow: hidden; border-radius: 50%; pointer-events: none; }
-.lotto-chamber i {
-  position: absolute; left: var(--rest-x); top: var(--rest-y); width: 13%; aspect-ratio: 1; border-radius: 50%;
-  background: radial-gradient(circle at 30% 23%, #fff7e7, var(--ball-color) 40%, #372145 100%);
-  box-shadow: 0 2px 4px #161026aa;
-}
-.lotto-mixing .lotto-chamber i { animation: lotto-airflow .55s var(--orbit-delay) linear infinite; }
-@keyframes lotto-airflow {
-  0% { transform: translate(0, 0); }
-  30% { transform: translate(calc(155% * var(--orbit-turn)), -210%); }
-  70% { transform: translate(calc(-120% * var(--orbit-turn)), -80%); }
-  100% { transform: translate(0, 0); }
-}
+.lotto-photo { position: relative; width: min(114cqw, 133.33cqh); aspect-ratio: 4 / 3; container-type: inline-size; }
+.lotto-photo > img { display: block; width: 100%; height: 100%; object-fit: fill;mask-image:linear-gradient(90deg,transparent,#000 16% 83%,transparent); }
+.lotto-chamber{position:absolute;left:29%;top:8%;width:33%;height:44%;border-radius:50%;pointer-events:none}
+.lotto-chamber i{position:absolute;left:43.5%;top:43.5%;width:13%;aspect-ratio:1;border-radius:50%;
+ background:radial-gradient(circle at 26% 21%,white 0 4%,#ffffff65 10%,transparent 26%),radial-gradient(circle at 40% 31%,#fff9,var(--ball-color) 43%,#2b153a 97%);
+ box-shadow:inset 0 -2px 3px #19033655,0 3px 4px #05001b88;transition:transform .46s cubic-bezier(.2,.8,.3,1.1)}
+.lotto-chamber i:after{content:'';position:absolute;inset:28%;border-radius:50%;background:#fff9ddc9;box-shadow:inset 0 1px 3px #63496470}
+.lotto-mixing .lotto-chamber i{transition:none;will-change:transform}
+.lotto-chamber:after{content:'';position:absolute;inset:-3%;border-radius:50%;background:linear-gradient(128deg,transparent 15%,#ebfaff15 25%,transparent 44%);box-shadow:inset 0 0 22px #a2e7ff45}
+.lotto-mixing .lotto-chamber:after{box-shadow:inset 0 0 42px #56bcff75,0 0 44px #7a8aff55}
 .lotto-drawn-ball {
   position: absolute; width: max(44px, 3.77cqw); height: max(44px, 3.77cqw);
   border: 0; padding: 0; border-radius: 50%; z-index: 3;
@@ -45,3 +40,49 @@
   background: radial-gradient(circle at 30% 20%, #fff5d7, #e4a945 50%, #81512d);
   color: #42272b; font-size: clamp(8px, 1.3vw, 15px); font-weight: 900; box-shadow: 0 2px 5px #000a;
 }
+
+.draw-lotto{--draw-border:#815795;--draw-gold:#ffe09d;background:radial-gradient(ellipse at 30% 0,#412058,#130d24 64%)}
+.draw-lotto .draw-header h1{color:#ffe49f;text-shadow:0 3px #8d4160,0 0 28px #f28a3833}
+.draw-lotto .draw-arena{border-color:#c19260;box-shadow:0 14px 40px #08020f99}
+.draw-lotto .draw-panel{background:linear-gradient(140deg,#29193c,#181126);border-color:#64446e}
+.draw-lotto .draw-controls{bottom:0;padding:13px 4px 16px;background:linear-gradient(180deg,#19122b,#0f0a18);border-top:1px solid #705081}
+.draw-lotto .draw-controls .primary{background:linear-gradient(#fff0b1,#ffb34c);color:#421424;text-shadow:none;box-shadow:0 4px #9e4b2e}
+.draw-lotto .draw-progress,.lotto-left{background:#1e112eeb;color:#ffdc94;border:1px solid #ae8256;border-radius:30px;padding:.48em 1em;font-weight:800;font-size:clamp(13px,1.1vw,19px)}
+.lotto-left{position:absolute;right:12px;top:12px;color:#e3cef6}
+.lotto-left b{color:#fff3c4;margin-left:.35em}
+.draw-lotto .draw-phase{font-size:clamp(14px,1.45vw,24px);background:#1c1032f5}
+.lotto-ball-ready .lotto-drawn-face{scale:1.52;animation:lotto-beacon .9s ease-in-out infinite alternate}
+.lotto-ball-ready:hover .lotto-drawn-face{scale:1.7}
+@keyframes lotto-beacon{to{box-shadow:0 0 9px 4px #ffec95,0 0 27px 10px #ff913d99}}
+.draw-lotto .draw-winner{position:relative;align-self:center;isolation:isolate;box-shadow:0 0 0 5px #421643,0 0 0 7px #c4934b,0 8px 75px 15px #ffb03162;
+ background:linear-gradient(118deg,#411947,#150c27 55%,#5d223f);border-radius:24px;padding:16px 36px;max-width:90%;animation:lotto-award .42s ease-out both}
+.draw-lotto .draw-winner .draw-custom-icon{width:70px;height:70px;flex:none;background:radial-gradient(circle at 30% 22%,#fff,#ffdb8c 42%,#b76b29);font-size:32px}
+.draw-lotto .draw-winner strong{letter-spacing:.06em}
+.draw-lotto .draw-winner strong:after{content:' 당첨'}
+.draw-lotto .draw-winner b{display:block;max-height:3.4em;overflow:auto}
+.lotto-sparks{position:absolute;inset:0;display:grid;place-items:center;z-index:-1}
+.lotto-sparks i{position:absolute}
+.lotto-sparks i:before{content:'';display:block;width:6px;height:14px;background:#ffdb68;border-radius:3px;animation:lotto-burst 1s ease-out both}
+.lotto-sparks i:nth-child(odd):before{background:#fdaaff;animation-delay:.13s}
+@keyframes lotto-burst{from{opacity:0;transform:translateY(-54px)}25%{opacity:1}to{opacity:0;transform:translateY(-220px) rotate(160deg)}}
+@keyframes lotto-award{from{opacity:0;transform:translateY(38px) scale(.65)}70%{transform:scale(1.05)}}
+@media(max-width:760px){.draw-lotto .draw-winner{padding:8px 14px}.draw-lotto .draw-winner .draw-custom-icon{width:44px;height:44px;font-size:21px}.lotto-drawn-face{min-width:19px;min-height:19px;font-size:14px}.draw-lotto .draw-controls{gap:4px}.draw-lotto .draw-controls .btn{padding-inline:9px}}
+@media(prefers-reduced-motion:reduce){.lotto-sparks{display:none}.draw-lotto .draw-winner,.lotto-ball-ready .lotto-drawn-face{animation:none}.lotto-chamber i{transition:none}}
+.draw-lotto .draw-sidebar[data-drawing=true] .draw-ranking{flex:0 0 auto}
+@media(min-width:761px){.draw-lotto .draw-sidebar[data-drawing=true] .draw-ranking{order:-1}}
+.draw-lotto .draw-ranking li{border-color:#664775;min-height:49px}
+.draw-lotto .draw-ranking li:first-child{background:linear-gradient(100deg,#85482a77,transparent);border-radius:8px;color:#ffe4a8}
+.draw-lotto .draw-ranking li b{flex:none}
+.draw-lotto .draw-ranking li:last-child{box-shadow:inset 3px 0 #ffce6a}
+.draw-lotto .draw-ranking .draw-custom-icon{flex:none}
+.lotto-track{height:6px;border-radius:12px;background:#0f0a1a;overflow:hidden;margin:0 0 12px}
+.lotto-track i{display:block;background:linear-gradient(90deg,#ff669a,#ffe385);height:100%;transition:width .3s}
+.draw-lotto .draw-ranking .lotto-wait{font-size:14px;text-align:center;padding:10px;color:#e4d5ef}
+.lotto-photo:before,.lotto-photo:after{content:'';position:absolute;width:30%;height:81%;top:-5%;opacity:.3;pointer-events:none;background:linear-gradient(#dbdcff77,transparent);filter:blur(18px);clip-path:polygon(38% 0,55% 0,100% 100%,0 100%)}
+.lotto-photo:before{left:-3%;transform:rotate(-26deg)}
+.lotto-photo:after{right:-3%;transform:rotate(26deg)}
+.lotto-mixing:before,.lotto-mixing:after{opacity:.66}
+.draw-lotto .draw-arena:after{pointer-events:none}
+.draw-lotto .draw-winner .avatar{flex-shrink:0}
+.draw-lotto .draw-ranking li .avatar{flex-shrink:0}
+.lotto-left{z-index:1}

@@ -13,7 +13,7 @@ import { drawOne } from './lot';
 import type { DrawEntry, DrawMode, DrawStage } from './stage';
 import type { SfxName } from '../ui/sound';
 import { createCannonShow } from './cannonShow';
-import { createLottoStage } from './lottoStage';
+import { createLottoStage,readyLabel,mixingLabel } from './lottoStage';
 import './draw.css';
 import './lotto.css';
 import './cannonShow.css';
@@ -34,6 +34,7 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
 }) {
   const root = useRef<HTMLElement>(null);
   const canvasHost = useRef<HTMLDivElement>(null);
+  const sidebar=useRef<HTMLElement>(null);
   const stage = useRef<DrawStage | null>(null);
   const pending = useRef<DrawEntry | null>(null);
   const [soundOpen, setSoundOpen] = useState(false);
@@ -125,10 +126,21 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
   }
 
   useEffect(() => {
-    if (!automatic || phase || done || !ready || !canDraw) return;
+    if (!automatic || done || !ready || !canDraw || soundOpen) return;
+    if(mode==='lotto' && phase===readyLabel){
+      const timer=window.setTimeout(()=>stage.current?.openReady?.(),1100);
+      return ()=>window.clearTimeout(timer);
+    }
+    if(phase) return;
     const timer = window.setTimeout(startDraw, winners.length ? 1800 : 250);
     return () => window.clearTimeout(timer);
-  });
+  },[automatic,phase,done,ready,canDraw,soundOpen,mode,winners,roster,limit]);
+
+  useEffect(()=>{
+    if(mode!=='lotto') return;
+    if(sidebar.current) sidebar.current.scrollTop=0;
+    if(locked&&root.current) root.current.scrollTop=0;
+  },[locked,mode]);
 
   function reset() {
     pending.current = null;
@@ -164,11 +176,12 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
       <div className="draw-layout">
         <div className="draw-arena">
           <div className="draw-canvas" ref={canvasHost} aria-hidden={mode === 'cannon' || undefined} />
+          {mode==='lotto'&&<div className="lotto-left">남은 공 <b>{roster.length-winners.length-Number(Boolean(phase)&&phase!==mixingLabel)}</b></div>}
           <div className="draw-progress">{winners.length} / {limit}{mode === 'lotto' ? '개 공개' : '개 추첨'}</div>
           {fullMessage && <div className="draw-notice" role="status">{fullMessage}</div>}
           <div className="draw-status" aria-live="polite">
-            {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase}</div>
-              : lastWinner && <div key={winners.length} className="draw-winner"><EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.label}</b></div></div>}
+            {phase ? <div key={phase} className={/^[123]$/.test(phase) ? 'draw-countdown' : 'draw-phase'}>{phase===readyLabel&&automatic?'잠시 후 자동 공개':phase}</div>
+              : lastWinner && <div key={winners.length} className="draw-winner">{mode==='lotto'&&<span aria-hidden="true" className="lotto-sparks">{Array.from({length:20},(_,i)=><i key={i} style={{transform:`rotate(${i*18}deg)`}}/>)}</span>}<EntryAvatar entry={lastWinner} size={86} /><div><strong>{winners.length}위</strong><b>{lastWinner.label}</b></div></div>}
           </div>
           <div className="draw-controls">
             <button className="btn primary" disabled={!ready || automatic || Boolean(phase) || done || !canDraw} onClick={startDraw}>{mode === 'lotto' ? '공 뽑기' : '공 발사'}</button>
@@ -176,7 +189,7 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
             <button className="btn ghost" disabled={!locked && !automatic} onClick={reset}>{done ? '다시 시작' : '초기화'}</button>
           </div>
         </div>
-        <aside className="draw-sidebar">
+        <aside ref={sidebar} className="draw-sidebar" data-drawing={locked}>
           <div className="draw-panel">
             <div className="draw-panel-heading"><h2>참가자</h2><b>공 {Number.isFinite(total) ? total : `최대 ${MAX_BALLS}`}개</b></div>
             <div className="draw-roster">
@@ -219,6 +232,8 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
             <div className="draw-panel-heading"><h2>당첨 순위</h2>
               <button className="btn ghost" disabled={!winners.length} onClick={async () => setCopied(await copyToClipboard(winners.map(({ label }, index) => `${index + 1}위 ${label}`).join('\n')) ? '복사됨' : '복사 실패')}>{copied || '복사'}</button>
             </div>
+            {mode==='lotto'&&locked&&<div className="lotto-track" aria-hidden="true"><i style={{width:(100*winners.length/limit)+'%'}}/></div>}
+            {mode==='lotto'&&locked&&!winners.length&&<p className="lotto-wait">첫 번째 당첨 공을 기다리는 중</p>}
             <ol>{winners.map((winner, index) => <li key={winner.id}><b>{index + 1}위</b><EntryAvatar entry={winner} size={37} />{winner.label}</li>)}</ol>
             {done && <p role="status">추첨 완료</p>}
           </div>

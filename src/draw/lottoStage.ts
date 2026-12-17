@@ -2,6 +2,9 @@ import type { SfxName } from '../ui/sound';
 import type { DrawStage } from './stage';
 import machineImage from './lotto-machine.webp';
 
+import {rack,stir,diameter} from './lottoMotion';
+export const mixingLabel='공 섞는 중';
+export const readyLabel='공을 눌러 결과를 확인하세요';
 const credits = ['#ec786b', '#75b6ef', '#ee9870', '#bbb0f2', '#f1bf68', '#90cfda'];
 
 export function createLottoStage(host: HTMLElement, onReveal: () => void,
@@ -25,9 +28,28 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
   let animation: Animation | undefined;
   let timer = 0;
   let opened = 0;
+  let raf=0;
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  function place(ball:HTMLElement,x:number,y:number){
+    ball.style.transform=`translate(${x*100/diameter}%,${y*100/diameter}%)`;
+  }
+  function mix(){
+    const points=rack(balls.length);
+    points.forEach(p=>{p.vx=Math.random()*6-3;p.vy=-2-Math.random()*3;});
+    const start=performance.now();
+    let frame=0;
+    function tick(now:number){
+      const goal=Math.min(78,Math.floor((now-start)*.06));
+      while(frame<goal) stir(points,frame++);
+      points.forEach((p,i)=>place(balls[i],p.x,p.y));
+      if(frame<78) raf=requestAnimationFrame(tick);
+    }
+    raf=requestAnimationFrame(tick);
+  }
 
   function clear() {
     window.clearTimeout(timer);
+    cancelAnimationFrame(raf);
     animation?.cancel();
     animation = undefined;
     token?.remove();
@@ -41,16 +63,11 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
     while (balls.length < shown) {
       const index = balls.length;
       const ball = document.createElement('i');
-      const column = index % 7;
-      const row = Math.floor(index / 7);
       ball.style.setProperty('--ball-color', credits[index % credits.length]);
-      ball.style.setProperty('--rest-x', `${11 + column * 11 + (row % 2) * 4}%`);
-      ball.style.setProperty('--rest-y', `${76 - row * 12 + Math.sin(column * 1.4) * 5}%`);
-      ball.style.setProperty('--orbit-delay', `${-index * .29}s`);
-      ball.style.setProperty('--orbit-turn', `${index % 2 === 0 ? 1 : -1}`);
       chamber.append(ball);
       balls.push(ball);
     }
+    rack(shown).forEach((p,i)=>place(balls[i],p.x,p.y));
   }
 
   return {
@@ -65,8 +82,10 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
     play(id) {
       if (!remaining.has(id) || token) return;
       machine.classList.add('lotto-mixing');
-      onPhase('공 섞는 중', 'skill');
+      onPhase(mixingLabel, 'skill');
+      if(!reduced.matches) mix();
       timer = window.setTimeout(() => {
+        cancelAnimationFrame(raf);
         machine.classList.remove('lotto-mixing');
         remaining.delete(id);
         refresh();
@@ -84,18 +103,18 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
         machine.append(ball);
         token = ball;
         const positions = [
-          [43, 40, .52], [51, 32, .58], [59, 31, .63], [64, 33, .67],
-          [66, 48, .71], [66, 58, .76], [60, 65, .84], [54, 73, .92], [49, 76, 1],
+          [45, 30, .75], [53, 31, .85], [61, 33, .92], [65, 33, 1],
+          [66, 41, 1], [66, 59, 1], [61, 65, 1], [55, 73, 1], [51, 76, 1], [49, 76, 1],
         ];
         animation = ball.animate(positions.map(([x, y, scale], index) => ({
-          left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${index * 90}deg)`,
-        })), { duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 100 : 1570, fill: 'forwards', easing: 'linear' });
+          left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${index * 80}deg)`,
+        })), { duration: reduced.matches ? 100 : 1360, fill: 'forwards', easing: 'linear' });
         animation.onfinish = () => {
           if (token !== ball) return;
           ball.classList.add('lotto-ball-ready');
           ball.disabled = false;
           ball.focus({ preventScroll: true });
-          onPhase('공을 눌러 결과를 확인하세요');
+          onPhase(readyLabel,'click');
         };
         ball.addEventListener('click', () => {
           if (ball.disabled || token !== ball) return;
@@ -106,8 +125,9 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
           tray.append(marker);
           onReveal();
         }, { once: true });
-      }, 930);
+      }, reduced.matches?220:1320);
     },
+    openReady(){if(token&&!token.disabled) token.click();},
     dispose() {
       clear();
       machine.remove();
