@@ -5,7 +5,7 @@ import {animal,type Entry} from '../ui/roster';
 import {isGuest} from '../game/guests';
 import { Avatar } from '../ui/Avatar';
 import { playBgm,sfx } from '../ui/sound';
-import { tournament,type Tile } from './sim';
+import { gap,tournament,type Tile } from './sim';
 import './survival.css';
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
@@ -67,8 +67,9 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
   const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
   const champ=defs[winner];
+  const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
-    jump ? round.moves.some(m=>m.via) ? '자리 쟁탈! 밀려난 선수는 다시 점프!' : '안전한 발판으로 점프!' :
+    jump ? contacts.size ? '자리 쟁탈! 발판을 지켜라!' : '안전한 발판으로 점프!' :
     phase==='warn' ? round.event+'　·　빨간 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
   async function copy(){
     try{
@@ -102,14 +103,28 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
               return <i key={n} style={{'--x':Math.cos(angle)*96+'px','--y':Math.sin(angle)*58+'px'} as CSSProperties}/>;
             })}
           </div>)}
+          {jump && Array.from(contacts.keys(),t=>
+            <i aria-hidden="true" key={'impact'+tileKey(t)} className="sv-impact" style={{left:xy(t).x,top:xy(t).y-26}}/>
+          )}
           {round.moves.map(m=>{
-            const dest=jump||fall?m.to:m.at;
-            const pos=xy(dest), start=xy(m.at), target=xy(m.to);
+            // A knocked-out player clears the occupied platform before sinking.
+            const hit=m.via??m.at;
+            const drop=m.out&&m.via ? round.danger.reduce((best,t)=>
+              gap(hit,t)<gap(hit,best)?t:best) : m.to;
+            const dest=jump||fall?drop:m.at;
+            const attacker=!m.out && contacts.get(m.to);
+            const incoming=attacker ? xy(attacker.at) : xy(m.at);
+            const center=xy(attacker?m.to:hit);
+            const length=Math.hypot(center.x-incoming.x,center.y-incoming.y)||1;
+            const pushX=(center.x-incoming.x)/length;
+            const pushY=(center.y-incoming.y)/length;
+            const pos=xy(dest), start=xy(m.at), target=xy(drop);
             const via=xy(m.via??m.at);
             const dx=target.x-start.x;
             const lift=Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
-            return <div key={m.id} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&m.via?' bump':'')}
+            return <div key={m.id} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&m.via?' bump':'')+(jump&&attacker?' brace':'')}
               style={{left:pos.x,top:pos.y,zIndex:100+dest.r+(m.out?10:0),
+                '--px':pushX*24+'px','--py':pushY*18+'px','--spin':(pushX>0?-1:1)*310+'deg',
                 '--dx':start.x-pos.x+'px','--dy':start.y-pos.y+'px',
                 '--vx':via.x-pos.x+'px','--vy':via.y-pos.y+'px',
                 '--lift':-lift+'px','--face':dx<0?-1:1,'--beat':-(m.id%7)*.13+'s'} as CSSProperties}>

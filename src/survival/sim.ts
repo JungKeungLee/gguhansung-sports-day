@@ -60,9 +60,11 @@ export function tournament(count:number,seed:number) {
       }
       // A late dodge can miss a crumbling tile, but never skip the final duel.
       if (claimed.size>=2 && danger.includes(player.at) && rng.next()<.22) landing=undefined;
+      // Record contact before claiming the landing. This consumes no random draws.
+      const via=preferred && claimed.has(preferred) ? preferred : undefined;
       if(landing) claimed.add(landing);
       else eliminated.push({id:player.id,round:rounds.length+1});
-      moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,via:landing&&preferred!==landing?preferred:undefined,bump:!!preferred&&preferred!==landing});
+      moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,via,bump:!!preferred&&preferred!==landing});
     }
     rounds.push({tiles,danger,moves,event,duel});
     tiles=safe;

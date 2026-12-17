@@ -30,3 +30,17 @@ it('경고한 칸만 사라지며 생존자는 직전 착지 위치에서 출발
     }
   }
 });
+it('충돌은 먼저 다른 선수가 차지한 발판에서만 발생한다',()=>{
+  const outcomes=new Set<boolean>();
+  for(const r of tournament(20,42).rounds){
+    const occupied=new Set();
+    for(const m of r.moves){
+      if(m.via){
+        expect(occupied.has(m.via)).toBe(true);
+        outcomes.add(m.out);
+      }
+      if(!m.out) occupied.add(m.to);
+    }
+  }
+  expect(outcomes.size).toBe(2);
+});
