@@ -1,3 +1,4 @@
+import { ballPose } from './stage';
 import type { SfxName } from '../ui/sound';
 import type { DrawStage } from './stage';
 import machineImage from './lotto-machine.webp';
@@ -40,8 +41,10 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
     let frame=0;
     function tick(now:number){
       const goal=Math.min(78,Math.floor((now-start)*.06));
-      while(frame<goal) stir(points,frame++);
-      points.forEach((p,i)=>place(balls[i],p.x,p.y));
+      if (frame < goal) {
+        while(frame<goal) stir(points,frame++);
+        points.forEach((p,i)=>place(balls[i],p.x,p.y));
+      }
       if(frame<78) raf=requestAnimationFrame(tick);
     }
     raf=requestAnimationFrame(tick);
@@ -106,9 +109,11 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
           [45, 30, .75], [53, 31, .85], [61, 33, .92], [65, 33, 1],
           [66, 41, 1], [66, 59, 1], [61, 65, 1], [55, 73, 1], [51, 76, 1], [49, 76, 1],
         ];
+        ball.style.inset = '0 auto auto 0';
+        ball.style.transform = ballPose(49, 76, 1);
         animation = ball.animate(positions.map(([x, y, scale], index) => ({
-          left: `${x}%`, top: `${y}%`, transform: `translate(-50%, -50%) scale(${scale}) rotate(${index * 80}deg)`,
-        })), { duration: reduced.matches ? 100 : 1360, fill: 'forwards', easing: 'linear' });
+          transform: ballPose(x, y, scale, index * 80),
+        })), { duration: reduced.matches ? 100 : 1360, fill: 'none', easing: 'linear' });
         animation.onfinish = () => {
           if (token !== ball) return;
           ball.classList.add('lotto-ball-ready');

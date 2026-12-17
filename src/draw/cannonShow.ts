@@ -1,3 +1,4 @@
+import { ballPose } from './stage';
 import type { SfxName } from '../ui/sound';
 import type { DrawEntry, DrawStage } from './stage';
 import imageUrl from './cannon-show.webp';
@@ -44,8 +45,13 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
     timers.add(timer);
   }
 
-  function animate(element: HTMLElement, frames: Keyframe[], duration: number, easing = 'linear', fill: FillMode = 'forwards') {
-    animations.add(element.animate(frames, { duration: reduced ? Math.min(100, duration) : duration, easing, fill }));
+  function animate(element: HTMLElement, frames: Keyframe[], duration: number, easing = 'linear', fill: FillMode = 'none') {
+    const animation = element.animate(frames, { duration: reduced ? Math.min(100, duration) : duration, easing, fill });
+    animations.add(animation);
+    animation.onfinish = () => {
+      animations.delete(animation);
+      if (element.classList.contains('cannon-spark')) element.remove();
+    };
   }
 
   function light(ball: HTMLElement) {
@@ -119,21 +125,22 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
           const column = row ? index - rowSize : index;
           const x = 58 + (column - (columns - 1) / 2) * 13;
           const y = entries.length > 5 ? 47 + 21 * row : 57;
-          const arc: Keyframe[] = Array.from({ length: 17 }, (_, frame) => {
-            const t = frame / 16;
-            const height = (82 + index % 3 * 10) * t * (1 - t);
-            return {
-              left: (origin[0] + (x - origin[0]) * t) + '%',
-              top: (origin[1] + (y - origin[1]) * t - height) + '%',
-              transform: `translate(-50%, -50%) scale(${.16 + .84 * t}) rotate(${360 * t}deg)`,
-              offset: .8 * t,
-            };
-          });
-          arc.push(
-            { left: x+'%', top: (y-3)+'%', transform: 'translate(-50%, -50%) scale(1.04) rotate(360deg)', offset: .9 },
-            { left: x+'%', top: y+'%', transform: 'translate(-50%, -50%) scale(1) rotate(360deg)' },
-          );
-          animate(ball, reduced ? arc.slice(-1) : arc, 760 + index * 24);
+          ball.style.inset = '0 auto auto 0';
+          ball.style.transform = ballPose(x, y, 1);
+          if (!reduced) {
+            const arc: Keyframe[] = Array.from({ length: 17 }, (_, frame) => {
+              const t = frame / 16;
+              const height = (82 + index % 3 * 10) * t * (1 - t);
+              const px = origin[0] + (x - origin[0]) * t;
+              const py = origin[1] + (y - origin[1]) * t - height;
+              return { transform: ballPose(px, py, .16 + .84 * t, 360 * t), offset: .8 * t };
+            });
+            arc.push(
+              { transform: ballPose(x, y-3, 1.04, 360), offset: .9 },
+              { transform: ballPose(x, y, 1, 360) },
+            );
+            animate(ball, arc, 760 + index * 24);
+          }
           return ball;
         });
         later(990, () => {
@@ -145,13 +152,12 @@ export function createCannonShow(host: HTMLElement, reveal: () => void,
           }));
           later(steps.length === 1 ? 450 : 1970, () => {
             const ball = balls[winnerIndex];
-            const left = getComputedStyle(ball).left;
-            const top = getComputedStyle(ball).top;
+            const from = ball.style.transform;
             balls.forEach((item) => { if (item !== ball) item.classList.add('cannon-ball-muted'); });
             ball.classList.add('cannon-ball-featured');
-            animate(ball, [
-              { left, top, transform: 'translate(-50%, -50%) scale(1) rotateY(0deg)' },
-              { left: '57%', top: '43%', transform: 'translate(-50%, -50%) scale(2.65) rotateY(0deg)' },
+            ball.style.transform = ballPose(57, 43, 2.65);
+            if (!reduced) animate(ball, [
+              { transform: from }, { transform: ball.style.transform },
             ], 510, 'cubic-bezier(.16,1,.3,1)');
             later(390, () => {
               const name = document.createElement('span');

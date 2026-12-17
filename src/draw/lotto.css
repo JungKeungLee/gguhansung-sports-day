@@ -55,14 +55,14 @@
 .lotto-ball-ready:hover .lotto-drawn-face{scale:1.7}
 @keyframes lotto-beacon{to{box-shadow:0 0 9px 4px #ffec95,0 0 27px 10px #ff913d99}}
 .draw-lotto .draw-winner{position:relative;align-self:center;isolation:isolate;box-shadow:0 0 0 5px #421643,0 0 0 7px #c4934b,0 8px 75px 15px #ffb03162;
- background:linear-gradient(118deg,#411947,#150c27 55%,#5d223f);border-radius:24px;padding:16px 36px;max-width:90%;animation:lotto-award .42s ease-out both}
+ background:linear-gradient(118deg,#411947,#150c27 55%,#5d223f);border-radius:24px;padding:16px 36px;max-width:90%;animation:lotto-award .42s ease-out}
 .draw-lotto .draw-winner .draw-custom-icon{width:70px;height:70px;flex:none;background:radial-gradient(circle at 30% 22%,#fff,#ffdb8c 42%,#b76b29);font-size:32px}
 .draw-lotto .draw-winner strong{letter-spacing:.06em}
 .draw-lotto .draw-winner strong:after{content:' 당첨'}
 .draw-lotto .draw-winner b{display:block;max-height:3.4em;overflow:auto}
 .lotto-sparks{position:absolute;inset:0;display:grid;place-items:center;z-index:-1}
 .lotto-sparks i{position:absolute}
-.lotto-sparks i:before{content:'';display:block;width:6px;height:14px;background:#ffdb68;border-radius:3px;animation:lotto-burst 1s ease-out both}
+.lotto-sparks i:before{content:'';display:block;width:6px;height:14px;background:#ffdb68;border-radius:3px;opacity:0;animation:lotto-burst 1s ease-out}
 .lotto-sparks i:nth-child(odd):before{background:#fdaaff;animation-delay:.13s}
 @keyframes lotto-burst{from{opacity:0;transform:translateY(-54px)}25%{opacity:1}to{opacity:0;transform:translateY(-220px) rotate(160deg)}}
 @keyframes lotto-award{from{opacity:0;transform:translateY(38px) scale(.65)}70%{transform:scale(1.05)}}

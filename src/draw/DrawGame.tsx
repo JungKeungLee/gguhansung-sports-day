@@ -118,7 +118,8 @@ export function DrawGame({ mode, selected, onSelect, onHome, soopEntries, setSoo
 
   function startDraw() {
     if (!stage.current || !ready || pending.current || done || !canDraw) return;
-    const winner = drawOne(roster.filter((character) => !winners.includes(character)));
+    const drawn = new Set(winners);
+    const winner = drawOne(roster.filter((character) => !drawn.has(character)));
     if (!round) setRound({ roster, limit });
     pending.current = winner;
     initAudio();

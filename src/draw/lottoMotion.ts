@@ -22,8 +22,9 @@ export function stir(points:ReturnType<typeof rack>,frame:number){
     const a=points[i];
     for(let j=0;j<i;j++){
       const b=points[j],dx=a.x-b.x,dy=a.y-b.y;
-      const d=Math.hypot(dx,dy);
-      if(d>=diameter||!d) continue;
+      const squared=dx*dx+dy*dy;
+      if(squared>=diameter*diameter||!squared) continue;
+      const d=Math.sqrt(squared);
       const x=dx/d,y=dy/d,push=(diameter-d)/2;
       const impulse=Math.min(0,(a.vx-b.vx)*x+(a.vy-b.vy)*y)*.91;
       a.x+=x*push;a.y+=y*push;b.x-=x*push;b.y-=y*push;
