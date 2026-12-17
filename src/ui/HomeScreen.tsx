@@ -4,7 +4,7 @@ import type { DrawMode } from '../draw/stage';
 import { Avatar } from './Avatar';
 
 /** 운동회 메인 화면: 종목 선택 + 사운드 설정 */
-export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }: { onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
+export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, onSettings }: { onSurvival: () => void; onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
     <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#26000a22,#36001033 45%,#18000c88),url("${assetUrl("lobby/5.webp")}")`}}>
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
@@ -24,6 +24,13 @@ export function HomeScreen({ onRun100, onPinball, onLadder, onDraw, onSettings }
       </div>
 
       <div className="home-cards">
+        <button type="button" className="event-card survival" onClick={onSurvival}>
+          <div className="ec-ribbon">NEW</div>
+          <img className="cover" alt="" src={assetUrl("survival/crown.webp")} />
+          <div className="ec-title">최후의 생존자</div>
+          <div className="ec-desc">무너지는 발판 위에서<br />누가 끝까지 남을까요?</div>
+          <div className="ec-go">생존전 참가 ▶</div>
+        </button>
         <button type="button" className="event-card run" onClick={onRun100}>
           <div className="ec-ribbon">UPDATE</div>
           <img className="cover" alt="" src={assetUrl("lobby/0.webp")} />

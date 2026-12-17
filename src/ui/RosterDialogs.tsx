@@ -18,8 +18,8 @@ function Panel({title,close,children}:{title:string;close:()=>void;children:Reac
     {children}
   </dialog>;
 }
-export function GuestEditor({entry,entries,close,apply}:{
-  entry:Entry;entries:Entry[];close:()=>void;apply:(e:Entry)=>void;
+export function GuestEditor({survival,entry,entries,close,apply}:{
+  survival?:boolean;entry:Entry;entries:Entry[];close:()=>void;apply:(e:Entry)=>void;
 }) {
   const [draft,setDraft]=useState(entry);
   const [error,setError]=useState('');
@@ -48,8 +48,8 @@ export function GuestEditor({entry,entries,close,apply}:{
         <div className="animal-stage">
           <RunnerPreview key={selected.id} def={selected} size={166} running/>
           <div><strong>{selected.type}</strong>
-            {selected.skills.map(s=><span key={s.id}>{s.name}</span>)}
-            <b><Emblem id={selected.id}/> {selected.ult.name}</b>
+            {survival ? <span>모든 참가자는 같은 조건으로 출전해요.</span> : <>{selected.skills.map(s=><span key={s.id}>{s.name}</span>)}
+            <b><Emblem id={selected.id}/> {selected.ult.name}</b></>}
           </div>
         </div>
         <div className="edit-name">

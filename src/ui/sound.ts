@@ -306,3 +306,41 @@ export function pinballCue(kind: 'pin' | 'bumper' | 'rotor' | 'charge' | 'blast'
     case 'final': sfx.heartbeat(); break;
   }
 }
+
+/** Short survival cues share the effects bus, independent of the victory BGM. */
+export function survivalCue(kind:'drop'|'item'|'clash'|'knockout'|'champion'|'tick'){
+  if(!ctx||!sfxBus||settings.muted||!settings.sfx) return;
+  switch(kind){
+    case 'tick':
+      tone(660,.13,'triangle',.075);
+      tone(165,.22,'sine',.1,0,62);
+      break;
+    case 'drop':
+      noise(.36,.022);
+      tone(630,.64,'sine',.075,0,78);
+      tone(290,.54,'triangle',.044,.06,49);
+      break;
+    case 'item':
+      [659,988,1318].forEach((f,i)=>tone(f,.2,'sine',.067,.06*i));
+      break;
+    case 'clash':
+      noise(.22,.09);
+      tone(178,.56,'sine',.18,0,35);
+      [784,1175,1568].forEach((f,i)=>tone(f,.64,'triangle',.045,.045*i));
+      break;
+    case 'knockout':
+      noise(.18,.04);
+      tone(247,.24,'triangle',.085,0,147);
+      tone(123,.42,'sine',.115,.13,48);
+      break;
+    case 'champion':
+      launchCrowd();
+      [392,523,659,784,1046].forEach((f,i)=>{
+        const t=[0,.13,.26,.43,.69][i];
+        tone(f,i===4 ? .95 : .36,'triangle',.095,t);
+        tone(f/2,.5,'sine',.067,t);
+      });
+      [523,659,784].forEach(f=>tone(f,1.05,'triangle',.046,.69));
+      break;
+  }
+}

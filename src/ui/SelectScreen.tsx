@@ -12,10 +12,10 @@ import { GuestEditor, Presets } from './RosterDialogs';
 import { animal, changeGuest, checkEntries, type Entry } from './roster';
 import './roster.css';
 
-export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
-  initial: CharId[]; onStart: (ids: CharId[]) => void; theme: StadiumTheme; onTheme: (t: StadiumTheme) => void; onHome: () => void;
+export function SelectScreen({ survival=false, survivalEntries, initial, onStart, theme, onTheme, onHome }: {
+  survival?:boolean; survivalEntries?:Entry[]; initial: CharId[]; onStart: (ids: CharId[], entries:Entry[]) => void; theme: StadiumTheme; onTheme: (t: StadiumTheme) => void; onHome: () => void;
 }) {
-  const [entries,setEntries]=useState<Entry[]>(()=>initial.map(id=>({id,name:CHAR_BY_ID[id].name,photo:CHAR_BY_ID[id].portrait})));
+  const [entries,setEntries]=useState<Entry[]>(()=>survivalEntries ?? initial.map(id=>({id,name:CHAR_BY_ID[id].name,photo:CHAR_BY_ID[id].portrait})));
   const [input,setInput]=useState('');
   const [error,setError]=useState('');
   const [editor,setEditor]=useState<Entry|null>(null);
@@ -41,15 +41,15 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
     if(input.trim())return setError('입력한 이름을 추가하거나 지워 주세요.');
     if(!ok)return;
     try{checkEntries(entries);}catch(e){return setError((e as Error).message);}
-    outsiders.forEach(e=>registerGuest(animal(e.id),e.name,e.photo));
-    onStart(selected);
+    if(!survival) outsiders.forEach(e=>registerGuest(animal(e.id),e.name,e.photo));
+    onStart(selected,entries);
   }
-  return <div className={'select-screen lobby '+theme} style={{'--stands':'url('+new URL(assetUrl(STADIUM[theme]), document.baseURI).href+')'} as React.CSSProperties}>
+  return <div className={'select-screen lobby '+(survival?'sv-select ':'')+theme} style={{'--stands':'url('+new URL(assetUrl(survival?'survival/caldera.webp':STADIUM[theme]), document.baseURI).href+')'} as React.CSSProperties}>
     <header className="select-header">
-      <div><span className="race-brand">꾸한성 대환장 운동회　 /　100m 달리기</span>
-        <h1>출전 선수 선택</h1></div>
+      <div><span className="race-brand">꾸한성 대환장 운동회　 /　{survival?'최후의 생존자':'100m 달리기'}</span>
+        <h1>{survival?'생존전 참가자 선택':'출전 선수 선택'}</h1></div>
       <div className="lobby-tools">
-        <SkillGallery/>
+        {!survival && <SkillGallery/>}
         <button onClick={()=>input.trim()?setError('입력한 이름을 추가하거나 지워 주세요.'):setPresets(true)}>명단 저장 · 불러오기</button>
       </div>
     </header>
@@ -69,8 +69,8 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
               <span className="portrait"><img alt="" src={assetUrl("portraits/"+c.id+".webp")} draggable={false}
                 onError={e=>{ if (!e.currentTarget.dataset.fallback) { e.currentTarget.dataset.fallback="1"; e.currentTarget.src=assetUrl("characters/"+c.id+"_run.webp"); } }}/></span>
               <strong className="char-name">{c.name}</strong>
-              <span className="char-type">{c.type}</span>
-              <span className="card-ultimate" title={c.ult.desc}><Emblem id={c.id}/>{c.ult.name}</span>
+              {!survival && <span className="char-type">{c.type}</span>}
+              {!survival && <span className="card-ultimate" title={c.ult.desc}><Emblem id={c.id}/>{c.ult.name}</span>}
             </button>;
           })}
         </div>
@@ -97,7 +97,7 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
             return <div className="guest-row" key={e.id}>
               <button className="edit-guest" aria-label={e.name+' 선수 설정'} onClick={()=>setEditor(e)}>
                 {e.photo?<img className="profile" src={e.photo} alt="프로필"/>:<RunnerPreview def={g} size={66}/>}
-                <span><strong>{e.name}</strong><small>{g.name}　·　{g.ult.name}</small></span>
+                <span><strong>{e.name}</strong><small>{g.name}{!survival && '　·　'+g.ult.name}</small></span>
                 <Emblem id={g.id}/><b>변경</b>
               </button>
               <button aria-label={e.name+' 삭제'} onClick={()=>update(entries.filter(x=>x!==e))}>×</button>
@@ -109,17 +109,17 @@ export function SelectScreen({ initial, onStart, theme, onTheme, onHome }: {
     <footer className="select-footer">
       <button className="btn ghost" onClick={onHome}>← 메인</button>
       <button className="btn ghost" onClick={()=>{update([]);setInput('');}}>초기화</button>
-      <div className="theme-pick" role="radiogroup" aria-label="경기장">
+      {survival ? <div className="survival-rule">자동 진행　·　상층에서 떨어지면 하층으로!　·　하층에서 떨어지면 탈락</div> : <div className="theme-pick" role="radiogroup" aria-label="경기장">
         <span>경기장</span>
         {themes.map(t=><button key={t} title={disasters[t]} role="radio" aria-checked={theme===t} className={'theme-btn'+(theme===t?' on':'')} onClick={()=>onTheme(t)}>
           <img src={assetUrl(STADIUM[t])} alt=""/><span>{venues[t].label}</span>
         </button>)}
-      </div>
+      </div>}
       <div className="count"><div>출전 <b>{entries.length}</b> / {MAX_PLAYERS}명</div>
         <small>{ok?'멤버 '+members.length+'명　·　외부 '+outsiders.length+'명':'최소 2명이 필요해요'}</small></div>
       <button className="btn primary big" disabled={!ok} onClick={start}>경기 시작 ▶</button>
     </footer>
-    {editor && <GuestEditor entry={editor} entries={entries} close={()=>setEditor(null)} apply={e=>{
+    {editor && <GuestEditor survival={survival} entry={editor} entries={entries} close={()=>setEditor(null)} apply={e=>{
       setEntries(changeGuest(entries,editor.id,e));setError('');
     }}/>}
     {presets && <Presets entries={entries} theme={theme} close={()=>setPresets(false)} load={p=>{

@@ -1,3 +1,4 @@
+import type { Entry } from './roster';
 import type { FinishPhoto } from '../game/finish';
 import { isGuest } from '../game/guests';
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
@@ -16,6 +17,7 @@ import type { StadiumTheme } from '../game/images';
 import type { DrawMode } from '../draw/stage';
 import { CHARACTERS } from '../game/characters';
 
+const Survival = lazy(() => import('../survival/Survival'));
 const SelectScreen = lazy(() => import('./SelectScreen').then((module) => ({ default: module.SelectScreen })));
 const RaceScreen = lazy(() => import('./RaceScreen').then((module) => ({ default: module.RaceScreen })));
 const ResultScreen = lazy(() => import('./ResultScreen').then((module) => ({ default: module.ResultScreen })));
@@ -34,6 +36,8 @@ type Screen =
   | { kind: 'pbSetup' }
   | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'survivalSelect' }
+  | { kind: 'survival'; seed: number }
   | { kind: 'select' }
   | { kind: 'race'; lineup: CharId[]; seed: number; key: number }
   | { kind: 'result'; race: Race; photo: FinishPhoto | null; lineup: CharId[] };
@@ -74,10 +78,11 @@ export function App() {
   useEffect(installAudioUnlock, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
-    const map: Record<Screen['kind'], BgmName> = { home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
+    const map: Record<Screen['kind'], BgmName> = { survivalSelect:'main', survival:'race', home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
     // RaceScreen controls its track through the photo finish.
     if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
   }, [screen.kind]);
+  const [survivors,setSurvivors] = useState<Entry[]>([]);
   const [lastLineup, setLastLineup] = useState<CharId[]>();
   const [raceGuests, setRaceGuests] = useState<CharId[]>([]);
   const [theme, setTheme] = useState<StadiumTheme>('day'); // 기본: 낮 경기장
@@ -105,7 +110,7 @@ export function App() {
     <div className="viewport">
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {screen.kind === 'home' && (
-          <HomeScreen onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
+          <HomeScreen onSurvival={() => setScreen({kind:'survivalSelect'})} onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
         )}
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
@@ -124,6 +129,13 @@ export function App() {
             })}
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
+        {screen.kind === 'survivalSelect' && <SelectScreen survival initial={[]} survivalEntries={survivors} theme={theme} onTheme={()=>{}}
+          onStart={(_,entries)=>{initAudio();setSurvivors(entries);setScreen({kind:'survival',seed:randomSeed()});}}
+          onHome={()=>setScreen({kind:'home'})}/>}
+        {screen.kind === 'survival' && <Survival key={screen.seed} entries={survivors} seed={screen.seed}
+          replay={()=>setScreen({kind:'survival',seed:randomSeed()})}
+          edit={()=>setScreen({kind:'survivalSelect'})} home={()=>setScreen({kind:'home'})}
+          settings={()=>setSoundOpen(true)} soundOpen={soundOpen}/>}
         {screen.kind === 'select' && (
           <SelectScreen initial={[...(lastLineup ?? []).slice(0, 20 - raceGuests.length), ...raceGuests]} onStart={start} theme={theme} onTheme={setTheme} onHome={() => setScreen({ kind: 'home' })} />
         )}
