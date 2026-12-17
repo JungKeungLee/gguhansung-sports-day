@@ -18,7 +18,8 @@ function Medal({kind}:{kind:Item}){
 }
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
-type Phase='count'|'duel'|'warn'|'jump'|'fall'|'win';
+const trickNames={swap:'두 명 자리 교환',vortex:'세 명 소용돌이 이동',ufo:'UFO로 빈 발판 이동'};
+type Phase='prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
 type Frame={phase:Phase;index:number;ms:number;label?:string};
 const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
 const tileKey=(t:Tile)=>t.q+','+t.r;
@@ -31,6 +32,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     const f:Frame[]=['3','2','1'].map(label=>({phase:'count',label,index:0,ms:820}));
     rounds.forEach((r,index)=>{
       if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2200});
+      if(r.trick) f.push({phase:'prank',index,ms:2350});
       f.push({phase:'warn',index,ms:1450},{phase:'jump',index,ms:760},{phase:'fall',index,ms:1150});
     });
     f.push({phase:'win',index:rounds.length-1,ms:0});
@@ -57,6 +59,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     };
   },[step,stopped,ended,ms,speed]);
   useEffect(()=>{
+    if(phase==='prank') sfx.kkuro();
     if(phase==='count') sfx.countdown();
     if(phase==='duel') sfx.heartbeat();
     if(phase==='warn') (index===0?sfx.go:sfx.debuff)();
@@ -78,7 +81,8 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const champ=defs[winner];
   const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
-  const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
+  const trick=phase==='prank'?round.trick:undefined;
+  const message=trick ? trick.targets.map(p=>defs[p.id].name).join(trick.kind==='swap'?' ↔ ':' · ')+'　|　'+trickNames[trick.kind] : fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
     jump ? contacts.size ? '자리 쟁탈! 발판을 지켜라!' : '안전한 발판으로 점프!' :
     phase==='warn' ? round.event+'　·　위험 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
   async function copy(){
@@ -103,7 +107,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
         <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
           {round.tiles.map(t=>{
             const order=round.danger.indexOf(t);
-            const hot=order>=0&&phase!=='count'&&phase!=='duel';
+            const hot=order>=0&&!trick&&phase!=='count'&&phase!=='duel';
             return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--order':order,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
               <i/><b/>{hot&&<><span aria-hidden="true">!</span><u aria-hidden="true">{round.event==='꾸로의 장난'&&<img src={assetUrl('characters/kkuro.webp')} alt=""/>}{round.event==='연쇄 붕괴'&&order+1}</u></>}
             </div>;
@@ -129,14 +133,16 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             const length=Math.hypot(center.x-incoming.x,center.y-incoming.y)||1;
             const pushX=(center.x-incoming.x)/length;
             const pushY=(center.y-incoming.y)/length;
-            const pos=xy(dest), start=xy(m.at), target=xy(drop);
+            const before=trick?.targets.find(p=>p.id===m.id);
+            const pos=xy(dest), start=xy(before?.at??m.at), target=xy(drop);
             const effect=item?.target===m.id?item:undefined;
             const redirect=effect&&(effect.kind==='장갑'||effect.kind==='자석'||effect.kind==='부활');
             const via=xy(redirect?effect.from:m.via??m.at);
             const dx=target.x-start.x;
             const lift=effect?.kind==='날개'?130:Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
-            return <div key={m.id} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
-              style={{left:pos.x,top:pos.y,zIndex:100+dest.r+(m.out?10:0),
+            return <div key={m.id} data-trick={before?trick?.kind:undefined} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
+              style={{left:pos.x,top:pos.y,zIndex:before?140+dest.r:100+dest.r+(m.out?10:0),
+                '--arc':before?(-70-55*trick!.targets.indexOf(before))+'px':undefined,
                 '--px':pushX*24+'px','--py':pushY*18+'px','--spin':(pushX>0?-1:1)*310+'deg',
                 '--dx':start.x-pos.x+'px','--dy':start.y-pos.y+'px',
                 '--vx':via.x-pos.x+'px','--vy':via.y-pos.y+'px',
@@ -145,6 +151,10 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             </div>;
           })}
         </div>
+        {trick&&<div className="sv-prank-card">
+          <img src={assetUrl('kkuro/'+trick.kind+'.webp')} alt=""/>
+          <div><strong>꾸로 난입!</strong><span>{trickNames[trick.kind]}</span></div>
+        </div>}
         {item&&<div className="sv-loot" key={index}>
           <Medal kind={item.kind}/><div><strong>{item.kind}</strong> · {icons[item.kind][2]}
           <span>{defs[item.owner].name}{item.target!==item.owner?' → '+defs[item.target].name:''}</span></div>

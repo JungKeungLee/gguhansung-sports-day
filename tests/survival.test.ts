@@ -26,7 +26,8 @@ it('경고한 칸만 사라지며 생존자는 직전 착지 위치에서 출발
     for(const m of next.moves){
       const prior=r.moves.find(old=>old.id===m.id)!;
       expect(prior.out).toBe(false);
-      expect(m.at).toEqual(prior.to);
+      const before=next.trick?.targets.find(p=>p.id===m.id);
+      expect(before?.at??m.at).toEqual(prior.to);
     }
   }
 });
@@ -71,4 +72,30 @@ it('아이템 6종은 실제 이동에 반영되고 결승에서는 발동하지
     if(item.kind==='무적') expect(r.danger).toContain(owner.at);
   }
   expect(seen.size).toBe(6);
+});
+it('꾸로는 결승 전에만 중복 없이 자리를 바꾸고 안전한 이동 시작점을 유지한다',()=>{
+  const seen=new Set();
+  for(let seed=0;seed<20;seed++){
+    const {rounds}=tournament(20,seed);
+    const used=new Set();
+    for(const [i,r] of rounds.entries()){
+      if(!r.trick) continue;
+      const {kind,targets}=r.trick;
+      expect(r.duel).toBe(false);
+      expect(used.has(kind)).toBe(false);
+      used.add(kind);
+      seen.add(kind);
+      expect(targets.length).toBe(kind==='swap'?2:kind==='ufo'?1:3);
+      expect(new Set(r.moves.map(m=>m.at)).size).toBe(r.moves.length);
+      for(const m of r.moves){
+        const j=targets.findIndex(p=>p.id===m.id);
+        const old=rounds[i-1].moves.find(p=>p.id===m.id)!;
+        expect(r.tiles).toContain(m.at);
+        if(j<0) expect(m.at).toBe(old.to);
+        else if(kind==='ufo') expect(m.at).not.toBe(old.to);
+        else expect(m.at).toBe(targets[(j+1)%targets.length].at);
+      }
+    }
+  }
+  expect(seen.size).toBe(3);
 });

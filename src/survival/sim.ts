@@ -3,6 +3,7 @@ import { Rng } from '../game/rng';
 
 export type Tile = { q:number; r:number };
 export type Player = { id:number; at:Tile };
+type Trick={kind:'swap'|'vortex'|'ufo'; targets:Player[]};
 export type Move = Player & { to:Tile; out:boolean; bump:boolean; via?:Tile };
 export const gap = (a:Tile,b:Tile) => Math.max(Math.abs(a.q-b.q), Math.abs(a.r-b.r), Math.abs(a.q+a.r-b.q-b.r));
 export const disasters=['운석 낙하','토네이도','용암 해일','번개','얼음 발판','연쇄 붕괴','꾸로의 장난'] as const;
@@ -33,13 +34,32 @@ export function tournament(count:number,seed:number) {
     if(gap({q,r},origin)<=radius) tiles.push({q,r});
   }
   let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
-  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean; item?:Use}[]=[];
+  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean; item?:Use; trick?:Trick}[]=[];
   const eliminated:{id:number;round:number}[]=[];
   const loot=new Rng(seed^0x53415645);
   let deck=shuffle([...kinds],loot);
+  const prank=new Rng(seed^0x4b4b5552);
+  const tricks=shuffle<Trick['kind']>(['swap','vortex','ufo'],prank);
   let bag:Disaster[]=[];
   while(players.length>1) {
     const duel=players.length===2;
+    // Relocate players before the warning, without looking at upcoming danger.
+    let trick:Trick|undefined;
+    if(!duel && rounds.length%3===1 && tricks.length){
+      const vacant=tiles.filter(t=>!players.some(p=>p.at===t));
+      const next=tricks.findIndex(k=>k!=='ufo'||vacant.length>0);
+      if(next>=0){
+        const kind=tricks.splice(next,1)[0];
+        const targets=shuffle([...players],prank).slice(0,kind==='swap'?2:kind==='vortex'?3:1);
+        trick={kind,targets};
+        players=players.map(p=>{
+          const i=targets.indexOf(p);
+          if(i<0) return p;
+          const at=kind==='ufo'?prank.pick(vacant):targets[(i+1)%targets.length].at;
+          return {...p,at};
+        });
+      }
+    }
     if(!bag.length){
       bag=shuffle([...disasters],rng);
       if(bag[0]===rounds.at(-1)?.event) bag.push(bag.shift()!);
@@ -113,7 +133,7 @@ export function tournament(count:number,seed:number) {
       if(!deck.length) deck=shuffle([...kinds],loot);
     }
     for(const m of moves) if(m.out) eliminated.push({id:m.id,round:rounds.length+1});
-    rounds.push({tiles,danger,moves,event,duel,item});
+    rounds.push({tiles,danger,moves,event,duel,item,trick});
     tiles=safe;
     players=moves.filter(m=>!m.out).map(m=>({id:m.id,at:m.to}));
   }
