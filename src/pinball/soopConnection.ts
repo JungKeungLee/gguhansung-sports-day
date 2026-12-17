@@ -85,6 +85,10 @@ export function startSoopConnection(id: string, onEvent: (event: SoopEvent) => v
     if (stopped || data.relay || !isNewGift(raw, receivedAt)) return;
     onEvent({ type: 'donation', channelId: id, userId: data.senderId, count: data.count });
   });
+  chat.on('adconEffect', ({ data, raw, receivedAt }) => {
+    if (stopped || data.streamerId.trim().toLowerCase() !== id.toLowerCase() || !isNewGift(raw, receivedAt)) return;
+    onEvent({ type: 'adBalloon', channelId: id, userId: data.senderId, count: data.count });
+  });
   chat.on('mission', ({ data, raw, receivedAt }) => {
     if (stopped || data.action !== 'gift' || data.isRelay) return;
     const uuid = data.missionKind === 'challenge' ? data.uuid.trim() : undefined;

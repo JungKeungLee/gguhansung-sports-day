@@ -27,6 +27,8 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
   const [saveStatus, setSaveStatus] = useState('');
   const [rules, setRules] = useState(defaultRules);
   const [balloonInput, setBalloonInput] = useState(String(defaultRules.balloonsPerBall));
+  const [includeAds, setIncludeAds] = useState(false);
+  const [adInput, setAdInput] = useState('1');
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const collected = countSoopBalls(entries);
   const pending = Object.values(entries.donors).filter(donor => donor.pendingBalls > 0).length;
@@ -64,14 +66,17 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
   }
 
   const threshold = Number(balloonInput);
-  const validThreshold = Number.isSafeInteger(threshold) && threshold >= 1;
+  const adThreshold = includeAds ? Number(adInput) : 0;
+  const validThreshold = Number.isSafeInteger(threshold) && threshold >= 1 &&
+    (!includeAds || (Number.isSafeInteger(adThreshold) && adThreshold >= 1));
 
   async function start() {
     if (connectionRequest.current || active.current.length || !channels.length || !validThreshold) return;
     const request = new AbortController();
     connectionRequest.current = request;
-    if (rules.balloonsPerBall !== threshold) setEntries(clearBalloonRemainders);
-    const applied = { ...rules, balloonsPerBall: threshold };
+    if (rules.balloonsPerBall !== threshold) setEntries(current => clearBalloonRemainders(current, 'star'));
+    if (rules.adBalloonsPerBall !== adThreshold) setEntries(current => clearBalloonRemainders(current, 'ad'));
+    const applied = { ...rules, balloonsPerBall: threshold, adBalloonsPerBall: adThreshold };
     setRules(applied);
     setSaveStatus('');
     setRunning(true);
@@ -133,7 +138,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
           <h2 id="pb-soop-title">SOOP 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>일반 별풍선, 도전 미션, 대결 미션 후원자가 같은 방송에 쓴 첫 공 이름을 등록해요. 로또·대포·핀볼이 수집 목록을 함께 사용합니다. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
+        <p>별풍선(도전·대결 미션 포함) 또는 설정한 라이브 애드벌룬 후원 후 같은 방송에 쓴 첫 유효 채팅을 공 이름으로 등록해요. 행운볼·대포·핀볼이 수집 목록을 함께 사용합니다. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>
@@ -162,7 +167,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
         </ul>}
 
         <fieldset disabled={running} className="pb-soop-settings">
-          <legend>별풍선 참가</legend>
+          <legend>후원 참가</legend>
           <label>집계 방식 <select value={rules.balloonMode} onChange={event => {
             const mode = event.target.value === 'individual' ? 'individual' : 'cumulative';
             if (mode === 'individual') setEntries(clearBalloonRemainders);
@@ -172,6 +177,11 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
             <option value="individual">개별 후원</option>
           </select></label>
           <label>공 1개당 별풍선 <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} value={balloonInput} onChange={event => setBalloonInput(event.target.value)} /></label>
+          <label>애드벌룬 포함 <input type="checkbox" checked={includeAds} onChange={event => setIncludeAds(event.target.checked)} /></label>
+          {includeAds && <>
+            <label>공 1개당 애드벌룬 <input type="number" min={1} max={Number.MAX_SAFE_INTEGER} value={adInput} onChange={event => setAdInput(event.target.value)} /></label>
+            <small style={{gridColumn: '1 / -1'}}>별풍선과 애드벌룬은 따로 계산해요. 채팅 전에 받은 공은 같은 이름으로 함께 등록돼요.</small>
+          </>}
         </fieldset>
 
         <div className="pb-soop-row">
