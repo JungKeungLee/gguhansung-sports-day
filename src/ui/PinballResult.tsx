@@ -1,3 +1,6 @@
+import './rerollTimer.css';
+import { clockText, durationSeconds, secondsLeft } from '../pinball/timer';
+import { initAudio, sfx } from './sound';
 import { assetUrl } from '../game/images';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { type BallRecord, type WinMode, WIN_MODE_LABEL, rankBalls } from '../pinball/entries';
@@ -7,11 +10,79 @@ import { type MapId, mapInfo } from '../pinball/maps';
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const MEDAL = ['🥇', '🥈', '🥉'];
 
+const delayKey = 'pinball-reroll-seconds';
+
+function RerollTimer({ deadline, onChange }: {
+  deadline: number | null;
+  onChange: (deadline: number | null) => void;
+}) {
+  const [input, setInput] = useState(() => {
+    try { return sessionStorage.getItem(delayKey) || '30'; } catch { return '30'; }
+  });
+  const [left, setLeft] = useState(0);
+  const seconds = durationSeconds(input);
+  useEffect(() => {
+    if (!deadline) return;
+    let timer: number;
+    let finished = false;
+    function update() {
+      if (finished || !deadline) return;
+      window.clearTimeout(timer);
+      const now = Date.now();
+      const remaining = secondsLeft(deadline, now);
+      setLeft(remaining);
+      if (!remaining) {
+        finished = true;
+        onChange(0);
+        sfx.winner();
+        return;
+      }
+      timer = window.setTimeout(update, deadline - now - (remaining - 1) * 1000);
+    }
+    update();
+    document.addEventListener('visibilitychange', update);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', update);
+    };
+  }, [deadline, onChange]);
+
+  if (deadline === 0) return <section className="pbr-timer closed" role="status">
+    <strong>리롤 마감</strong><small>대기 시간이 끝나 우승자가 확정됐어요.</small>
+  </section>;
+  if (deadline) return <section className={`pbr-timer ${left <= 5 ? 'urgent' : ''}`}>
+    <header>리롤 요청 대기<button onClick={() => {
+      if (Date.now() < deadline) onChange(null);
+    }}>타이머 취소</button></header>
+    <strong role="timer">{clockText(left)}</strong>
+    <progress value={left} max={seconds} aria-label="남은 시간" />
+    <small>0초가 되면 우승자가 확정돼요.</small>
+  </section>;
+  return <form className="pbr-timer" onSubmit={event => {
+    event.preventDefault();
+    if (!seconds) return;
+    initAudio();
+    try { sessionStorage.setItem(delayKey, String(seconds)); } catch { /* Storage is optional. */ }
+    setLeft(seconds);
+    onChange(Date.now() + seconds * 1000);
+  }}>
+    <header>리롤 대기 시간<label><input aria-label="리롤 대기 시간(초)" type="number"
+      min={1} max={5999} step={1} value={input} onChange={event => setInput(event.target.value)} />초</label></header>
+    <div>{[10,30,60].map(value => <button type="button" key={value} onClick={() => setInput(String(value))}>{value}초</button>)}
+      <button type="submit" disabled={!seconds}>시작</button>
+    </div>
+    <small>{seconds ? '시간이 끝나면 우승자가 확정돼요.' : '1~5999초 사이의 정수를 입력해 주세요.'}</small>
+  </form>;
+}
+
 /** 핀볼 경기 결과: 우승 공, 1~3등 시상대, 전체 순위(스크롤), 결과 복사, 다시 하기·참가자 재설정·메인 */
 export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay, onSetup, onHome }: {
   onReroll: (id: string) => void; onUndo: (() => void) | null;
   records: BallRecord[]; mode: WinMode; mapId: MapId; onReplay: () => void; onSetup: () => void; onHome: () => void;
 }) {
+  // null = no timer, positive = absolute deadline, zero = final.
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const canChange = () => deadline === null || Date.now() < deadline;
   const ranking = useMemo(() => rankBalls(records, mode), [records, mode]);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(0);
@@ -42,7 +113,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
       )}</div>
       <header className="pbr-head">
         <div className="pbr-title">핀볼 레이스　✦　시상식</div>
-        <h1>{ranking.winner ? ballNo(ranking.winner) : '—'} 우승!</h1>
+        <h1>{ranking.winner ? ballNo(ranking.winner) : '—'} {deadline === 0 ? '우승 확정!' : deadline ? '리롤 대기 중' : '우승!'}</h1>
         <div className="pbr-sub">
           {mapInfo(mapId).icon} 맵 <b>{mapInfo(mapId).name}</b> · {mode === 'first' ? '🥇' : '🐢'} 우승 방식 <b>{WIN_MODE_LABEL[mode]}</b> · 참가 공 <b>{records.length}개</b>
         </div>
@@ -63,6 +134,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
           })}
         </section>
 
+        {ranking.winner && records.length > 1 && <RerollTimer deadline={deadline} onChange={setDeadline} />}
       </div>
       <div className="pbr-body">
         <section className="pbr-list">
@@ -96,11 +168,11 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
         </section>
       <footer className="pbr-btns" style={{gap:10}}>
         <div style={{display:'flex',gap:8}}>
-          <button className="btn primary" style={{flex:1}} disabled={!ranking.winner || records.length <= 1}
-            onClick={() => ranking.winner && onReroll(ranking.winner.id)}>
-            {records.length > 1 ? '우승 공 1개 차감 · 리롤' : '남은 공 1개'}
+          <button className="btn primary" style={{flex:1}} disabled={deadline === 0 || !ranking.winner || records.length <= 1}
+            onClick={() => canChange() && ranking.winner && onReroll(ranking.winner.id)}>
+            {deadline === 0 ? '리롤 마감 · 우승 확정' : records.length > 1 ? '우승 공 1개 차감 · 리롤' : '남은 공 1개'}
           </button>
-          {onUndo && <button className="btn" onClick={onUndo}>리롤 되돌리기</button>}
+          {onUndo && deadline !== 0 && <button className="btn" onClick={() => canChange() && onUndo()}>리롤 되돌리기</button>}
         </div>
         <button className="btn primary big" onClick={onCopy}>📋 전체 순위 복사</button>
         <button className="btn big" onClick={onReplay}>🔁 다시 하기</button>
