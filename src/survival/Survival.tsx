@@ -209,6 +209,8 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             const redirect=effect&&(effect.kind==='장갑'||effect.kind==='자석'||effect.kind==='부활');
             const via=xy(redirect?effect.from:m.via??m.at);
             const dx=target.x-start.x;
+            // Face right at rest. Never reveal the next landing during the warning.
+            const travel=before?pos.x-start.x:jump?(redirect||m.via?via.x-start.x:dx):0;
             const lift=effect?.kind==='날개'?130:Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
             return <div key={m.id} data-side={final?(m.id===finalists[0].id?'red':'blue'):undefined} data-trick={before?trick?.kind:undefined} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
               style={{left:pos.x,top:pos.y,zIndex:before?140+dest.r:100+dest.r+(m.out?10:0),
@@ -216,8 +218,8 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
                 '--px':pushX*24+'px','--py':pushY*18+'px','--spin':(pushX>0?-1:1)*310+'deg',
                 '--dx':start.x-pos.x+'px','--dy':start.y-pos.y+'px',
                 '--vx':via.x-pos.x+'px','--vy':via.y-pos.y+'px',
-                '--lift':-lift+'px','--face':dx<0?-1:1,'--beat':-(m.id%7)*.13+'s'} as CSSProperties}>
-              <div>{item?.owner===m.id&&<Medal kind={item.kind}/>}<span className="sv-body"><Avatar def={defs[m.id]} size={80}/></span><b title={defs[m.id].name}>{defs[m.id].name}</b></div>
+                '--lift':-lift+'px','--face':travel<0?-1:1,'--rebound':target.x<via.x?-1:1,'--beat':-(m.id%7)*.13+'s'} as CSSProperties}>
+              <div>{item?.owner===m.id&&<Medal kind={item.kind}/>}<span className="sv-body" data-runner={defs[m.id].id}><Avatar def={defs[m.id]} size={80}/></span><b title={defs[m.id].name}>{defs[m.id].name}</b></div>
             </div>;
           })}
         </div>
@@ -259,7 +261,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
               '--ax':(from.x-a.cx)*a.zoom+'px','--ay':(from.y-a.cy)*a.zoom+'px',
               '--bx':(to.x-b.cx)*b.zoom+'px','--by':(to.y-b.cy)*b.zoom+980+'px',
               '--az':a.zoom,'--bz':b.zoom} as CSSProperties}>
-              <div><span className="sv-body"><Avatar def={defs[id]} size={80}/></span><b>{defs[id].name}</b></div>
+              <div><span className="sv-body" data-runner={defs[id].id}><Avatar def={defs[id]} size={80}/></span><b>{defs[id].name}</b></div>
             </div>;
           })}
         </div>:board(round,false)}

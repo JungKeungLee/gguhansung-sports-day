@@ -68,7 +68,7 @@
 @keyframes sv-heat{to{filter:brightness(1.45)}}
 @keyframes sv-sink{to{opacity:0;transform:translateY(86px) scale(.35)}}
 /* Ground path, airborne height and body pose use separate transforms. */
-.sv-body{display:grid;transform-origin:50% 94%;scale:var(--face) 1}
+.sv-body{display:grid;transform-origin:50% 94%;scale:var(--face,1) 1}
 .sv:is(.count,.warn) .sv-body{animation:sv-ready .82s var(--beat) ease-in-out infinite}
 @keyframes sv-ready{50%{transform:translateY(-4px) rotate(-3deg)}}
 @keyframes sv-move{
@@ -351,3 +351,26 @@
 @keyframes sv-paper{0%{transform:translate(0,-40px)}45%{transform:translate(-67px,418px) rotate(350deg) rotateX(480deg)}100%{transform:translate(35px,1070px) rotate(750deg) rotateX(900deg)}}
 @media(prefers-reduced-motion:reduce){.sv-confetti{display:none}}
 .sv header .sv-rate{min-width:114px;color:#ffe281;border-color:#e2a74e;font-variant-numeric:tabular-nums}
+
+/* Fit visible runner pixels to a common height and baseline. Keep the
+   nameplate, item effects and the avatar's own direction correction intact. */
+.sv-body[data-runner] img.avatar{
+  scale:var(--fit,1);
+  translate:var(--offset-x,0px) var(--offset-y,0px);
+}
+.sv-body[data-runner="yuntami"]{--fit:1.67;--offset-x:-4px;--offset-y:-.5px}
+.sv-body[data-runner="manjo"]{--fit:1.14;--offset-x:1px;--offset-y:3px}
+.sv-body[data-runner="yappu"]{--fit:1.07;--offset-x:4px}
+.sv-body[data-runner="harunotsuki"]{--fit:1.06}
+.sv-body[data-runner="damyu"]{--fit:.96;--offset-x:4px}
+.sv-body[data-runner="kimokdok"]{--fit:.96;--offset-x:2px}
+.sv-body[data-runner="moya"]{--fit:.97;--offset-x:4px}
+.sv-body[data-runner="nanwony"]{--fit:.96;--offset-x:-3px}
+.sv-body[data-runner="yamuji"]{--offset-x:2px}
+.sv-body[data-runner="kkutinho"]{--offset-x:2px}
+.sv-body[data-runner="bomsei"]{--offset-x:1px}
+.sv.jump .bump .sv-body{animation:sv-stride var(--flight) ease-out both,sv-turn var(--flight) steps(1,end) both}
+@keyframes sv-turn{
+  0%{scale:var(--face) 1}
+  38%,100%{scale:var(--rebound) 1}
+}
