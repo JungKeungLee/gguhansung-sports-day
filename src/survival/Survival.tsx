@@ -19,7 +19,7 @@ function Medal({kind}:{kind:Item}){
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
 const trickNames={swap:'두 명 자리 교환',vortex:'세 명 소용돌이 이동',ufo:'UFO로 빈 발판 이동'};
-type Phase='prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
+type Phase='standoff'|'prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
 type Frame={phase:Phase;index:number;ms:number;label?:string};
 const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
 const tileKey=(t:Tile)=>t.q+','+t.r;
@@ -31,9 +31,13 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const frames=useMemo(()=>{
     const f:Frame[]=['3','2','1'].map(label=>({phase:'count',label,index:0,ms:820}));
     rounds.forEach((r,index)=>{
-      if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2200});
+      if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2900});
       if(r.trick) f.push({phase:'prank',index,ms:2350});
-      f.push({phase:'warn',index,ms:1450},{phase:'jump',index,ms:760},{phase:'fall',index,ms:r.moves.some(m=>m.out)?1850:1150});
+      const crown=r.tiles.length===2;
+      if(crown) f.push({phase:'standoff',index,ms:1650});
+      f.push({phase:'warn',index,ms:crown?1850:1450},
+        {phase:'jump',index,ms:crown?1850:760},
+        {phase:'fall',index,ms:crown?2350:r.moves.some(m=>m.out)?1850:1150});
     });
     f.push({phase:'win',index:rounds.length-1,ms:0});
     return f;
@@ -44,6 +48,10 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const [copied,setCopied]=useState('');
   const {phase,index,ms,label}=frames[step];
   const round=rounds[index];
+  const final=round.duel&&phase!=='count'&&phase!=='win';
+  const crown=final&&round.tiles.length===2;
+  // Keep sides fixed independently of each round's shuffled move priority.
+  const finalists=final?[...round.moves].sort((a,b)=>a.id-b.id):[];
   const ended=phase==='win',fall=phase==='fall',jump=phase==='jump';
   const stopped=paused||soundOpen;
   const speed=fast?2:1;
@@ -61,7 +69,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   useEffect(()=>{
     if(phase==='prank') sfx.kkuro();
     if(phase==='count') sfx.countdown();
-    if(phase==='duel') sfx.heartbeat();
+    if(phase==='duel'||phase==='standoff') sfx.heartbeat();
     if(phase==='warn') (index===0?sfx.go:sfx.debuff)();
     if(phase==='jump') sfx.dodge();
     if(phase==='fall') sfx.hit();
@@ -77,7 +85,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const stage=round.tiles.map(xy);
   const xs=stage.map(p=>p.x),ys=stage.map(p=>p.y);
   const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
-  const zoom=Math.min(1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
+  const zoom=Math.min(crown?2.55:final?2.05:1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
   const champ=defs[winner];
   const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
@@ -94,6 +102,14 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const rescue=item&&(item.kind==='부활'||item.kind==='보호막');
   const lead=lost.length===1?shortName(lost[0].id):lost.length+'명';
   function commentary(){
+    if(crown&&!fall){
+      if(phase==='standoff') return '두 개의 발판, 단 하나의 왕관!';
+      if(phase==='warn') return '금빛 발판을 차지하면 우승!';
+      return '마지막 충돌! 누가 버틸까요?';
+    }
+    if(final&&fall&&alive===2) return (round.tiles.length-round.danger.length)+'칸 남았습니다! 두 선수 모두 생존!';
+    if(final&&phase==='warn') return round.event+'! 발판이 '+round.tiles.length+'칸에서 '+(round.tiles.length-round.danger.length)+'칸으로 줄어듭니다!';
+
     if(trick) return trick.targets.map(p=>shortName(p.id)).join(trick.kind==='swap'?' ↔ ':' · ')+'　|　'+trickNames[trick.kind];
     if(fall){
       if(alive===1) return shortName(winner)+' 우승! 마지막까지 버텼습니다!';
@@ -121,11 +137,11 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     }catch{setCopied('복사 권한을 확인해 주세요');}
   }
   const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
-  return <main className={'sv '+phase+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
+  return <main className={'sv '+phase+(final?' finale':'')+(crown?' crown-round':'')+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
     <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
     <header>
       <h1>최후의 생존자</h1>
-      <strong>{ended?'최종 결과':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
+      <strong>{ended?'최종 결과':crown?'왕관 쟁탈전':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
       <div className="sv-meter"><div style={{width:100*(index+Number(fall||ended))/rounds.length+'%'}}/></div>
       {!ended&&<><button aria-pressed={fast} onClick={()=>setFast(!fast)}>{speed}배속</button>
       <button onClick={()=>setPaused(!paused)}>{paused?'계속하기':'일시정지'}</button></>}
@@ -133,12 +149,19 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     </header>
     <section className="sv-field" data-event={round.event}>
       {!ended && <>
+        {final&&phase!=='duel'&&<div className="sv-final-strip">
+          {finalists.map(({id,out})=><span key={id} className={fall&&out?'lost':''}>
+            <Avatar def={defs[id]} size={58} art="profile"/><b>{defs[id].name}</b>
+          </span>)}
+          <strong>{crown?'왕관 쟁탈전':'결승 · '+(round.tiles.length-(fall?round.danger.length:0))+'칸'}</strong>
+        </div>}
         <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
           {round.tiles.map(t=>{
             const order=round.danger.indexOf(t);
-            const hot=order>=0&&!trick&&phase!=='count'&&phase!=='duel';
-            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--order':order,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
-              <i/><b/>{hot&&<><span aria-hidden="true">!</span><u aria-hidden="true">{round.event==='꾸로의 장난'&&<img src={assetUrl('characters/kkuro.webp')} alt=""/>}{round.event==='연쇄 붕괴'&&order+1}</u></>}
+            const hot=order>=0&&(phase==='warn'||jump||fall);
+            const golden=crown&&order<0&&(phase==='warn'||jump||fall);
+            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':golden?' golden':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--order':order,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
+              <i/><b/>{golden&&<img className="sv-prize" src={art('crown')} alt="왕관"/>}{hot&&<><span aria-hidden="true">!</span><u aria-hidden="true">{round.event==='꾸로의 장난'&&<img src={assetUrl('characters/kkuro.webp')} alt=""/>}{round.event==='연쇄 붕괴'&&order+1}</u></>}
             </div>;
           })}
           {fall && round.danger.map(t=><div key={'shards'+tileKey(t)} className="sv-break" aria-hidden="true" style={{left:xy(t).x,top:xy(t).y,'--order':round.danger.indexOf(t)} as CSSProperties}>
@@ -169,7 +192,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             const via=xy(redirect?effect.from:m.via??m.at);
             const dx=target.x-start.x;
             const lift=effect?.kind==='날개'?130:Math.min(96,42+Math.hypot(dx,target.y-start.y)*.19);
-            return <div key={m.id} data-trick={before?trick?.kind:undefined} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
+            return <div key={m.id} data-side={final?(m.id===finalists[0].id?'red':'blue'):undefined} data-trick={before?trick?.kind:undefined} data-power={effect?.kind} className={'sv-unit'+(m.out&&fall?' out':'')+(jump&&(redirect||m.via)?' bump':'')+(jump&&attacker?' brace':'')}
               style={{left:pos.x,top:pos.y,zIndex:before?140+dest.r:100+dest.r+(m.out?10:0),
                 '--arc':before?(-70-55*trick!.targets.indexOf(before))+'px':undefined,
                 '--px':pushX*24+'px','--py':pushY*18+'px','--spin':(pushX>0?-1:1)*310+'deg',
@@ -188,7 +211,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
           <Medal kind={item.kind}/><div><strong>{item.kind}</strong> · {icons[item.kind][2]}
           <span>{defs[item.owner].name}{item.target!==item.owner?' → '+defs[item.target].name:''}</span></div>
         </div>}
-        {lastExit&&phase!=='duel'&&<div className="sv-report" key={lastExit}>
+        {lastExit&&!final&&<div className="sv-report" key={lastExit}>
           <section>{lastExit}R 탈락 {recent.length}명 <strong>{recent.length>1?'공동 ':''}{rank(lastExit)}위</strong></section>
           {recent.slice(0,2).map(m=><div key={m.id}>
             <Avatar def={defs[m.id]} size={38} art="profile"/>
@@ -198,10 +221,10 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
           {recent.length>2&&<small>외 {recent.length-2}명 · 생존 현황에서 확인</small>}
         </div>}
         <div className="sv-call" role="status" aria-atomic="true"><b>{fall&&lost.length?'결과':'중계'}</b>{commentary()}</div>
-        {(label||phase==='duel'||paused)&&<div className="sv-banner">{paused?'일시정지':label||<><small>최후의 두 명</small><div className="sv-vs">
-              {round.moves.map(({id})=><div key={id}><Avatar def={defs[id]} size={226} art="profile"/><strong>{defs[id].name}</strong></div>)}
+        {(label||phase==='duel'||paused)&&<div className="sv-banner">{paused?'일시정지':label||<><img className="sv-duel-crown" src={art('crown')} alt=""/><small>최후의 두 명</small><div className="sv-vs">
+              {finalists.map(({id})=><div key={id}><Avatar def={defs[id]} size={226} art="profile"/><strong>{defs[id].name}</strong></div>)}
               <em>VS</em>
-            </div></>}</div>}
+            </div><p>아이템과 꾸로의 방해 없이 마지막 발판을 차지하세요!</p></>}</div>}
       </>}
       {ended&&<div className="sv-win">
         <div className="sv-rays"/><img src={art('crown')} alt=""/>

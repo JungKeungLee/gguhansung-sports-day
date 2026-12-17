@@ -99,3 +99,17 @@ it('꾸로는 결승 전에만 중복 없이 자리를 바꾸고 안전한 이�
   }
   expect(seen.size).toBe(3);
 });
+it('결승은 남은 여분 발판을 절반씩 줄이고 마지막 한 칸에서만 승자를 정한다',()=>{
+  for(const n of [2,5,11,20]) for(let seed=0;seed<20;seed++){
+    const {rounds,winner}=tournament(n,seed);
+    const final=rounds.filter(r=>r.duel);
+    for(const r of final.slice(0,-1)){
+      expect(r.danger.length).toBe(Math.ceil((r.tiles.length-2)/2));
+      expect(r.moves.every(m=>!m.out)).toBe(true);
+    }
+    const last=final.at(-1)!;
+    expect(last.tiles.length).toBe(2);
+    expect(last.moves.filter(m=>!m.out).map(m=>m.id)).toEqual([winner]);
+    expect(last.moves.find(m=>m.out)?.via).toBe(last.moves.find(m=>!m.out)?.to);
+  }
+});

@@ -82,7 +82,7 @@ export function tournament(count:number,seed:number) {
       }
     }
     let safe=[...tiles];
-    const loss=Math.ceil(tiles.length/6);
+    const loss=duel?Math.max(1,Math.ceil((tiles.length-2)/2)):Math.ceil(tiles.length/6);
     for(let i=0;i<loss;i++) {
       const edge=shuffle(safe.filter(t=>safe.filter(o=>gap(t,o)===1).length<6),rng);
       edge.sort((a,b)=>priority(a)-priority(b));
