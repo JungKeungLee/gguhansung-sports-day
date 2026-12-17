@@ -36,8 +36,8 @@
 .sv-unit>div{position:absolute;width:154px;left:-77px;top:-60px;display:grid;justify-items:center}
 .sv-unit b{font-size:19px;line-height:27px;border-radius:10px;max-width:150px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;padding-inline:9px;background:#170d23e8;border:1px solid #d5c3ed80}
 .sv-unit img{filter:drop-shadow(0 3px 4px #170823)}
-.sv.jump .sv-unit{animation:sv-move calc(.72s / var(--speed)) ease-in-out both}
-.sv.jump .sv-unit>div{animation:sv-hop calc(.72s / var(--speed)) ease-out both}
+.sv.jump .sv-unit{animation:sv-move calc(.76s / var(--speed)) ease-in-out both}
+.sv.jump .sv-unit>div{animation:sv-hop calc(.76s / var(--speed)) ease-out both}
 .sv.jump .bump>div{filter:drop-shadow(0 0 12px gold)}
 .sv.fall .out{animation:sv-out calc(.94s / var(--speed)) ease-in forwards}
 .sv.fall .out b{background:#cf233f}
@@ -67,9 +67,60 @@
 .sv.stopped *{animation-play-state:paused!important}
 @keyframes sv-heat{to{filter:brightness(1.45)}}
 @keyframes sv-sink{to{opacity:0;transform:translateY(86px) scale(.35)}}
-@keyframes sv-move{from{transform:translate(var(--dx),var(--dy))}to{transform:translate(0,0)}}
-@keyframes sv-hop{0%,100%{transform:none}48%{transform:translateY(-80px) scale(1.13)}}
-@keyframes sv-out{30%{transform:translateY(-32px) rotate(8deg)}100%{transform:translateY(124px) scale(.25) rotate(32deg);opacity:0}}
+/* Ground path, airborne height and body pose use separate transforms. */
+.sv-body{display:grid;transform-origin:50% 94%;scale:var(--face) 1}
+.sv:is(.count,.warn) .sv-body{animation:sv-ready .82s var(--beat) ease-in-out infinite}
+@keyframes sv-ready{50%{transform:translateY(-4px) rotate(-3deg)}}
+@keyframes sv-move{
+  0%,12%{transform:translate(var(--dx),var(--dy))}
+  80%,100%{transform:none}
+}
+@keyframes sv-hop{
+  0%,12%,80%,100%{transform:none}
+  46%{transform:translateY(var(--lift));animation-timing-function:ease-in}
+}
+.sv.jump .sv-unit{--flight:calc(.76s / var(--speed))}
+.sv.jump .sv-body{animation:sv-stride var(--flight) ease-out both}
+@keyframes sv-stride{
+  12%,84%{transform:scale(1.17,.74) rotate(6deg)}
+  25%{transform:scale(.94,1.12) rotate(11deg)}
+  52%{transform:rotate(-10deg)}
+  76%{transform:rotate(-4deg) scale(.96,1.05)}
+  94%{transform:scale(.98,1.04)}
+}
+.sv.jump .bump{animation-name:sv-deflect}
+.sv.jump .bump>div{animation-name:sv-rebound}
+@keyframes sv-deflect{
+  0%,8%{transform:translate(var(--dx),var(--dy))}
+  38%{transform:translate(var(--vx),var(--vy))}
+  80%,100%{transform:none}
+}
+@keyframes sv-rebound{
+  0%,8%,38%,80%,100%{transform:none}
+  23%{transform:translateY(-50px);animation-timing-function:ease-in}
+  59%{transform:translateY(-86px);animation-timing-function:ease-in}
+}
+.sv.jump .sv-unit:before{animation:sv-shadow var(--flight) both}
+@keyframes sv-shadow{46%{opacity:.28;transform:scale(.5)}}
+.sv.jump .sv-unit:after{content:"";position:absolute;left:-57px;top:4px;width:108px;height:26px;border:3px solid #ffe1a2;border-radius:50%;box-shadow:0 0 9px #ffab45;animation:sv-land var(--flight) both}
+@keyframes sv-land{
+  0%,77%{opacity:0;transform:scale(.35)}
+  81%{opacity:.95}
+  100%{opacity:0;transform:scale(1.25)}
+}
+.sv.fall .out:before{display:none}
+.sv.fall .out .sv-body{transform-origin:center;animation:sv-tumble calc(.94s / var(--speed)) ease-in both}
+@keyframes sv-tumble{
+  9%,25%{transform:rotate(-18deg)}
+  17%,34%{transform:rotate(18deg)}
+  100%{transform:rotate(330deg)}
+}
+@keyframes sv-out{
+  32%{transform:translateY(-27px)}
+  62%{opacity:1}
+  100%{transform:translateY(128px) scale(.22);opacity:0}
+}
+.sv.stopped .sv-unit:before,.sv.stopped .sv-unit:after{animation-play-state:paused}
 @keyframes sv-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.sv *{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}
 .sv-list>div{min-height:34px;gap:7px}

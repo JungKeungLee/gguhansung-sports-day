@@ -2,7 +2,7 @@ import { Rng } from '../game/rng';
 
 export type Tile = { q:number; r:number };
 export type Player = { id:number; at:Tile };
-export type Move = Player & { to:Tile; out:boolean; bump:boolean };
+export type Move = Player & { to:Tile; out:boolean; bump:boolean; via?:Tile };
 export const gap = (a:Tile,b:Tile) => Math.max(Math.abs(a.q-b.q), Math.abs(a.r-b.r), Math.abs(a.q+a.r-b.q-b.r));
 const origin = {q:0,r:0};
 
@@ -62,7 +62,7 @@ export function tournament(count:number,seed:number) {
       if (claimed.size>=2 && danger.includes(player.at) && rng.next()<.22) landing=undefined;
       if(landing) claimed.add(landing);
       else eliminated.push({id:player.id,round:rounds.length+1});
-      moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,bump:!!preferred&&preferred!==landing});
+      moves.push({...player,to:landing??(danger.includes(player.at)?player.at:preferred??player.at),out:!landing,via:landing&&preferred!==landing?preferred:undefined,bump:!!preferred&&preferred!==landing});
     }
     rounds.push({tiles,danger,moves,event,duel});
     tiles=safe;
