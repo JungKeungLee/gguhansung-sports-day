@@ -174,39 +174,39 @@
 @media(prefers-reduced-motion:reduce){.sv-impact,.sv.jump .sv-unit:after{display:none}}
 
 /* Hazard markers sit below players and leave the warning badge visible. */
-.sv-field[data-event] .hot u{position:absolute;pointer-events:none;text-decoration:none;left:50%;top:50%;translate:-50% -50%}
-.sv-field[data-event="운석 낙하"] .hot u{
+.sv-world[data-event] .hot u{position:absolute;pointer-events:none;text-decoration:none;left:50%;top:50%;translate:-50% -50%}
+.sv-world[data-event="운석 낙하"] .hot u{
   width:49px;height:49px;border-radius:50%;background:radial-gradient(circle at 40% 65%,#331426 15%,#a83616 47%,#ffb32d 54%,#fff4ad 64%,#ff6500);
   box-shadow:0 0 16px 6px #ff7829,7px -12px 10px #ffc432,17px -29px 13px #ff4a17,30px -50px 16px #fd2d1666;
   animation:sv-meteor calc(1.1s / var(--speed)) infinite ease-in;
 }
 @keyframes sv-meteor{0%{opacity:0;transform:translate(96px,-160px) scale(.3)}45%,80%{opacity:1}85%,100%{opacity:0;transform:none}}
-.sv-field[data-event="토네이도"] .hot u{
+.sv-world[data-event="토네이도"] .hot u{
   width:118px;height:106px;clip-path:polygon(0 0,100% 0,63% 100%,42% 100%);
   background:repeating-radial-gradient(ellipse 92px 20px at 50% -10%,#cbfaff 0 4px,#7498ff88 6px 11px,transparent 13px 18px);
   animation:sv-funnel calc(.55s / var(--speed)) infinite alternate ease-in-out;
 }
 @keyframes sv-funnel{from{transform:skew(-14deg) translateY(-22px)}to{transform:skew(14deg) translateY(-10px)}}
-.sv-field[data-event="용암 해일"] .hot u{
+.sv-world[data-event="용암 해일"] .hot u{
   width:146px;height:66px;border-radius:40%;background:repeating-radial-gradient(ellipse 48px 27px at 50% 100%,#ff3c10 0 8px,#ffad15 10px 13px,#fff5aa 14px 17px);
   box-shadow:0 0 15px orangered;animation:sv-surge calc(.86s / var(--speed)) infinite alternate;
 }
 @keyframes sv-surge{from{transform:translateY(23px) scaleY(.45)}to{transform:translateY(-10px) scaleY(1.15)}}
-.sv-field[data-event="번개"] .hot u{
+.sv-world[data-event="번개"] .hot u{
   width:78px;height:158px;top:21%;background:linear-gradient(100deg,#9273ff,#fff 45% 60%,#8defff);
   clip-path:polygon(73% 0,20% 53%,47% 50%,9% 100%,87% 36%,57% 39%,100% 0);
   animation:sv-bolt calc(.8s / var(--speed)) infinite alternate;
 }
 @keyframes sv-bolt{from{transform:scale(.81);opacity:.72}to{transform:scale(1.08)}}
-.sv-field[data-event="얼음 발판"] .hot b{background:linear-gradient(125deg,#063575,#83efff 34%,#2576bb 48%,#092964 80%)}
-.sv-field[data-event="얼음 발판"] .hot u{font:900 94px/1 sans-serif;color:white;text-shadow:0 0 12px #24efff;animation:sv-spin calc(6s / var(--speed)) linear infinite}
-.sv-field[data-event="얼음 발판"] .hot u:before{content:'❄︎'}
-.sv-field[data-event="연쇄 붕괴"] .hot u{left:25%;top:36%;font:bold 34px/1 sans-serif;color:#fffbc1;text-shadow:0 2px 4px #531209}
-.sv.fall [data-event="연쇄 붕괴"] :is(.hot,.sv-break i),.sv.fall [data-event="연쇄 붕괴"] .sv-break:before{animation-delay:calc(var(--order)*.04s / var(--speed));animation-fill-mode:both}
-.sv-field[data-event="꾸로의 장난"] .hot u{top:24%;animation:sv-prank calc(.46s / var(--speed)) infinite alternate}
+.sv-world[data-event="얼음 발판"] .hot b{background:linear-gradient(125deg,#063575,#83efff 34%,#2576bb 48%,#092964 80%)}
+.sv-world[data-event="얼음 발판"] .hot u{font:900 94px/1 sans-serif;color:white;text-shadow:0 0 12px #24efff;animation:sv-spin calc(6s / var(--speed)) linear infinite}
+.sv-world[data-event="얼음 발판"] .hot u:before{content:'❄︎'}
+.sv-world[data-event="연쇄 붕괴"] .hot u{left:25%;top:36%;font:bold 34px/1 sans-serif;color:#fffbc1;text-shadow:0 2px 4px #531209}
+.sv.fall .sv-world[data-event="연쇄 붕괴"] :is(.hot,.sv-break i),.sv.fall .sv-world[data-event="연쇄 붕괴"] .sv-break:before{animation-delay:calc(var(--order)*.04s / var(--speed));animation-fill-mode:both}
+.sv-world[data-event="꾸로의 장난"] .hot u{top:24%;animation:sv-prank calc(.46s / var(--speed)) infinite alternate}
 .sv-field .hot u img{width:72px;height:72px;object-fit:contain;filter:drop-shadow(0 0 6px gold)}
 @keyframes sv-prank{from{transform:rotate(-14deg)}to{transform:rotate(14deg) translateY(-10px)}}
-.sv-field[data-event] .hot u{animation-delay:calc(var(--order)*-.11s / var(--speed))}
+.sv-world[data-event] .hot u{animation-delay:calc(var(--order)*-.11s / var(--speed))}
 .sv.fall .hot u{display:none}
 @media(prefers-reduced-motion:reduce){.sv-field .hot u{animation:none!important}}
 
@@ -296,3 +296,31 @@
 .sv.finale .sv-banner{z-index:3}
 .sv-prize,.sv-duel-crown{mask-image:radial-gradient(circle closest-side,#000 70%,transparent 100%)}
 .sv.duel .sv-call{visibility:hidden}
+
+/* The two decks share one camera. Diver coordinates use the same world scale
+   as the departing and receiving tiles. */
+.sv-field{overflow:hidden}
+.sv-lift,.sv-floor{position:absolute;inset:0}
+.sv-floor.lower{top:100%;bottom:-100%}
+.sv-floor.lower:before,.sv.underground .sv-field:before{content:'';position:absolute;inset:0;background:linear-gradient(#27034438,#30095255),var(--arena) left bottom/1520px 980px no-repeat;filter:hue-rotate(-84deg) saturate(1.25) brightness(.77)}
+.sv-floor.lower:after{content:'';position:absolute;inset:0 0 auto;height:12px;background:#cd81ff;box-shadow:0 0 45px 25px #7517d6}
+.sv-lift.down{animation:sv-camera-down calc(2.7s / var(--speed)) both}
+.sv-lift.up{animation:sv-camera-up calc(.85s / var(--speed)) both}
+.sv-unit.sv-diver{top:52%;left:50%;z-index:160;animation:sv-dive calc(2.7s / var(--speed)) both}
+.sv-diver b{background:#47167e;border-color:#dc99ff}
+.sv-diver .sv-body{filter:drop-shadow(0 0 13px #e6bcff)}
+.sv.fall .lower .sv-tile.hot,.sv.fall .lower .sv-break i,.sv.fall .lower .sv-break:before,.sv.fall .lower .out,.sv.fall .lower .out .sv-body{animation-delay:calc(1.34s / var(--speed));animation-fill-mode:both}
+.sv.fall .lower .hot span{display:block}
+.sv-levels{display:flex;padding:4px;border-radius:16px;background:#13091c;border:1px solid #835775;font-size:23px}
+.sv-levels b{padding:6px 17px;color:#ddc2ce;border-radius:12px}
+.sv-levels .watch{background:#ac3322;color:#fff8d2}
+.sv-levels .watch:last-child{background:#7432b5;color:white}
+.sv.underground .sv-field[data-event] .sv-call,.sv.fall .sv-lift.down~.sv-call{border-color:#df99ff}
+@keyframes sv-camera-down{0%,11%{transform:none}68%,100%{transform:translateY(-100%)}}
+@keyframes sv-camera-up{from{transform:translateY(-100%)}to{transform:none}}
+@keyframes sv-dive{
+  0%,11%{transform:translate(var(--ax),var(--ay)) scale(var(--az))}
+  68%{transform:translate(var(--bx),var(--by)) scale(var(--bz))}
+  74%{transform:translate(var(--bx),calc(var(--by) - 22px)) scale(var(--bz))}
+  82%,100%{transform:translate(var(--bx),var(--by)) scale(var(--bz))}
+}

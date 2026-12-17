@@ -109,7 +109,7 @@ export function SelectScreen({ survival=false, survivalEntries, initial, onStart
     <footer className="select-footer">
       <button className="btn ghost" onClick={onHome}>← 메인</button>
       <button className="btn ghost" onClick={()=>{update([]);setInput('');}}>초기화</button>
-      {survival ? <div className="survival-rule">자동 진행　·　빨간 발판이 무너지기 전에 점프!　·　마지막 1명이 우승</div> : <div className="theme-pick" role="radiogroup" aria-label="경기장">
+      {survival ? <div className="survival-rule">자동 진행　·　상층에서 떨어지면 하층으로!　·　하층에서 떨어지면 탈락</div> : <div className="theme-pick" role="radiogroup" aria-label="경기장">
         <span>경기장</span>
         {themes.map(t=><button key={t} title={disasters[t]} role="radio" aria-checked={theme===t} className={'theme-btn'+(theme===t?' on':'')} onClick={()=>onTheme(t)}>
           <img src={assetUrl(STADIUM[t])} alt=""/><span>{venues[t].label}</span>

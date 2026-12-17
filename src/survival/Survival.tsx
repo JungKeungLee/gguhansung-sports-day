@@ -5,7 +5,8 @@ import {animal,type Entry} from '../ui/roster';
 import {isGuest} from '../game/guests';
 import { Avatar } from '../ui/Avatar';
 import { playBgm,sfx } from '../ui/sound';
-import { gap,tournament,type Tile } from './sim';
+import {tower} from './tower';
+import { gap,type Round,type Tile,type Move } from './sim';
 import {icons,type Item} from './items';
 import './survival.css';
 
@@ -19,25 +20,36 @@ function Medal({kind}:{kind:Item}){
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
 const trickNames={swap:'두 명 자리 교환',vortex:'세 명 소용돌이 이동',ufo:'UFO로 빈 발판 이동'};
-type Phase='standoff'|'prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
+type Phase='rise'|'standoff'|'prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
 type Frame={phase:Phase;index:number;ms:number;label?:string};
 const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
 const tileKey=(t:Tile)=>t.q+','+t.r;
 const art=(name:string)=>new URL(assetUrl('survival/'+name+'.webp'),document.baseURI).href;
 
+function bounds(r:Round,limit:number){
+  const points=r.tiles.map(xy);
+  const xs=points.map(p=>p.x),ys=points.map(p=>p.y);
+  const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
+  return {cx,cy,zoom:Math.min(limit,1290/(Math.max(...xs)-Math.min(...xs)+190),735/(Math.max(...ys)-Math.min(...ys)+200))};
+}
+function dropTile(m:Move,r:Round){
+  const hit=m.via??m.at;
+  return m.out&&m.via?r.danger.reduce((best,t)=>gap(hit,t)<gap(hit,best)?t:best):m.to;
+}
 export default function Survival({entries,seed,home,edit,replay,settings,soundOpen}:Props){
   const defs=entries.map(e=>isGuest(e.id)?{...animal(e.id),name:e.name,portrait:e.photo}:CHAR_BY_ID[e.id]);
-  const {rounds,winner,eliminated}=useMemo(()=>tournament(entries.length,seed),[entries.length,seed]);
+  const {rounds,winner,eliminated}=useMemo(()=>tower(entries.length,seed),[entries.length,seed]);
   const frames=useMemo(()=>{
     const f:Frame[]=['3','2','1'].map(label=>({phase:'count',label,index:0,ms:820}));
     rounds.forEach((r,index)=>{
+      if(r.basement&&index>0&&(rounds[index-1].basement?.moves.length||rounds[index-1].arrivals.length)) f.push({phase:'rise',index,ms:850});
       if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2900});
       if(r.trick) f.push({phase:'prank',index,ms:2350});
-      const crown=r.tiles.length===2;
+      const crown=r.duel&&r.tiles.length===2;
       if(crown) f.push({phase:'standoff',index,ms:1650});
       f.push({phase:'warn',index,ms:crown?1850:1450},
         {phase:'jump',index,ms:crown?1850:760},
-        {phase:'fall',index,ms:crown?2350:r.moves.some(m=>m.out)?1850:1150});
+        {phase:'fall',index,ms:r.basement&&(r.arrivals.length||r.basement.moves.length)?2700:crown?2350:r.moves.some(m=>m.out)?1850:1150});
     });
     f.push({phase:'win',index:rounds.length-1,ms:0});
     return f;
@@ -78,21 +90,22 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   useEffect(()=>{playBgm('race');},[]);
   const exits=eliminated.filter(e=>e.round<=index+Number(fall||ended));
   const alive=entries.length-exits.length;
-  const lost=round.moves.filter(m=>m.out);
+  const lower=round.basement;
+  const descending=fall&&!!lower&&!!(round.arrivals.length||lower.moves.length);
+  const upstairs=new Set(lower?round.moves.filter(m=>!fall||!m.out).map(m=>m.id):[]);
+  const lost=(lower??round).moves.filter(m=>m.out);
   const rank=(n:number)=>entries.length-eliminated.filter(e=>e.round<=n).length+1;
   const roster=defs.map((_,id)=>({id,exit:exits.find(e=>e.id===id)}))
     .sort((a,b)=>(b.exit?.round??99)-(a.exit?.round??99));
-  const stage=round.tiles.map(xy);
-  const xs=stage.map(p=>p.x),ys=stage.map(p=>p.y);
-  const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2;
-  const zoom=Math.min(crown?2.55:final?2.05:1.65,1290/(Math.max(...xs)-Math.min(...xs)+190),765/(Math.max(...ys)-Math.min(...ys)+200));
   const champ=defs[winner];
   const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const trick=phase==='prank'?round.trick:undefined;
   // Keep the latest elimination visible through the next warning, even at 2x.
   const lastExit=exits.at(-1)?.round;
-  const recent=lastExit?rounds[lastExit-1].moves.filter(m=>m.out):[];
+  const report=lastExit?rounds[lastExit-1]:undefined;
+  const reportBoard=report?.basement??report;
+  const recent=reportBoard?.moves.filter(m=>m.out)??[];
   const shortName=(id:number)=>{
     const letters=Array.from(defs[id].name);
     return letters.length>10?letters.slice(0,10).join('')+'…':defs[id].name;
@@ -102,6 +115,13 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const rescue=item&&(item.kind==='부활'||item.kind==='보호막');
   const lead=lost.length===1?shortName(lost[0].id):lost.length+'명';
   function commentary(){
+    if(phase==='rise') return '다시 상층으로!';
+    if(lower&&fall){
+      const names=round.arrivals.map(a=>shortName(a.id));
+      const transfer=names.length>2?names.length+'명':names.join(' · ');
+      return [transfer&&transfer+' 하층 착지',lost.length&&lost.length+'명 탈락',alive+'명 생존'].filter(Boolean).join('　·　');
+    }
+    if(lower&&round.event==='상층 붕괴') return '상층이 닫힙니다! 모두 하층으로 이동합니다';
     if(crown&&!fall){
       if(phase==='standoff') return '두 개의 발판, 단 하나의 왕관!';
       if(phase==='warn') return '금빛 발판을 차지하면 우승!';
@@ -130,32 +150,11 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     }
     return '마지막까지 남은 한 명이 우승합니다';
   }
-  async function copy(){
-    try{
-      await navigator.clipboard.writeText(roster.map(({id,exit})=>(exit?rank(exit.round):1)+'위 '+defs[id].name).join('\n'));
-      setCopied('복사 완료');
-    }catch{setCopied('복사 권한을 확인해 주세요');}
-  }
-  const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
-  return <main className={'sv '+phase+(final?' finale':'')+(crown?' crown-round':'')+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
-    <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
-    <header>
-      <h1>최후의 생존자</h1>
-      <strong>{ended?'최종 결과':crown?'왕관 쟁탈전':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
-      <div className="sv-meter"><div style={{width:100*(index+Number(fall||ended))/rounds.length+'%'}}/></div>
-      {!ended&&<><button aria-pressed={fast} onClick={()=>setFast(!fast)}>{speed}배속</button>
-      <button onClick={()=>setPaused(!paused)}>{paused?'계속하기':'일시정지'}</button></>}
-      <button onClick={settings}>사운드 설정</button><button onClick={home}>나가기</button>
-    </header>
-    <section className="sv-field" data-event={round.event}>
-      {!ended && <>
-        {final&&phase!=='duel'&&<div className="sv-final-strip">
-          {finalists.map(({id,out})=><span key={id} className={fall&&out?'lost':''}>
-            <Avatar def={defs[id]} size={58} art="profile"/><b>{defs[id].name}</b>
-          </span>)}
-          <strong>{crown?'왕관 쟁탈전':'결승 · '+(round.tiles.length-(fall?round.danger.length:0))+'칸'}</strong>
-        </div>}
-        <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
+  function board(round:Round,transfer:boolean){
+    const {cx,cy,zoom}=bounds(round,crown?2.55:final?2.05:1.65);
+    const boardContacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
+    return (
+        <div className="sv-world" data-event={round.event} style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
           {round.tiles.map(t=>{
             const order=round.danger.indexOf(t);
             const hot=order>=0&&(phase==='warn'||jump||fall);
@@ -170,16 +169,16 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
               return <i key={n} style={{'--x':Math.cos(angle)*96+'px','--y':Math.sin(angle)*58+'px'} as CSSProperties}/>;
             })}
           </div>)}
-          {jump && Array.from(contacts.keys(),t=>
+          {jump && Array.from(boardContacts.keys(),t=>
             <i aria-hidden="true" key={'impact'+tileKey(t)} className="sv-impact" style={{left:xy(t).x,top:xy(t).y-26}}/>
           )}
           {round.moves.map(m=>{
             // A knocked-out player clears the occupied platform before sinking.
             const hit=m.via??m.at;
-            const drop=m.out&&m.via ? round.danger.reduce((best,t)=>
-              gap(hit,t)<gap(hit,best)?t:best) : m.to;
-            const dest=jump||fall?drop:m.at;
-            const attacker=!m.out && contacts.get(m.to);
+            const drop=dropTile(m,round);
+            const dest=jump||fall?drop:phase==='rise'?round.trick?.targets.find(p=>p.id===m.id)?.at??m.at:m.at;
+            if(transfer&&fall&&m.out) return null;
+            const attacker=!m.out && boardContacts.get(m.to);
             const incoming=attacker ? xy(attacker.at) : xy(m.at);
             const center=xy(attacker?m.to:hit);
             const length=Math.hypot(center.x-incoming.x,center.y-incoming.y)||1;
@@ -203,11 +202,53 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
             </div>;
           })}
         </div>
+    );
+  }
+  async function copy(){
+    try{
+      await navigator.clipboard.writeText(roster.map(({id,exit})=>(exit?rank(exit.round):1)+'위 '+defs[id].name).join('\n'));
+      setCopied('복사 완료');
+    }catch{setCopied('복사 권한을 확인해 주세요');}
+  }
+  const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
+  return <main className={'sv '+phase+(!lower&&!ended?' underground':'')+(final?' finale':'')+(crown?' crown-round':'')+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
+    <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
+    <header>
+      <h1>최후의 생존자</h1>
+      <strong>{ended?'최종 결과':crown?'왕관 쟁탈전':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
+      {!ended&&!final&&<div className="sv-levels"><b className={lower&&!descending?'watch':''}>상층 {upstairs.size}</b><b className={!lower||descending?'watch':''}>하층 {alive-upstairs.size}</b></div>}
+      <div className="sv-meter"><div style={{width:100*(index+Number(fall||ended))/rounds.length+'%'}}/></div>
+      {!ended&&<><button aria-pressed={fast} onClick={()=>setFast(!fast)}>{speed}배속</button>
+      <button onClick={()=>setPaused(!paused)}>{paused?'계속하기':'일시정지'}</button></>}
+      <button onClick={settings}>사운드 설정</button><button onClick={home}>나가기</button>
+    </header>
+    <section className="sv-field" data-event={round.event}>
+      {!ended && <>
+        {final&&phase!=='duel'&&<div className="sv-final-strip">
+          {finalists.map(({id,out})=><span key={id} className={fall&&out?'lost':''}>
+            <Avatar def={defs[id]} size={58} art="profile"/><b>{defs[id].name}</b>
+          </span>)}
+          <strong>{crown?'왕관 쟁탈전':'결승 · '+(round.tiles.length-(fall?round.danger.length:0))+'칸'}</strong>
+        </div>}
+        {lower?<div className={'sv-lift'+(descending?' down':phase==='rise'?' up':'')}>
+          <div className="sv-floor upper">{board(round,true)}</div>
+          <div className="sv-floor lower" data-event={lower.event}>{board(lower,false)}</div>
+          {descending&&round.arrivals.map(({id,at})=>{
+            const from=xy(dropTile(round.moves.find(m=>m.id===id)!,round)),to=xy(at);
+            const a=bounds(round,1.65),b=bounds(lower,1.65);
+            return <div className="sv-unit sv-diver" key={id} style={{
+              '--ax':(from.x-a.cx)*a.zoom+'px','--ay':(from.y-a.cy)*a.zoom+'px',
+              '--bx':(to.x-b.cx)*b.zoom+'px','--by':(to.y-b.cy)*b.zoom+980+'px',
+              '--az':a.zoom,'--bz':b.zoom} as CSSProperties}>
+              <div><span className="sv-body"><Avatar def={defs[id]} size={80}/></span><b>{defs[id].name}</b></div>
+            </div>;
+          })}
+        </div>:board(round,false)}
         {trick&&<div className="sv-prank-card">
           <img src={assetUrl('kkuro/'+trick.kind+'.webp')} alt=""/>
           <div><strong>꾸로 난입!</strong><span>{trickNames[trick.kind]}</span></div>
         </div>}
-        {item&&<div className="sv-loot" key={index}>
+        {item&&!descending&&<div className="sv-loot" key={index}>
           <Medal kind={item.kind}/><div><strong>{item.kind}</strong> · {icons[item.kind][2]}
           <span>{defs[item.owner].name}{item.target!==item.owner?' → '+defs[item.target].name:''}</span></div>
         </div>}
@@ -216,7 +257,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
           {recent.slice(0,2).map(m=><div key={m.id}>
             <Avatar def={defs[m.id]} size={38} art="profile"/>
             <b title={defs[m.id].name}>{defs[m.id].name}</b>
-            <small>{m.via?'자리 쟁탈 실패':rounds[lastExit-1].danger.includes(m.at)?'발판 붕괴':'착지 실패'}</small>
+            <small>{m.via?'자리 쟁탈 실패':reportBoard?.danger.includes(m.at)?'발판 붕괴':'착지 실패'}</small>
           </div>)}
           {recent.length>2&&<small>외 {recent.length-2}명 · 생존 현황에서 확인</small>}
         </div>}
@@ -240,7 +281,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
       <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?(!ended&&exit.round===lastExit?'gone fresh':'gone'):item?.owner===id?'powered':''}>
         <Avatar def={defs[id]} size={38} art="profile"/>
         <strong title={defs[id].name}>{defs[id].name}</strong>
-        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id?item.kind:'생존'}</small>
+        <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id&&!fall?item.kind:final?'결승':upstairs.has(id)?'상층':'하층'}</small>
       </div>)}</div>
       {ended?<button onClick={copy}>{copied||'순위 복사'}</button>:<p>같은 라운드에 탈락하면 공동 순위</p>}
     </aside>

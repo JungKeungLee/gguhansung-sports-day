@@ -25,7 +25,8 @@ function connected(tiles:Tile[]) {
   for(const a of reached) for(const b of tiles) if(gap(a,b)===1) reached.add(b);
   return reached.size===tiles.length;
 }
-export function tournament(count:number,seed:number) {
+export type Round={tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName|'상층 붕괴'; duel:boolean; item?:Use; trick?:Trick};
+export function tournament(count:number,seed:number,start?:{players:Player[];tiles:Tile[];prior?:Round[]},upper=false) {
   if(!Number.isInteger(count)||count<2||count>20) throw new RangeError('2~20명');
   const rng=new Rng(seed);
   const radius=count===2?1:count<=6?2:3;
@@ -34,15 +35,20 @@ export function tournament(count:number,seed:number) {
     if(gap({q,r},origin)<=radius) tiles.push({q,r});
   }
   let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
-  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean; item?:Use; trick?:Trick}[]=[];
+  if(start){tiles=start.tiles;players=start.players;}
+  const rounds:Round[]=[];
   const eliminated:{id:number;round:number}[]=[];
   const loot=new Rng(seed^0x53415645);
   let deck=shuffle([...kinds],loot);
   const prank=new Rng(seed^0x4b4b5552);
-  const tricks=shuffle<Trick['kind']>(['swap','vortex','ufo'],prank);
+  const tricks=shuffle<Trick['kind']>(['swap','vortex','ufo'],prank).filter(kind=>!start?.prior?.some(r=>r.trick?.kind===kind));
   let bag:Disaster[]=[];
   while(players.length>1) {
     const duel=players.length===2;
+    if(upper&&duel){
+      rounds.push({tiles,danger:tiles,moves:players.map(p=>({...p,to:p.at,bump:false,out:true})),event:'상층 붕괴',duel:false});
+      break;
+    }
     // Relocate players before the warning, without looking at upcoming danger.
     let trick:Trick|undefined;
     if(!duel && rounds.length%3===1 && tricks.length){
@@ -62,7 +68,7 @@ export function tournament(count:number,seed:number) {
     }
     if(!bag.length){
       bag=shuffle([...disasters],rng);
-      if(bag[0]===rounds.at(-1)?.event) bag.push(bag.shift()!);
+      if(bag[0]===(rounds.at(-1)?.event??start?.prior?.at(-2)?.event)) bag.push(bag.shift()!);
     }
     const event=tiles.length===2?'왕관 쟁탈전':bag.shift()!;
     const danger:Tile[]=[];
@@ -82,7 +88,7 @@ export function tournament(count:number,seed:number) {
       }
     }
     let safe=[...tiles];
-    const loss=duel?Math.max(1,Math.ceil((tiles.length-2)/2)):Math.ceil(tiles.length/6);
+    const loss=duel?Math.max(1,Math.ceil((tiles.length-2)/2)):Math.ceil(tiles.length/(upper?4:6));
     for(let i=0;i<loss;i++) {
       const edge=shuffle(safe.filter(t=>safe.filter(o=>gap(t,o)===1).length<6),rng);
       edge.sort((a,b)=>priority(a)-priority(b));
