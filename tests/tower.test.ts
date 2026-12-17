@@ -31,3 +31,11 @@ it('상층 추락은 하층 이동이며 두 층의 모든 선수가 한 번씩�
 it('같은 시드로 두 층의 착지 위치와 결과를 재현한다',()=>{
   expect(tower(20,37)).toEqual(tower(20,37));
 });
+it('참가 인원에 맞춰 상층 발판을 배치하고 첫 라운드에서 선수가 겹치지 않는다',()=>{
+  const sizes=[7,10,10,13,13,16,16,19,19,19,24,24,24,29,29,29,34,34,34];
+  sizes.forEach((size,i)=>{
+    const first=tower(i+2,18).rounds[0];
+    expect(first.tiles.length).toBe(size);
+    expect(new Set(first.moves.map(m=>m.at)).size).toBe(i+2);
+  });
+});

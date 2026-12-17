@@ -350,3 +350,4 @@
 @keyframes sv-coronate{0%{transform:translateY(-85px) rotate(-15deg);opacity:0}72%{transform:translateY(7px)}100%{transform:none;opacity:1}}
 @keyframes sv-paper{0%{transform:translate(0,-40px)}45%{transform:translate(-67px,418px) rotate(350deg) rotateX(480deg)}100%{transform:translate(35px,1070px) rotate(750deg) rotateX(900deg)}}
 @media(prefers-reduced-motion:reduce){.sv-confetti{display:none}}
+.sv header .sv-rate{min-width:114px;color:#ffe281;border-color:#e2a74e;font-variant-numeric:tabular-nums}

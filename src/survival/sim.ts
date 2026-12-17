@@ -20,10 +20,24 @@ function shuffle<T>(arr:T[], rng:Rng) {
 }
 
 // Remove edge tiles without ever splitting the playable island.
-function connected(tiles:Tile[]) {
-  const reached=new Set([tiles[0]]);
-  for(const a of reached) for(const b of tiles) if(gap(a,b)===1) reached.add(b);
-  return reached.size===tiles.length;
+export function upperSize(n:number){
+  return n===2?7:n<=4?10:n<=6?13:n<=8?16:n<=11?19:n<=14?24:n<=17?29:34;
+}
+
+// Keep the centre full and distribute partial outer rings around all six sides.
+function compact(tiles:Tile[],size:number){
+  const inner=tiles.filter(t=>gap(t,origin)<(size<=19?2:3));
+  const angle=(t:Tile)=>Math.atan2(t.r*.866,t.q+t.r/2);
+  const ring=tiles.filter(t=>gap(t,origin)===(size<=19?2:3)).sort((a,b)=>angle(a)-angle(b));
+  const extra=size-inner.length;
+  return inner.concat(Array.from({length:extra},(_,i)=>ring[Math.floor(i*ring.length/extra)]));
+}
+function connectedAfter(tiles:Tile[],removed:Tile,neighbors:Map<Tile,Tile[]>){
+  const remaining=new Set(tiles);
+  remaining.delete(removed);
+  const reached=new Set([remaining.values().next().value!]);
+  for(const a of reached) for(const b of neighbors.get(a)!) if(remaining.has(b)) reached.add(b);
+  return reached.size===remaining.size;
 }
 export type Round={tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName|'상층 붕괴'; duel:boolean; item?:Use; trick?:Trick};
 export function tournament(count:number,seed:number,start?:{players:Player[];tiles:Tile[];prior?:Round[]},upper=false) {
@@ -34,8 +48,10 @@ export function tournament(count:number,seed:number,start?:{players:Player[];til
   for(let r=-radius;r<=radius;r++) for(let q=-radius;q<=radius;q++) {
     if(gap({q,r},origin)<=radius) tiles.push({q,r});
   }
+  if(upper&&count>2) tiles=compact(tiles,upperSize(count));
   let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
   if(start){tiles=start.tiles;players=start.players;}
+  const neighbors=new Map(tiles.map(t=>[t,tiles.filter(o=>gap(t,o)===1)]));
   const rounds:Round[]=[];
   const eliminated:{id:number;round:number}[]=[];
   const loot=new Rng(seed^0x53415645);
@@ -90,9 +106,13 @@ export function tournament(count:number,seed:number,start?:{players:Player[];til
     let safe=[...tiles];
     const loss=duel?Math.max(1,Math.ceil((tiles.length-2)/2)):Math.ceil(tiles.length/(upper?4:6));
     for(let i=0;i<loss;i++) {
-      const edge=shuffle(safe.filter(t=>safe.filter(o=>gap(t,o)===1).length<6),rng);
+      const remaining=new Set(safe);
+      const edge=shuffle(safe.filter(t=>{
+        const adj=neighbors.get(t)!;
+        return adj.length<6||adj.some(o=>!remaining.has(o));
+      }),rng);
       edge.sort((a,b)=>priority(a)-priority(b));
-      const target=edge.find(t=>connected(safe.filter(o=>o!==t)))!;
+      const target=edge.find(t=>connectedAfter(safe,t,neighbors))!;
       danger.push(target);
       safe=safe.filter(t=>t!==target);
     }

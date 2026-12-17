@@ -1,3 +1,4 @@
+import {speeds,timeline} from './timeline';
 import { useEffect,useMemo,useRef,useState,type CSSProperties } from 'react';
 import { CHAR_BY_ID } from '../game/characters';
 import { assetUrl } from '../game/images';
@@ -20,8 +21,6 @@ function Medal({kind}:{kind:Item}){
 
 type Props={entries:Entry[];seed:number;home:()=>void;edit:()=>void;replay:()=>void;settings:()=>void;soundOpen:boolean};
 const trickNames={swap:'두 명 자리 교환',vortex:'세 명 소용돌이 이동',ufo:'UFO로 빈 발판 이동'};
-type Phase='rise'|'standoff'|'prank'|'count'|'duel'|'warn'|'jump'|'fall'|'win';
-type Frame={phase:Phase;index:number;ms:number;label?:string};
 const xy=(t:Tile)=>({x:176*(t.q+t.r/2),y:110*t.r});
 const tileKey=(t:Tile)=>t.q+','+t.r;
 const art=(name:string)=>new URL(assetUrl('survival/'+name+'.webp'),document.baseURI).href;
@@ -37,25 +36,13 @@ function dropTile(m:Move,r:Round){
   return m.out&&m.via?r.danger.reduce((best,t)=>gap(hit,t)<gap(hit,best)?t:best):m.to;
 }
 export default function Survival({entries,seed,home,edit,replay,settings,soundOpen}:Props){
-  const defs=entries.map(e=>isGuest(e.id)?{...animal(e.id),name:e.name,portrait:e.photo}:CHAR_BY_ID[e.id]);
+  const defs=useMemo(()=>entries.map(e=>isGuest(e.id)?{...animal(e.id),name:e.name,portrait:e.photo}:CHAR_BY_ID[e.id]),[entries]);
   const {rounds,winner,eliminated}=useMemo(()=>tower(entries.length,seed),[entries.length,seed]);
-  const frames=useMemo(()=>{
-    const f:Frame[]=['3','2','1'].map(label=>({phase:'count',label,index:0,ms:820}));
-    rounds.forEach((r,index)=>{
-      if(r.basement&&index>0&&(rounds[index-1].basement?.moves.length||rounds[index-1].arrivals.length)) f.push({phase:'rise',index,ms:850});
-      if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2900});
-      if(r.trick) f.push({phase:'prank',index,ms:2350});
-      const crown=r.duel&&r.tiles.length===2;
-      if(crown) f.push({phase:'standoff',index,ms:1650});
-      f.push({phase:'warn',index,ms:crown?1850:1450},
-        {phase:'jump',index,ms:crown?1850:760},
-        {phase:'fall',index,ms:r.basement&&(r.arrivals.length||r.basement.moves.length)?2700:crown?2350:r.moves.some(m=>m.out)?1850:1150});
-    });
-    f.push({phase:'win',index:rounds.length-1,ms:0});
-    return f;
-  },[rounds]);
+  const frames=useMemo(()=>timeline(rounds),[rounds]);
   const [step,setStep]=useState(0);
-  const [fast,setFast]=useState(false);
+  const [rate,setRate]=useState(0);
+  const [finalRate,setFinalRate]=useState(0);
+  const root=useRef<HTMLElement>(null);
   const [paused,setPaused]=useState(false);
   const [copied,setCopied]=useState('');
   const {phase,index,ms,label}=frames[step];
@@ -66,7 +53,19 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const finalists=final?[...round.moves].sort((a,b)=>a.id-b.id):[];
   const ended=phase==='win',fall=phase==='fall',jump=phase==='jump';
   const stopped=paused||soundOpen;
-  const speed=fast?2:1;
+  const speed=speeds[final?finalRate:rate];
+  const advanceRate=()=>{
+    const next=((final?finalRate:rate)+1)%speeds.length;
+    const animations=root.current?.getAnimations({subtree:true})??[];
+    const scale=speed/speeds[next];
+    for(const anim of animations){
+      if(anim.playState!=='finished'&&typeof anim.currentTime==='number'&&anim instanceof CSSAnimation&&
+         !['sv-ember','sv-furnace','sv-heat','sv-ready'].includes(anim.animationName)){
+        anim.currentTime*=scale;
+      }
+    }
+    (final?setFinalRate:setRate)(next);
+  };
   const clock=useRef({step:0,remaining:ms});
   const sounded=useRef(-1);
   useEffect(()=>{
@@ -108,6 +107,8 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const alive=entries.length-exits.length;
   const lower=round.basement;
   const descending=fall&&!!lower&&!!(round.arrivals.length||lower.moves.length);
+  const upperBounds=useMemo(()=>bounds(round,crown?2.55:final?2.05:1.65),[round,crown,final]);
+  const lowerBounds=useMemo(()=>lower?bounds(lower,1.65):undefined,[lower]);
   const upstairs=new Set(lower?round.moves.filter(m=>!fall||!m.out).map(m=>m.id):[]);
   const lost=(lower??round).moves.filter(m=>m.out);
   const rank=(n:number)=>entries.length-eliminated.filter(e=>e.round<=n).length+1;
@@ -169,7 +170,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     return '마지막까지 남은 한 명이 우승합니다';
   }
   function board(round:Round,transfer:boolean){
-    const {cx,cy,zoom}=bounds(round,crown?2.55:final?2.05:1.65);
+    const {cx,cy,zoom}=round===lower?lowerBounds!:upperBounds;
     const boardContacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
     return (
         <div className="sv-world" data-event={round.event} style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
@@ -229,14 +230,14 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     }catch{setCopied('복사 권한을 확인해 주세요');}
   }
   const actions=<><button className="btn primary" onClick={replay}>다시 하기</button><button className="btn" onClick={edit}>참가자 변경</button><button className="btn ghost" onClick={home}>메인</button></>;
-  return <main className={'sv '+phase+(!lower&&!ended?' underground':'')+(final?' finale':'')+(crown?' crown-round':'')+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
+  return <main ref={root} className={'sv '+phase+(!lower&&!ended?' underground':'')+(final?' finale':'')+(crown?' crown-round':'')+(stopped?' stopped':'')} style={{'--speed':speed,'--arena':`url("${art('colosseum')}")`,'--rock':`url("${art('basalt')}")`} as CSSProperties}>
     <div aria-hidden="true" className="sv-embers">{Array.from({length:24},(_,i)=><i key={i} style={{left:(i*43%100)+'%',animationDelay:-i*.41+'s',animationDuration:3+i%5+'s'}}/>)}</div>
     <header>
       <h1>최후의 생존자</h1>
       <strong>{ended?'최종 결과':crown?'왕관 쟁탈전':round.duel?'최후의 두 명':'라운드 '+(index+1)+' / '+rounds.length}</strong>
       {!ended&&!final&&<div className="sv-levels"><b className={lower&&!descending?'watch':''}>상층 {upstairs.size}</b><b className={!lower||descending?'watch':''}>하층 {alive-upstairs.size}</b></div>}
       <div className="sv-meter"><div style={{width:100*(index+Number(fall||ended))/rounds.length+'%'}}/></div>
-      {!ended&&<><button aria-pressed={fast} onClick={()=>setFast(!fast)}>{speed}배속</button>
+      {!ended&&<><button className="sv-rate" title="1 → 1.5 → 2 → 3배속 · 결승 시작 시 1배속" onClick={advanceRate}>{speed}배속</button>
       <button onClick={()=>setPaused(!paused)}>{paused?'계속하기':'일시정지'}</button></>}
       <button onClick={settings}>사운드 설정</button><button onClick={home}>나가기</button>
     </header>
@@ -250,10 +251,10 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
         </div>}
         {lower?<div className={'sv-lift'+(descending?' down':phase==='rise'?' up':'')}>
           <div className="sv-floor upper">{board(round,true)}</div>
-          <div className="sv-floor lower" data-event={lower.event}>{board(lower,false)}</div>
+          <div className="sv-floor lower" data-event={lower.event}>{(descending||phase==='rise')&&board(lower,false)}</div>
           {descending&&round.arrivals.map(({id,at})=>{
             const from=xy(dropTile(round.moves.find(m=>m.id===id)!,round)),to=xy(at);
-            const a=bounds(round,1.65),b=bounds(lower,1.65);
+            const a=upperBounds,b=lowerBounds!;
             return <div className="sv-unit sv-diver" key={id} style={{
               '--ax':(from.x-a.cx)*a.zoom+'px','--ay':(from.y-a.cy)*a.zoom+'px',
               '--bx':(to.x-b.cx)*b.zoom+'px','--by':(to.y-b.cy)*b.zoom+980+'px',

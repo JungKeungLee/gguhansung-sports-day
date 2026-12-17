@@ -1,5 +1,5 @@
 import {Rng} from '../game/rng';
-import {gap,tournament,type Move,type Player,type Round,type Tile} from './sim';
+import {gap,tournament,upperSize,type Move,type Player,type Round,type Tile} from './sim';
 
 export type TowerRound=Round & {basement?:Round; arrivals:Player[]};
 
@@ -15,14 +15,16 @@ export function tower(count:number,seed:number){
   const rng=new Rng(seed^0x48454c4c);
   const rounds:TowerRound[]=[];
   const eliminated:{id:number;round:number}[]=[];
-  let tiles=island(count<=4?7:count<=11?13:Math.max(19,count));
+
   let below:Player[]=[];
   const upper=tournament(count,seed,undefined,true).rounds;
+  const reserve=upper.map(r=>r.moves.reduce((n,m)=>n+Number(m.out),0));
+  for(let i=reserve.length-2;i>=0;i--) reserve[i]=Math.max(reserve[i],reserve[i+1]);
+  let tiles=island(Math.max(7,Math.round(upperSize(count)*.53),reserve[0]+2));
   for(const [index,top] of upper.entries()){
     const falling=top.moves.filter(m=>m.out);
     // Preserve capacity for incoming waves. Residents compete for the rest.
-    const reserve=Math.max(...upper.slice(index).map(r=>r.moves.filter(m=>m.out).length));
-    const size=Math.max(reserve+2,4,
+    const size=Math.max(reserve[index]+2,4,
       tiles.length-(below.length?Math.ceil(tiles.length/5):0));
     const safe=tiles.slice(0,size);
     const danger=tiles.slice(size);
