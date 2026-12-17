@@ -8,7 +8,8 @@ const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 const MEDAL = ['🥇', '🥈', '🥉'];
 
 /** 핀볼 경기 결과: 우승 공, 1~3등 시상대, 전체 순위(스크롤), 결과 복사, 다시 하기·참가자 재설정·메인 */
-export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome }: {
+export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay, onSetup, onHome }: {
+  onReroll: (id: string) => void; onUndo: (() => void) | null;
   records: BallRecord[]; mode: WinMode; mapId: MapId; onReplay: () => void; onSetup: () => void; onHome: () => void;
 }) {
   const ranking = useMemo(() => rankBalls(records, mode), [records, mode]);
@@ -93,7 +94,14 @@ export function PinballResult({ records, mode, mapId, onReplay, onSetup, onHome 
           </table>
           </div>
         </section>
-      <footer className="pbr-btns">
+      <footer className="pbr-btns" style={{gap:10}}>
+        <div style={{display:'flex',gap:8}}>
+          <button className="btn primary" style={{flex:1}} disabled={!ranking.winner || records.length <= 1}
+            onClick={() => ranking.winner && onReroll(ranking.winner.id)}>
+            {records.length > 1 ? '우승 공 1개 차감 · 리롤' : '남은 공 1개'}
+          </button>
+          {onUndo && <button className="btn" onClick={onUndo}>리롤 되돌리기</button>}
+        </div>
         <button className="btn primary big" onClick={onCopy}>📋 전체 순위 복사</button>
         <button className="btn big" onClick={onReplay}>🔁 다시 하기</button>
         <button className="btn ghost big" onClick={onSetup}>✏️ 참가자 재설정</button>

@@ -10,6 +10,7 @@ import { HomeScreen } from './HomeScreen';
 import { SoundPanel } from './SoundPanel';
 import type { MemberPick } from '../pinball/memberEntries';
 import { type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
+import { captureSources, removeBall, adjustCollected, type Sources } from '../pinball/reroll';
 import { restoreSoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
@@ -34,8 +35,8 @@ type Screen =
   | { kind: 'ladder' }
   | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
-  | { kind: 'pinball'; balls: BallSpec[]; mode: WinMode; mapId: MapId; key: number; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
-  | { kind: 'pbResult'; balls: BallSpec[]; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'pinball'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; key: number; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'pbResult'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
   | { kind: 'survivalSelect' }
   | { kind: 'survival'; seed: number }
   | { kind: 'select' }
@@ -72,6 +73,7 @@ export function App() {
     setSoopSlot(node);
     if (node) setShowSoopPanel(true);
   }, []);
+  const [pbUndo, setPbUndo] = useState<(() => void) | null>(null);
   const [pbMode, setPbMode] = useState<WinMode>('first');
   const [pbPicks, setPbPicks] = useState<MemberPick>({});
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
@@ -93,6 +95,29 @@ export function App() {
     setRaceGuests(lineup.filter(isGuest));
     setScreen({ kind: 'race', lineup, seed: seedFromUrl() ?? randomSeed(), key: Date.now() });
   };
+
+  function rerollPinball(id: string) {
+    if (screen.kind !== 'pbResult' || screen.balls.length <= 1) return;
+    const change = removeBall(screen.sources, id, pbPicks, pbText, soopEntries);
+    if (!change) {
+      window.alert('수집 목록이 변경됐어요. 참가자를 다시 확인해 주세요.');
+      return;
+    }
+    setPbUndo(() => () => {
+      setSoopEntries(current => adjustCollected(current, change.source, 1));
+      setPbPicks(pbPicks);
+      setPbText(pbText);
+      setScreen(screen);
+      setPbUndo(null);
+    });
+    const updated = adjustCollected(soopEntries, change.source, -1);
+    setSoopEntries(current => current === soopEntries ? updated : adjustCollected(current, change.source, -1));
+    setPbPicks(change.picks);
+    setPbText(change.text);
+    setScreen({kind:'pinball', balls:screen.balls.filter(ball => ball.id !== id),
+      mode:screen.mode, mapId:screen.mapId, key:Date.now(), sources:change.sources,
+      collectedAtStart:screen.collectedAtStart === soopEntries.participants ? updated.participants : screen.collectedAtStart});
+  }
 
   const soopInput = { soopEntries, setSoopEntries, onSoopSlot: connectSoopSlot, onManualCount: setManualCount };
   const loading = <div className="draw-loading" role="status">화면 준비 중…</div>;
@@ -116,17 +141,21 @@ export function App() {
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
           <PinballSetup {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
-            onStart={(balls) => setScreen({ kind: 'pinball', balls, mode: pbMode, mapId: pbMap, key: Date.now(), collectedAtStart: soopEntries.participants })} />
+            onStart={(balls) => {
+              setPbUndo(null);
+              setScreen({ kind: 'pinball', balls, sources:captureSources(balls, pbPicks, soopEntries, pbText),
+                mode: pbMode, mapId: pbMap, key: Date.now(), collectedAtStart: soopEntries.participants });
+            }} />
         )}
         {screen.kind === 'pinball' && (
-          <PinballScreen key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
-            onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, records, collectedAtStart: screen.collectedAtStart })} />
+          <PinballScreen onUndo={pbUndo} key={screen.key} stageScale={scale} balls={screen.balls} mode={screen.mode} mapId={screen.mapId} onHome={() => setScreen({ kind: 'home' })} onSettings={() => setSoundOpen(true)}
+            onDone={(records) => setScreen({ kind: 'pbResult', balls: screen.balls, sources:screen.sources, mode: screen.mode, mapId: screen.mapId, records, collectedAtStart: screen.collectedAtStart })} />
         )}
         {screen.kind === 'pbResult' && (
-          <PinballResult records={screen.records} mode={screen.mode} mapId={screen.mapId}
-            onReplay={() => setScreen(screen.collectedAtStart !== soopEntries.participants ? { kind: 'pbSetup' } : {
-              kind: 'pinball', balls: screen.balls, mode: screen.mode, mapId: screen.mapId, key: Date.now(), collectedAtStart: screen.collectedAtStart,
-            })}
+          <PinballResult onReroll={rerollPinball} onUndo={pbUndo} records={screen.records} mode={screen.mode} mapId={screen.mapId}
+            onReplay={() => { setPbUndo(null); setScreen(screen.collectedAtStart !== soopEntries.participants ? { kind: 'pbSetup' } : {
+              kind: 'pinball', balls: screen.balls, sources:screen.sources, mode: screen.mode, mapId: screen.mapId, key: Date.now(), collectedAtStart: screen.collectedAtStart,
+            }); }}
             onSetup={() => setScreen({ kind: 'pbSetup' })} onHome={() => setScreen({ kind: 'home' })} />
         )}
         {screen.kind === 'survivalSelect' && <SelectScreen survival initial={[]} survivalEntries={survivors} theme={theme} onTheme={()=>{}}

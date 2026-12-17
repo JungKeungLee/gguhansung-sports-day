@@ -6,7 +6,7 @@ export interface DrawEntry {
   label: string;
 }
 export interface DrawStage {
-  setRoster: (characters: DrawEntry[]) => void;
+  setRoster: (characters: DrawEntry[], revealed?: number) => void;
   play: (id: string) => void;
   openReady?: () => void;
   dispose: () => void;

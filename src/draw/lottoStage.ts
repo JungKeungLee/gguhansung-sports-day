@@ -73,11 +73,19 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
     rack(shown).forEach((p,i)=>place(balls[i],p.x,p.y));
   }
 
+  function appendMarker(number: number) {
+    const marker = document.createElement('span');
+    marker.textContent = String(number);
+    if (tray.childElementCount >= 6) tray.firstElementChild?.remove();
+    tray.append(marker);
+  }
+
   return {
-    setRoster(entries) {
+    setRoster(entries, revealed = 0) {
       clear();
-      opened = 0;
+      opened = revealed;
       tray.replaceChildren();
+      for (let i = Math.max(1, revealed - 5); i <= revealed; i++) appendMarker(i);
       remaining.clear();
       entries.forEach(({ id }) => remaining.add(id));
       refresh();
@@ -124,10 +132,7 @@ export function createLottoStage(host: HTMLElement, onReveal: () => void,
         ball.addEventListener('click', () => {
           if (ball.disabled || token !== ball) return;
           clear();
-          const marker = document.createElement('span');
-          marker.textContent = String(++opened);
-          if (tray.childElementCount >= 6) tray.firstElementChild?.remove();
-          tray.append(marker);
+          appendMarker(++opened);
           onReveal();
         }, { once: true });
       }, reduced.matches?220:1320);

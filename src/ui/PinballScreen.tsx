@@ -14,7 +14,8 @@ import { useSoundSettings } from './SoundPanel';
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`;
 
 /** 핀볼 경기 화면: 출발 / 재시작 / 메인 복귀, 도착 기록 표시 */
-export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettings, onDone }: {
+export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, onSettings, onDone }: {
+  onUndo: (() => void) | null;
   balls: BallSpec[]; mode: WinMode; mapId: MapId; stageScale: number; onHome: () => void; onSettings: () => void; onDone: (records: BallRecord[]) => void;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -137,6 +138,13 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
     const arena = new Image();
     arena.src = assetUrl('ceremony/arena.webp');
   };
+  const started = useRef(false);
+  useEffect(() => {
+    if (onUndo && board.length && !started.current) {
+      started.current = true;
+      start();
+    }
+  }, [onUndo, board.length]);
   const candidate = phase === 'ready' || tick.t === 0 ? undefined : board[0];
   const winner = candidate?.finishOrder && (mode === 'first' || phase === 'done');
   const watched = watch && board.find(b => b.id === watch);
@@ -185,6 +193,7 @@ export function PinballScreen({ balls, mode, mapId, stageScale, onHome, onSettin
             ))}
           </div>
           <button className="btn small" onClick={onSettings}>⚙️ 설정{muted ? ' 🔇' : ''}</button>
+          {onUndo && <button className="btn small" onClick={onUndo}>리롤 되돌리기</button>}
           <button className="btn small ghost" onClick={onHome}>메인</button>
         </div>
       </header>
