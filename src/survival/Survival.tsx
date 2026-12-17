@@ -70,7 +70,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const message=fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
     jump ? contacts.size ? '자리 쟁탈! 발판을 지켜라!' : '안전한 발판으로 점프!' :
-    phase==='warn' ? round.event+'　·　빨간 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
+    phase==='warn' ? round.event+'　·　위험 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
   async function copy(){
     try{
       await navigator.clipboard.writeText(roster.map(({id,exit})=>(exit?rank(exit.round):1)+'위 '+defs[id].name).join('\n'));
@@ -92,12 +92,13 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
       {!ended && <>
         <div className="sv-world" style={{transform:`scale(${zoom}) translate(${-cx}px,${-cy}px)`}}>
           {round.tiles.map(t=>{
-            const hot=round.danger.includes(t)&&phase!=='count'&&phase!=='duel';
-            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
-              <i/><b/>{hot&&<><span aria-hidden="true">!</span><u/></>}
+            const order=round.danger.indexOf(t);
+            const hot=order>=0&&phase!=='count'&&phase!=='duel';
+            return <div key={tileKey(t)} className={'sv-tile'+(hot?' hot':'')} style={{left:xy(t).x,top:xy(t).y,zIndex:10+t.r,'--order':order,'--flip-x':t.q%2?-1:1,'--flip-y':t.r%2?-1:1} as CSSProperties}>
+              <i/><b/>{hot&&<><span aria-hidden="true">!</span><u aria-hidden="true">{round.event==='꾸로의 장난'&&<img src={assetUrl('characters/kkuro.webp')} alt=""/>}{round.event==='연쇄 붕괴'&&order+1}</u></>}
             </div>;
           })}
-          {fall && round.danger.map(t=><div key={'shards'+tileKey(t)} className="sv-break" aria-hidden="true" style={{left:xy(t).x,top:xy(t).y}}>
+          {fall && round.danger.map(t=><div key={'shards'+tileKey(t)} className="sv-break" aria-hidden="true" style={{left:xy(t).x,top:xy(t).y,'--order':round.danger.indexOf(t)} as CSSProperties}>
             {[0,1,2,3,4,5].map(n=>{
               const angle=n*Math.PI/3+t.q;
               return <i key={n} style={{'--x':Math.cos(angle)*96+'px','--y':Math.sin(angle)*58+'px'} as CSSProperties}/>;

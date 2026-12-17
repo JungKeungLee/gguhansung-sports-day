@@ -4,6 +4,9 @@ export type Tile = { q:number; r:number };
 export type Player = { id:number; at:Tile };
 export type Move = Player & { to:Tile; out:boolean; bump:boolean; via?:Tile };
 export const gap = (a:Tile,b:Tile) => Math.max(Math.abs(a.q-b.q), Math.abs(a.r-b.r), Math.abs(a.q+a.r-b.q-b.r));
+export const disasters=['운석 낙하','토네이도','용암 해일','번개','얼음 발판','연쇄 붕괴','꾸로의 장난'] as const;
+type Disaster=typeof disasters[number];
+type EventName=Disaster|'왕관 쟁탈전';
 const origin = {q:0,r:0};
 
 function shuffle<T>(arr:T[], rng:Rng) {
@@ -29,19 +32,37 @@ export function tournament(count:number,seed:number) {
     if(gap({q,r},origin)<=radius) tiles.push({q,r});
   }
   let players=shuffle([...tiles],rng).slice(0,count).map((at,id)=>({id,at}));
-  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:string; duel:boolean}[]=[];
+  const rounds: {tiles:Tile[]; danger:Tile[]; moves:Move[]; event:EventName; duel:boolean}[]=[];
   const eliminated:{id:number;round:number}[]=[];
+  let bag:Disaster[]=[];
   while(players.length>1) {
     const duel=players.length===2;
-    const event=tiles.length===2?'왕관 쟁탈전':rng.pick(['용암 분출','균열 확산','돌풍']);
+    if(!bag.length){
+      bag=shuffle([...disasters],rng);
+      if(bag[0]===rounds.at(-1)?.event) bag.push(bag.shift()!);
+    }
+    const event=tiles.length===2?'왕관 쟁탈전':bag.shift()!;
     const danger:Tile[]=[];
     const side=rng.pick(tiles);
+    const axis=rng.int(3), sign=rng.pick([-1,1]);
+    const row=(t:Tile)=>sign*(axis===0?t.r:axis===1?t.q:-t.q-t.r);
+    // Prefer a pattern, but always leave the surviving island connected.
+    function priority(t:Tile){
+      switch(event){
+        case '토네이도': return gap(t,side);
+        case '용암 해일': return row(t);
+        case '번개': return Math.abs(row(t)-row(side));
+        case '얼음 발판': return -gap(t,origin);
+        case '연쇄 붕괴': return gap(t,danger.at(-1)??side);
+        case '꾸로의 장난': return danger.length?-gap(t,danger.at(-1)!):0;
+        default: return 0; // Scattered meteor strikes
+      }
+    }
     let safe=[...tiles];
     const loss=Math.ceil(tiles.length/6);
     for(let i=0;i<loss;i++) {
       const edge=shuffle(safe.filter(t=>safe.filter(o=>gap(t,o)===1).length<6),rng);
-      if(event==='돌풍') edge.sort((a,b)=>gap(a,side)-gap(b,side));
-      if(event==='균열 확산'&&i) edge.sort((a,b)=>gap(a,danger[i-1])-gap(b,danger[i-1]));
+      edge.sort((a,b)=>priority(a)-priority(b));
       const target=edge.find(t=>connected(safe.filter(o=>o!==t)))!;
       danger.push(target);
       safe=safe.filter(t=>t!==target);

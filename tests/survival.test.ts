@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {tournament} from '../src/survival/sim';
+import {disasters,tournament} from '../src/survival/sim';
 it('같은 시드는 같은 이동과 탈락을 만든다',()=>{
   expect(tournament(11,42)).toEqual(tournament(11,42));
   for(const n of [1,21,2.5]) expect(()=>tournament(n,5)).toThrow();
@@ -43,4 +43,13 @@ it('충돌은 먼저 다른 선수가 차지한 발판에서만 발생한다',()
     }
   }
   expect(outcomes.size).toBe(2);
+});
+it('매 7회 재난이 모두 등장하고 연속 중복 없이 마지막 두 칸은 왕관 쟁탈전이다',()=>{
+  for(let seed=0;seed<40;seed++){
+    const {rounds}=tournament(20,seed);
+    expect(rounds.at(-1)?.event).toBe('왕관 쟁탈전');
+    const events=rounds.slice(0,-1).map(r=>r.event);
+    expect(new Set(events.slice(0,7))).toEqual(new Set(disasters));
+    expect(events.every((e,i)=>e!==events[i-1])).toBe(true);
+  }
 });
