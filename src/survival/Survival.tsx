@@ -33,7 +33,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     rounds.forEach((r,index)=>{
       if(r.duel&&!rounds[index-1]?.duel) f.push({phase:'duel',index,ms:2200});
       if(r.trick) f.push({phase:'prank',index,ms:2350});
-      f.push({phase:'warn',index,ms:1450},{phase:'jump',index,ms:760},{phase:'fall',index,ms:1150});
+      f.push({phase:'warn',index,ms:1450},{phase:'jump',index,ms:760},{phase:'fall',index,ms:r.moves.some(m=>m.out)?1850:1150});
     });
     f.push({phase:'win',index:rounds.length-1,ms:0});
     return f;
@@ -82,9 +82,38 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
   const item=phase==='warn'||jump||fall?round.item:undefined;
   const contacts=new Map(round.moves.filter(m=>m.via).map(m=>[m.via!,m]));
   const trick=phase==='prank'?round.trick:undefined;
-  const message=trick ? trick.targets.map(p=>defs[p.id].name).join(trick.kind==='swap'?' ↔ ':' · ')+'　|　'+trickNames[trick.kind] : fall ? lost.length>3 ? lost.length+'명 탈락　·　'+alive+'명 생존' : lost.length ? lost.map(m=>defs[m.id].name).join(' · ')+' 탈락' : '전원 생존!' :
-    jump ? contacts.size ? '자리 쟁탈! 발판을 지켜라!' : '안전한 발판으로 점프!' :
-    phase==='warn' ? round.event+'　·　위험 발판 '+round.danger.length+'개가 무너집니다' : '마지막까지 남은 한 명이 우승합니다';
+  // Keep the latest elimination visible through the next warning, even at 2x.
+  const lastExit=exits.at(-1)?.round;
+  const recent=lastExit?rounds[lastExit-1].moves.filter(m=>m.out):[];
+  const shortName=(id:number)=>{
+    const letters=Array.from(defs[id].name);
+    return letters.length>10?letters.slice(0,10).join('')+'…':defs[id].name;
+  };
+  const threatened=round.moves.filter(m=>round.danger.includes(m.at));
+  const recovered=round.moves.find(m=>m.via&&!m.out);
+  const rescue=item&&(item.kind==='부활'||item.kind==='보호막');
+  const lead=lost.length===1?shortName(lost[0].id):lost.length+'명';
+  function commentary(){
+    if(trick) return trick.targets.map(p=>shortName(p.id)).join(trick.kind==='swap'?' ↔ ':' · ')+'　|　'+trickNames[trick.kind];
+    if(fall){
+      if(alive===1) return shortName(winner)+' 우승! 마지막까지 버텼습니다!';
+      if(alive===2&&!round.duel) return lead+' 탈락! 이제 두 명만 남았습니다!';
+      if(lost.length) return lead+' 탈락!　'+alive+'명 생존';
+      if(rescue) return shortName(item.owner)+' '+item.kind+' 성공! 전원 생존!';
+      if(recovered) return shortName(recovered.id)+', 밀려났지만 착지 성공! 전원 생존!';
+      return '이번 라운드는 전원 생존!　'+alive+'명이 다음 라운드로!';
+    }
+    if(jump){
+      if(item) return shortName(item.owner)+'의 '+item.kind+'!　'+(item.owner!==item.target?shortName(item.target)+' 대상 · ':'')+icons[item.kind][2];
+      if(contacts.size) return shortName([...contacts.values()][0].id)+', 발판을 두고 충돌!';
+      return round.duel?'마지막 한 자리를 차지할 선수는?':'안전한 발판으로 점프!';
+    }
+    if(phase==='warn'){
+      const risk=threatened.length===1?shortName(threatened[0].id)+' 위기!':threatened.length?threatened.length+'명 위기!':'';
+      return round.event+'　·　발판 '+round.danger.length+'개 붕괴 예고　'+risk;
+    }
+    return '마지막까지 남은 한 명이 우승합니다';
+  }
   async function copy(){
     try{
       await navigator.clipboard.writeText(roster.map(({id,exit})=>(exit?rank(exit.round):1)+'위 '+defs[id].name).join('\n'));
@@ -159,7 +188,16 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
           <Medal kind={item.kind}/><div><strong>{item.kind}</strong> · {icons[item.kind][2]}
           <span>{defs[item.owner].name}{item.target!==item.owner?' → '+defs[item.target].name:''}</span></div>
         </div>}
-        <div className="sv-call" role="status" key={step}>{message}</div>
+        {lastExit&&phase!=='duel'&&<div className="sv-report" key={lastExit}>
+          <section>{lastExit}R 탈락 {recent.length}명 <strong>{recent.length>1?'공동 ':''}{rank(lastExit)}위</strong></section>
+          {recent.slice(0,2).map(m=><div key={m.id}>
+            <Avatar def={defs[m.id]} size={38} art="profile"/>
+            <b title={defs[m.id].name}>{defs[m.id].name}</b>
+            <small>{m.via?'자리 쟁탈 실패':rounds[lastExit-1].danger.includes(m.at)?'발판 붕괴':'착지 실패'}</small>
+          </div>)}
+          {recent.length>2&&<small>외 {recent.length-2}명 · 생존 현황에서 확인</small>}
+        </div>}
+        <div className="sv-call" role="status" aria-atomic="true"><b>{fall&&lost.length?'결과':'중계'}</b>{commentary()}</div>
         {(label||phase==='duel'||paused)&&<div className="sv-banner">{paused?'일시정지':label||<><small>최후의 두 명</small><div className="sv-vs">
               {round.moves.map(({id})=><div key={id}><Avatar def={defs[id]} size={226} art="profile"/><strong>{defs[id].name}</strong></div>)}
               <em>VS</em>
@@ -176,7 +214,7 @@ export default function Survival({entries,seed,home,edit,replay,settings,soundOp
     </section>
     <aside>
       <h2>{ended?'최종 순위':'생존 현황'} <b>{ended?entries.length+'명':alive+' / '+entries.length}</b></h2>
-      <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?'gone':item?.owner===id?'powered':''}>
+      <div className="sv-list">{roster.map(({id,exit})=><div key={id} className={exit?(!ended&&exit.round===lastExit?'gone fresh':'gone'):item?.owner===id?'powered':''}>
         <Avatar def={defs[id]} size={38} art="profile"/>
         <strong title={defs[id].name}>{defs[id].name}</strong>
         <small>{exit?(ended?rank(exit.round)+'위':exit.round+'R 탈락'):ended?'우승':item?.owner===id?item.kind:'생존'}</small>
