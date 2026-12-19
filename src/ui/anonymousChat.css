@@ -92,3 +92,11 @@
 .ggu-anon-chat .toast {background:#6c2c43;color:#fff1d9;border:1px solid #d3a270}
 .ggu-anon-chat button:focus-visible,.ggu-anon-chat input:focus-visible,.ggu-anon-chat textarea:focus-visible,.ggu-anon-chat select:focus-visible {outline-color:#ffd166}
 @media(max-width:700px){.ggu-anon-chat .sidebar{background:linear-gradient(150deg,#2d1221f0,#210d1afc)}.ggu-anon-chat .chat-title h1{font-size:17px}.ggu-anon-chat .chat-actions .share{background:none}.ggu-anon-chat .brand{padding-bottom:10px}.ggu-anon-chat .room-row{padding:12px}.ggu-anon-chat .mobile-back{display:grid}}
+
+
+.ggu-anon-chat .chat-marker{display:flex;align-items:center;gap:12px;margin:18px 0 22px;color:#ffe3aa;font-size:12px;font-weight:800;min-width:0}
+.ggu-anon-chat .chat-marker::before,.ggu-anon-chat .chat-marker::after{content:"";height:2px;flex:1;background:#f4c575;border-radius:2px;box-shadow:0 0 7px #eeb46155}
+.ggu-anon-chat .chat-marker span{white-space:nowrap;background:#492438;border:1px solid #dca86c;border-radius:999px;padding:5px 11px}
+.ggu-anon-chat .marker-toolbar{display:flex;justify-content:flex-end;max-width:1000px;margin:0 auto 9px}
+.ggu-anon-chat .marker-button{min-height:36px;padding:7px 12px;border-color:#d4a66d;color:#ffe4b2;background:#4b2538;font-weight:800}
+.ggu-anon-chat .marker-button:not(:disabled):hover{background:#6a3248}
