@@ -109,3 +109,28 @@
 .ggu-anon-chat .mode-option:nth-child(3){grid-column:1/-1}
 .ggu-anon-chat .marker-toolbar{gap:8px;flex-wrap:wrap}
 .ggu-anon-chat .nickname-button{margin-right:auto;min-height:36px}
+
+
+.ggu-anon-chat .theme-editor{gap:10px}
+.ggu-anon-chat .theme-editor>b{font-size:15px;font-weight:800}
+.ggu-anon-chat .theme-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.ggu-anon-chat .theme-preset{display:flex;align-items:center;gap:6px;padding:9px 6px;border:1px solid currentColor;border-radius:9px;min-width:0;font-size:12px;color:inherit;opacity:.8}
+.ggu-anon-chat .theme-preset.selected{opacity:1;box-shadow:inset 0 0 0 1px currentColor;font-weight:800}
+.ggu-anon-chat .theme-preset>span:first-child{width:18px;height:18px;flex-shrink:0;border:1px solid #999;border-radius:5px}
+.ggu-anon-chat .theme-colors{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.ggu-anon-chat .modal-form .theme-colors input[type=color]{padding:3px;height:42px;cursor:pointer}
+.ggu-anon-chat .modal-form .theme-size{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px}
+.ggu-anon-chat .modal-form .theme-size input[type=range]{grid-column:1/-1;width:100%;padding:0;height:26px;accent-color:#dca96e}
+.ggu-anon-chat .theme-preview{padding:12px;border-radius:12px;min-width:0;background:#170c1b;border:1px solid #8b71856b;overflow:hidden}
+.ggu-anon-chat .theme-preview-label{font-size:12px;font-weight:700;display:block;margin-bottom:10px}
+.ggu-anon-chat .theme-preview .message{margin:0 0 9px}
+.ggu-anon-chat .theme-preview .message:last-child{margin-bottom:0}
+.ggu-anon-chat .theme-preview .msg-inner{max-width:100%}
+.ggu-anon-chat .theme-buttons{display:grid;grid-template-columns:1fr 1.6fr;gap:8px}
+.ggu-anon-chat .room-bg-custom .chat-scroll,.ggu-anon-chat .theme-preview.room-bg-custom{background:var(--chat-room-bg);color:var(--chat-room-fg)}
+.ggu-anon-chat .room-bg-custom .sender,.ggu-anon-chat .room-bg-custom .message-meta,.ggu-anon-chat .room-bg-custom .message-menu>.icon-button,.ggu-anon-chat .room-bg-custom .chat-empty,.ggu-anon-chat .room-bg-custom .chat-empty h2,.ggu-anon-chat .room-bg-custom .chat-empty p{color:var(--chat-room-fg)}
+.ggu-anon-chat .room-bubble-custom .bubble{background:var(--chat-bubble-bg);color:var(--chat-bubble-fg);border-color:var(--chat-bubble-fg);box-shadow:none}
+.ggu-anon-chat .room-font-custom .bubble,.ggu-anon-chat .room-font-custom .composer textarea{font-size:var(--chat-font-size)}
+.ggu-anon-chat .room-font-custom .sender{font-size:var(--chat-sender-size)}
+.ggu-anon-chat .room-font-custom .composer textarea{max-height:140px}
+@media(max-width:420px){.ggu-anon-chat .theme-presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
