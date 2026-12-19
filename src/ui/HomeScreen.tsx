@@ -7,6 +7,7 @@ import { Avatar } from './Avatar';
 export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, onSettings }: { onSurvival: () => void; onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
     <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#26000a22,#36001033 45%,#18000c88),url("${assetUrl("lobby/5.webp")}")`}}>
+      <a href="?chat=1" target="_blank" rel="noopener" className="btn small home-chat" style={{position:"absolute",left:32,top:28,textDecoration:"none",border:"2px solid #ffd166",background:"linear-gradient(180deg,#b83e61,#7d1d3c)",color:"#fff7d6"}}>💬 익명 채팅</a>
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
       <header className="home-header">
         <div className="home-badge">✦　GGUHANSUNG SPORTS DAY　✦</div>
@@ -68,3 +69,4 @@ export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, 
     </div>
   );
 }
+
