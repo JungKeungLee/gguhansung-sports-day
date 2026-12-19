@@ -107,3 +107,5 @@
 .ggu-anon-chat .room-lifetime{font-size:12px;line-height:1.65;color:#ccabb7;padding:10px 6px}
 .ggu-anon-chat .mode-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
 .ggu-anon-chat .mode-option:nth-child(3){grid-column:1/-1}
+.ggu-anon-chat .marker-toolbar{gap:8px;flex-wrap:wrap}
+.ggu-anon-chat .nickname-button{margin-right:auto;min-height:36px}
