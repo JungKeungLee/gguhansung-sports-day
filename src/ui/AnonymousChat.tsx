@@ -42,7 +42,10 @@ export default function AnonymousChat(){
  const listRef=useRef<HTMLDivElement>(null),bottomRef=useRef(true),activeRef=useRef<string|null>(null),fetchSerial=useRef(0),toastTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
  const note=useCallback((s:string)=>{setToast(s);if(toastTimer.current)clearTimeout(toastTimer.current);toastTimer.current=setTimeout(()=>setToast(""),3600)},[]);
  const getRoom=useCallback(async(id:string)=>{const d=await api<{room:Room}>("room",undefined,id);return d.room as Room},[]);
- const refresh=useCallback(async(id:string)=>{const serial=++fetchSerial.current;const d=await api<{room:Room;messages:Msg[]}>("chat",undefined,id);if(activeRef.current!==id||serial!==fetchSerial.current)return;setActive(d.room);setMessages(d.messages);setConnected(true);},[]);
+ const refresh=useCallback(async(id:string)=>{const serial=++fetchSerial.current;const d=await api<{room:Room;messages:Msg[]}>("chat",undefined,id);if(activeRef.current!==id||serial!==fetchSerial.current)return;const nextRoom=d.room as Room,nextMsgs=d.messages as Msg[];
+ setActive(prev=>prev&&prev.id===nextRoom.id&&prev.title===nextRoom.title&&prev.description===nextRoom.description&&prev.mode===nextRoom.mode&&prev.capacity===nextRoom.capacity&&prev.paused===nextRoom.paused&&prev.online===nextRoom.online&&prev.marker?.id===nextRoom.marker?.id&&prev.marker?.created===nextRoom.marker?.created?prev:nextRoom);
+ setMessages(prev=>prev.length===nextMsgs.length&&prev.every((m,i)=>m.id===nextMsgs[i].id&&m.body===nextMsgs[i].body&&m.label===nextMsgs[i].label&&m.created===nextMsgs[i].created)?prev:nextMsgs);
+ setConnected(true);},[]);
  const resetRoom=useCallback(()=>{activeRef.current=null;setCanMark(false);setActive(null);setMessages([]);setMobileChat(false);setAdmin(null);setMenu(null);setModal(null);window.history.replaceState(null,"","?chat=1")},[]);
  const activate=useCallback(async(r:Room)=>{const previous=activeRef.current;if(previous&&previous!==r.id)void api("leave",{room:previous}).catch(()=>{});activeRef.current=r.id;bottomRef.current=true;setActive(r);setMessages([]);setMobileChat(true);setDraft("");setAdmin(null);setCanMark(false);setMenu(null);setConnected(true);void api("admin",undefined,r.id).then(()=>{if(activeRef.current===r.id)setCanMark(true)}).catch(()=>{});window.history.replaceState(null,"",`?chat=1&room=${encodeURIComponent(r.id)}`);try{await refresh(r.id)}catch(e){note(err(e))}},[refresh,note]);
  const openRoom=useCallback(async(r:Room)=>{
@@ -69,7 +72,7 @@ export default function AnonymousChat(){
 
  const activeId=active?.id;
  useEffect(()=>{if(!activeId)return;let cancelled=false;let timer:ReturnType<typeof setTimeout>;
-   const tick=async()=>{if(cancelled)return;try{await refresh(activeId)}catch(e){if(!cancelled&&activeRef.current===activeId){if(e instanceof ApiError&&(e.status===404||e.status===403)){resetRoom();note(err(e));return}setConnected(false)}}finally{if(!cancelled&&activeRef.current===activeId)timer=setTimeout(tick,document.visibilityState==="visible"?2500:15000)}};
+   const tick=async()=>{if(cancelled)return;try{await refresh(activeId)}catch(e){if(!cancelled&&activeRef.current===activeId){if(e instanceof ApiError&&(e.status===404||e.status===403)){resetRoom();note(err(e));return}setConnected(false)}}finally{if(!cancelled&&activeRef.current===activeId)timer=setTimeout(tick,document.visibilityState==="visible"?2500:20000)}};
    timer=setTimeout(tick,2500);return()=>{cancelled=true;clearTimeout(timer)};
  },[activeId,refresh,resetRoom,note]);
  useEffect(()=>{if(bottomRef.current&&listRef.current)listRef.current.scrollTop=listRef.current.scrollHeight},[messages,activeId]);
