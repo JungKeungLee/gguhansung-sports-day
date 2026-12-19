@@ -925,3 +925,36 @@ input.ladder-player::placeholder { color: #d8b6c3; }
 .sv-select .char-card:hover .portrait img{transform:translateY(-50%) scale(1.04)}
 .sv-select .char-card .portrait{mask-image:none}
 .sv-select .char-card .char-name{margin:0}
+
+
+/* Seven lobby modes: 4+3 on the 1920×1080 stage, 2-column in portrait.
+   Existing game screens and card destinations are not changed. */
+.arena .anonymous-chat-card {--accent:#eab34e;text-decoration:none;cursor:pointer;transition:transform .15s,box-shadow .15s}
+.arena .anon-card-visual {position:absolute;inset:0 0 auto;height:64%;overflow:hidden;z-index:-1;background:radial-gradient(ellipse at 50% 20%,#f9ab4070,transparent 60%),linear-gradient(180deg,#43236a66,#280b2599),url('/lobby/5.webp') center/cover;mask-image:linear-gradient(black 73%,transparent)}
+.arena .anon-speech {position:absolute;display:grid;place-items:center;border-radius:30%;font-weight:900;line-height:1;box-shadow:0 12px 25px #18091ab5,inset 0 3px 6px #fff8,inset 0 -8px 12px #8f3c4b70;transform:rotate(-12deg)}
+.arena .anon-speech::after {content:"";position:absolute;width:24%;height:29%;bottom:-7%;left:18%;background:inherit;transform:skew(-25deg) rotate(18deg);border-radius:3px;z-index:-1}
+.arena .anon-speech.secondary {background:linear-gradient(140deg,#ffd677,#e5a13e,#b46939);color:#673a3a;width:32%;height:37%;left:54%;top:23%;transform:rotate(13deg);font-size:46px}
+.arena .anon-speech.main-speech {background:linear-gradient(145deg,#fff4c7,#ffc1cb 38%,#e95d96 75%,#9f326e);border:2px solid #ffe0a6;color:#7f3258;width:49%;height:46%;left:18%;top:8%;font-size:clamp(14px,2vw,26px);letter-spacing:4px;white-space:nowrap;text-shadow:0 2px 4px #ffe8eaaa}
+.arena .anonymous-chat-card:hover {transform:translateY(-5px)}
+@media (min-width:681px),(orientation:landscape) {
+  .home-screen.arena {padding:16px 80px 24px}
+  .arena .home-header .title-main {font-size:78px;line-height:1.15}
+  .arena .home-badge {font-size:17px;padding:4px 18px}
+  .arena .home-intro {font-size:22px;margin-top:5px}
+  .arena .home-parade {margin-top:8px;padding:4px 25px;gap:10px}
+  .arena .home-parade .avatar {width:111px!important;height:111px!important}
+  .arena .parade-runner span {font-size:17px;line-height:1.4}
+  .arena .home-cards {width:1520px;max-width:100%;margin-top:10px;gap:13px 18px;display:flex;flex-wrap:wrap;justify-content:center;align-content:flex-start}
+  .arena .home-cards .event-card {width:362px;height:336px;padding:11px 10px;gap:5px}
+  .arena .home-cards .cover {height:65%;object-fit:cover;object-position:50% 43%}
+  .arena .home-cards .ec-title {font-size:28px;line-height:1.2}
+  .arena .home-cards .ec-desc {font-size:17px;line-height:1.35;min-height:46px}
+  .arena .home-cards .ec-go {font-size:18px;padding:8px 0;margin-top:4px}
+  .arena .home-cards .ec-ribbon {font-size:16px;top:20px;right:-57px}
+}
+@media(max-width:680px) and (orientation:portrait) {
+  .arena .home-cards .anonymous-chat-card {grid-column:1/-1;min-height:170px;max-width:none}
+  .arena .anon-card-visual {height:72%;background-position:center 60%}
+  .arena .anon-speech.main-speech {font-size:16px;width:30%;left:27%}
+  .arena .anon-speech.secondary {width:20%;left:52%;font-size:30px}
+}

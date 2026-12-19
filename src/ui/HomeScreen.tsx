@@ -7,7 +7,6 @@ import { Avatar } from './Avatar';
 export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, onSettings }: { onSurvival: () => void; onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
     <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#26000a22,#36001033 45%,#18000c88),url("${assetUrl("lobby/5.webp")}")`}}>
-      <a href="?chat=1" target="_blank" rel="noopener" className="btn small home-chat" style={{position:"absolute",left:32,top:28,textDecoration:"none",border:"2px solid #ffd166",background:"linear-gradient(180deg,#b83e61,#7d1d3c)",color:"#fff7d6"}}>💬 익명 채팅</a>
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
       <header className="home-header">
         <div className="home-badge">✦　GGUHANSUNG SPORTS DAY　✦</div>
@@ -65,6 +64,12 @@ export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, 
           <div className="ec-desc">대포를 쏘아<br />당첨 공을 확인하세요.</div>
           <div className="ec-go">대포 추첨 ▶</div>
         </button>
+        <a href="?chat=1" target="_blank" rel="noopener" className="event-card anonymous-chat-card">
+          <div className="anon-card-visual" aria-hidden="true"><span className="anon-speech secondary">···</span><span className="anon-speech main-speech">● ● ●</span></div>
+          <div className="ec-title">랜덤 채팅</div>
+          <div className="ec-desc">프로필 없이 함께 대화해요.<br />초대 링크로 입장하는 익명 채팅</div>
+          <div className="ec-go">랜덤 채팅 입장 ▶</div>
+        </a>
       </div>
     </div>
   );

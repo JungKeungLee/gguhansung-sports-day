@@ -100,3 +100,8 @@
 .ggu-anon-chat .marker-toolbar{display:flex;justify-content:flex-end;max-width:1000px;margin:0 auto 9px}
 .ggu-anon-chat .marker-button{min-height:36px;padding:7px 12px;border-color:#d4a66d;color:#ffe4b2;background:#4b2538;font-weight:800}
 .ggu-anon-chat .marker-button:not(:disabled):hover{background:#6a3248}
+.ggu-anon-chat .invite-box{display:flex;flex-direction:column;gap:7px;margin-bottom:14px}
+.ggu-anon-chat .invite-box label{font-size:12px;font-weight:700;color:#f1d3a4}
+.ggu-anon-chat .invite-box input{width:100%;padding:10px 12px;font-size:13px;background:#21101f;min-width:0;border:1px solid #8b596e;border-radius:9px;color:#fff3e4}
+.ggu-anon-chat .invite-box .outline{align-self:stretch}
+.ggu-anon-chat .room-lifetime{font-size:12px;line-height:1.65;color:#ccabb7;padding:10px 6px}

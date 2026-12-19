@@ -1,7 +1,7 @@
 // Fixed-origin proxy for the existing SodamTalk chat store.
 // Only the anonymous chat cookie is forwarded, never game/site credentials.
 const upstream = 'https://sodam-talk.floweryjam1.chatgpt.site';
-const actions = new Set(['rooms', 'chat', 'admin']);
+const actions = new Set(['rooms', 'room', 'chat', 'admin']);
 const sessionPattern = /(?:^|;\s*)(sodam_session=[a-f0-9]{64})(?:;|$)/;
 const maxBody = 12000;
 export default async function handler(req, res) {
