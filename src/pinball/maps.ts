@@ -197,12 +197,25 @@ function buildBasic(api: MapApi): MapBuildResult {
     api.bumper(x, y, 20);
     zones.push({ x, y, r: 64 });
   }
-  // 경사로가 주인공이 되도록 핀은 넓게 다섯 구간으로 분산.
-  // 경사판·회전체·범퍼 옆에는 최소 공 지름 이상의 우회 공간을 둔다.
-  for (const y of [660, 1480, 2320, 2700, 3500]) {
-    pinField(api, y, y, { rects, zones });
+  // 기본 맵 전용 성긴 핀: 중앙 기준 84px 간격, 줄마다 반 칸씩 교차.
+  // 공 지름 26px보다 충분히 넓어 밀집 공의 충돌·정체를 줄인다.
+  // 다른 4개 맵의 pinField 간격(64px)은 그대로 유지한다.
+  const spacing = 84;
+  const rows = [660, 1480, 2320, 2700, 3500, 3980, 4100, 4220, 4340];
+  rows.forEach((y, row) => {
+    const offset = row % 2 ? spacing / 2 : 0;
+    const half = W / 2 - WALL - 46;
+    const first = W / 2 + Math.ceil((-half - offset) / spacing) * spacing + offset;
+    for (let x = first; x <= W / 2 + half; x += spacing) {
+      if (!inZones(zones, x, y) && !inRects(rects, x, y)) api.pin(x, y);
+    }
+  });
+  // 마지막 분산 구간의 벽 회전체는 기존 배치를 유지.
+  for (const y of [3980, 4220]) {
+    const left = WALL + WALL_ROTOR.inset;
+    api.wallRotor(left, y - 42, 1);
+    api.wallRotor(W - left, y - 42, -1);
   }
-  pinField(api, 3980, 4340, { step: 120, zones, deflect: true });
   return { speedCap: 16 };
 }
 

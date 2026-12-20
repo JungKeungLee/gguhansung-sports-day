@@ -192,6 +192,12 @@ describe('기본 핀볼 경사로 코스', () => {
     expect(plates.every(p => Math.abs(p.deg) >= 24 && Math.abs(p.deg) <= 32)).toBe(true);
     expect(rotors).toHaveLength(3);
     expect(bumpers).toHaveLength(5);
+    // 9개 줄의 핀 밀도 상한 및 최소 좌우 간격(다수 공 동시 통과).
+    expect(pins.length).toBeGreaterThan(45);
+    expect(pins.length).toBeLessThanOrEqual(72);
+    for (const p of pins) for (const q of pins) {
+      if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(84);
+    }
     expect(rotors.some(r => r.w < 0)).toBe(true);
     expect(rotors.some(r => r.w > 0)).toBe(true);
     // 점에서 회전한 경사판 면까지의 최단 거리
