@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '십자 풍차와 범퍼 사이로 튕겨 내려가는 코스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '굽이치는 경사로와 갈림길을 지나 결승까지 달리는 코스', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '순간이동 핀볼', icon: '🌌', desc: '포털에 빠진 공은 다른 곳으로 순간이동!', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -161,32 +161,49 @@ function shelf(api: MapApi, fromX: number, toX: number, yTop: number, deg: numbe
   return [Math.min(fromX, toX) - 30, Math.max(fromX, toX) + 30, yTop - 50, yTop + dy + 45];
 }
 
-// ───────────── 1. 기본 핀볼: 긴 경사판 없이 회전체와 핀으로 구성 ─────────────
+// ───────────── 1. 기본 핀볼: 경사로 중심의 마블 레이스 ─────────────
 function buildBasic(api: MapApi): MapBuildResult {
-  const { W } = api;
-  // 첫 구간과 마지막 구간에만 좌우 쌍을 두고 중간에는 범퍼를 배치한다.
-  const rotors = [
-    { x: W * 0.28, y: 760, len: 150, w: 1.2 },
-    { x: W * 0.72, y: 760, len: 150, w: -1.4 },
-    { x: W * 0.50, y: 1280, len: 180, w: 1.6 },
-    { x: W * 0.50, y: 2320, len: 180, w: -1.7 },
-    { x: W * 0.50, y: 3360, len: 180, w: 1.6 },
-    { x: W * 0.28, y: 3880, len: 160, w: -1.5 },
-    { x: W * 0.72, y: 3880, len: 160, w: 1.3 },
+  const { W, WALL } = api;
+  // 좌우에서 이어지는 넓은 경사로. 한쪽만 막거나 가운데를 두 갈래로 나눠
+  // 공이 여러 개 나란히 이동할 수 있게 하고, 막다른 구간은 만들지 않는다.
+  const rects: Rect[] = [
+    // 출발한 공이 가운데로 모인 다음 좌우로 방향을 바꾸는 구간
+    shelf(api, WALL, W * 0.36, 460, 24),
+    shelf(api, W - WALL, W * 0.64, 460, -24),
+    shelf(api, WALL, W * 0.61, 820, 24),
+    shelf(api, W - WALL, W * 0.39, 1200, -24),
+    // 중앙 산등성이에서 두 갈래로 분산, 아래에서 재합류
+    shelf(api, W / 2, W * 0.23, 2100, -32),
+    shelf(api, W / 2, W * 0.77, 2100, 32),
+    shelf(api, WALL, W * 0.33, 2460, 27),
+    shelf(api, W - WALL, W * 0.67, 2460, -27),
+    // 마지막 두 번의 방향 전환
+    shelf(api, W - WALL, W * 0.38, 2850, -24),
+    shelf(api, WALL, W * 0.62, 3250, 24),
   ];
-  rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.w, 2, 12));
-  // 회전 반경 밖에 공 지름과 핀 반경 이상 여유. 핀 줄은 기존보다 성기게.
-  const zones = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 42 }));
+  const rotors = [
+    { x: W * 0.27, y: 1660, len: 176, omega: 1.35 },
+    { x: W * 0.73, y: 1660, len: 176, omega: -1.35 },
+    { x: W / 2, y: 3700, len: 200, omega: 1.45 },
+  ];
+  rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.omega, 2, 12));
+  const zones: Zone[] = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 54 }));
   const bumpers = [
-    { x: W * 0.5, y: 1720 }, { x: W * 0.32, y: 1840 }, { x: W * 0.68, y: 1840 },
-    { x: W * 0.36, y: 2840 }, { x: W * 0.64, y: 2840 },
+    { x: W * 0.5, y: 1840 },
+    { x: W * 0.28, y: 1930 }, { x: W * 0.72, y: 1930 },
+    { x: W * 0.24, y: 3830 }, { x: W * 0.76, y: 3830 },
   ];
   for (const { x, y } of bumpers) {
     api.bumper(x, y, 20);
     zones.push({ x, y, r: 64 });
   }
-  pinField(api, 400, 4360, { step: 100, zones, deflect: true });
-  return {};
+  // 경사로가 주인공이 되도록 핀은 넓게 다섯 구간으로 분산.
+  // 경사판·회전체·범퍼 옆에는 최소 공 지름 이상의 우회 공간을 둔다.
+  for (const y of [660, 1480, 2320, 2700, 3500]) {
+    pinField(api, y, y, { rects, zones });
+  }
+  pinField(api, 3980, 4340, { step: 120, zones, deflect: true });
+  return { speedCap: 16 };
 }
 
 // ───────────── 2. 미로 핀볼 ─────────────

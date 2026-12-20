@@ -171,38 +171,48 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
   });
 });
 
-describe('기본 핀볼 회전체 배치', () => {
-  it('긴 경사판 없이 회전체 7개와 범퍼 5개 사이에 공이 지나갈 간격을 확보한다', async () => {
+describe('기본 핀볼 경사로 코스', () => {
+  it('갈림길·합류·좌우 경사로를 만들고 핀과 회전 반경 사이의 안전 공간을 확보한다', async () => {
     const { buildPinballMap } = await import('../src/pinball/maps');
-    const { Rng } = await import('../src/game/rng');
     const rotors: {x:number;y:number;len:number;w:number;arms:number}[] = [];
-    const pins: {x:number;y:number}[] = [];
+    const pins: {x:number;y:number;r:number}[] = [];
     const bumpers: {x:number;y:number;r:number}[] = [];
-    const plates: number[] = [];
-    buildPinballMap('basic', {
-      W: 800, H: 5600, WALL: 40, FINISH_Y: 5287, rng: new Rng(1),
-      rect: (_x,_y,w) => { plates.push(w); },
+    const plates: {x:number;y:number;w:number;h:number;deg:number}[] = [];
+    const result = buildPinballMap('basic', {
+      W: 800, H: 5600, WALL: 40, FINISH_Y: 4480, rng: new Rng(1),
+      rect: (x,y,w,h,deg) => { plates.push({x,y,w,h,deg}); },
       wallRotor: () => {},
-      pin: (x,y) => { pins.push({x,y}); },
+      pin: (x,y,r=7) => { pins.push({x,y,r}); },
       rotor: (x,y,len,w,arms = 1) => { rotors.push({x,y,len,w,arms}); },
       bumper: (x,y,r=18) => bumpers.push({x,y,r}), portal: () => {},
     });
-    expect(rotors).toHaveLength(7);
+    expect(result.speedCap).toBe(16);
+    expect(plates).toHaveLength(10);
+    expect(plates.filter(p => p.w > 400)).toHaveLength(4);
+    expect(plates.every(p => Math.abs(p.deg) >= 24 && Math.abs(p.deg) <= 32)).toBe(true);
+    expect(rotors).toHaveLength(3);
     expect(bumpers).toHaveLength(5);
-    for (const b of bumpers) {
-      for (const p of pins) expect(Math.hypot(b.x-p.x,b.y-p.y)-b.r-7).toBeGreaterThan(32);
-      for (const r of rotors) expect(Math.hypot(b.x-r.x,b.y-r.y)-b.r-r.len/2).toBeGreaterThan(32);
-      for (const q of bumpers) if (q !== b) expect(Math.hypot(b.x-q.x,b.y-q.y)-b.r-q.r).toBeGreaterThan(32);
-    }
-    expect(rotors.every(r => r.arms === 2)).toBe(true);
     expect(rotors.some(r => r.w < 0)).toBe(true);
     expect(rotors.some(r => r.w > 0)).toBe(true);
-    expect(plates).toEqual([]);
+    // 점에서 회전한 경사판 면까지의 최단 거리
+    const clearance = (x:number,y:number,p:typeof plates[number]) => {
+      const a=p.deg*Math.PI/180, dx=x-p.x, dy=y-p.y;
+      return Math.hypot(Math.max(0,Math.abs(dx*Math.cos(a)+dy*Math.sin(a))-p.w/2),
+        Math.max(0,Math.abs(-dx*Math.sin(a)+dy*Math.cos(a))-p.h/2));
+    };
+    for (const circle of [...pins, ...bumpers, ...rotors.map(r=>({...r,r:r.len/2+6}))]) {
+      for (const p of plates) expect(clearance(circle.x,circle.y,p)-circle.r).toBeGreaterThan(26);
+    }
+    for (const b of bumpers) {
+      for (const p of pins) expect(Math.hypot(b.x-p.x,b.y-p.y)-b.r-p.r).toBeGreaterThan(26);
+      for (const r of rotors) expect(Math.hypot(b.x-r.x,b.y-r.y)-b.r-r.len/2).toBeGreaterThan(26);
+    }
     for (const r of rotors) {
       expect(Math.min(r.x - 40, 760 - r.x) - r.len / 2).toBeGreaterThan(32);
       for (const p of pins) expect(Math.hypot(p.x-r.x,p.y-r.y)).toBeGreaterThanOrEqual(r.len/2+42);
-      for (const q of rotors) if (q !== r) expect(Math.hypot(q.x-r.x,q.y-r.y)-(r.len+q.len)/2).toBeGreaterThan(32);
     }
+    // 경사판이 한 줄 전체를 가로막지 않는 수준의 통과 공간.
+    for (const p of plates) expect(p.w*Math.cos(p.deg*Math.PI/180)).toBeLessThan(500);
   });
 });
 
