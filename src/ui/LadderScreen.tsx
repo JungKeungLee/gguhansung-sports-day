@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../game/characters';
-import { assetUrl } from '../game/images';
+import { assetUrl, imageUrl, isFlipped } from '../game/images';
 import { sfx } from './sound';
 import './ladder.css';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
@@ -23,9 +23,14 @@ const twistLabels: Record<LadderTwist, string> = {
   redirect: '반전! 가로줄이 옆으로 이동했어요.',
 };
 
-function portrait(index: number) {
-  const member = CHARACTERS[index];
-  return assetUrl(member ? 'portraits/' + member.id + '.webp' : 'characters/guest' + index + '_run.webp');
+type Runner = (typeof CHARACTERS)[number];
+
+function pickRunner(pool: Runner[], previous: Runner | null) {
+  if (!pool.length) pool.push(...CHARACTERS);
+  const candidates = pool.length > 1 ? pool.filter(member => member !== previous) : pool;
+  const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+  pool.splice(pool.indexOf(chosen), 1);
+  return chosen;
 }
 
 const demos = [
@@ -61,18 +66,31 @@ function ModePreview({ wild }: { wild: boolean }) {
 }
 
 // Draw the trail and its numbered marker from the same distance on every frame.
-function RouteMotion({ route, player, duration }: { route: string; player: number; duration: number }) {
+function RouteMotion({ route, player, runner, duration }: { runner: Runner; route: string; player: number; duration: number }) {
+  const sprite = useRef<SVGGElement>(null);
+  const size = runner.id === 'yuntami' ? 134 : runner.id === 'manjo' ? 94 : 84;
   const trail = useRef<SVGPathElement>(null);
   const marker = useRef<SVGGElement>(null);
   useEffect(() => {
     const line = trail.current!;
     const head = marker.current!;
+    const body = sprite.current!;
+    const flip = isFlipped(runner.id, 'run') ? -1 : 1;
+    let direction = player % 2 ? -1 : 1;
+    let lastX = line.getPointAtLength(0).x;
     const length = line.getTotalLength();
     const start = performance.now();
     let frame: number;
     function update(now: number) {
       const t = Math.min(1, Math.max(0, (now - start) / duration));
       const point = line.getPointAtLength(t * length);
+      if (point.x !== lastX) direction = Math.sign(point.x - lastX);
+      lastX = point.x;
+      const stride = (now - start) / 35;
+      const lift = Math.abs(Math.sin(stride)) * 6;
+      const y = Math.max(46 - point.y, Math.min(-14, BOARD_HEIGHT - 42 - point.y)) - lift;
+      const x = Math.max(44 - point.x, Math.min(0, BOARD_WIDTH - 44 - point.x));
+      body.setAttribute('transform', `translate(${x} ${y}) scale(${flip * direction} 1) rotate(${3 * Math.sin(stride)})`);
       line.style.strokeDashoffset = String(1 - t);
       head.setAttribute('transform', `translate(${point.x} ${point.y})`);
       head.style.visibility = 'visible';
@@ -80,19 +98,26 @@ function RouteMotion({ route, player, duration }: { route: string; player: numbe
     }
     update(start);
     return () => cancelAnimationFrame(frame);
-  }, [route, duration]);
+  }, [route, duration, runner, player]);
   return <svg className="ld-motion" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
     <path ref={trail} className="ld-live-line" d={route} pathLength={1} strokeDasharray="1" strokeDashoffset="1" />
     <g ref={marker} visibility="hidden">
-      <circle r="25" fill="#ffb02e55" />
-      <circle r="18" fill="#321127" stroke="#fff6ab" strokeWidth="4" />
-      <text textAnchor="middle" y="7" fill="white" fontSize="20" fontWeight="900">{player+1}</text>
-      <image href={portrait(player)} x="19" y="-36" width="46" height="64" preserveAspectRatio="xMidYMid meet" />
+      <g ref={sprite}>
+        <image href={imageUrl(runner.id, 'run')!} x={-size/2} y={-size/2} width={size} height={size}
+          preserveAspectRatio="xMidYMid meet" />
+      </g>
+      <circle r="6" fill="#fff" stroke="#ffac26" strokeWidth="3" />
+      <g transform={`translate(${player < 6 ? 40 : -40} 7)`}>
+        <circle r="16" fill="#321127" stroke="#fff6ab" strokeWidth="3" />
+        <text textAnchor="middle" y="6" fill="white" fontSize="18" fontWeight="900">{player+1}</text>
+      </g>
     </g>
   </svg>;
 }
 
 export function LadderScreen({ onHome }: { onHome: () => void }) {
+  const runnerPool = useRef<Runner[]>([]);
+  const [runner, setRunner] = useState<Runner | null>(null);
   const [count, setCount] = useState(4);
   const [names, setNames] = useState(emptyDraft);
   const [results, setResults] = useState(emptyDraft);
@@ -198,6 +223,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
 
   function selectPlayer(index: number) {
     if (moving || curtain === 'lifting' || (twistMode && visited.includes(index))) return;
+    if (showMotion) setRunner(pickRunner(runnerPool.current, runner));
     setActive(index);
     setSegment('whole');
     const next = visited.includes(index) ? visited : [...visited, index];
@@ -333,7 +359,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             {visited.map(index => <path key={index} d={savedLine(index)} stroke={colors[index]}
               opacity={moving ? 0.22 : 1} />)}
           </svg>}
-          {motionPath && active !== null && <RouteMotion key={segment} route={motionPath} player={active}
+          {motionPath && active !== null && runner && <RouteMotion key={segment} route={motionPath} player={active} runner={runner}
             duration={segment === 'whole' ? TRACE_MS : twistDuration} />}
 
         </div>
@@ -352,9 +378,10 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           })}
         </div>
         <p className="ladder-status" aria-live="polite">
+          {moving && active !== null && runner && <b style={{color:'#ffde80'}}>{active+1}번 · {runner.name} 달리는 중　</b>}
           {twist && moving
             ? '초록색은 새로 생긴 길, 붉은 점선은 사라진 길이에요.'
-            : revealed
+            : moving ? '' : revealed
             ? path && active !== null && !moving
               ? `${names[active].trim() || defaultName(active)} → ${resultLabel(path.end)}`
               : completed && twistMode ? '모든 참가자가 도착했어요. 전체 결과를 다시 볼 수 있어요.' : twistMode ? '참가자를 한 명씩 선택하세요.' : `전체 결과 ${count}개 공개`
