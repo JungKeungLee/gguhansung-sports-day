@@ -20,7 +20,7 @@ describe('사다리타기', () => {
       for (let seed = 0; seed < 8; seed++) {
         const rungs = makeLadder(count, seed);
         expect(rungs.every(left => left >= 0 && left < count - 1)).toBe(true);
-        expect(rungs.length).toBeGreaterThanOrEqual(count <= 3 ? 18 : 3 * (count - 1));
+        expect(rungs.length).toBeGreaterThanOrEqual(count === 2 ? 5 : count === 3 ? 18 : 3 * (count - 1));
         expect(new Set(rungs).size).toBe(count - 1);
         const resolved = Array.from({ length: count }, (_, start) => walkLadder(start, rungs).end);
         expect([...resolved].sort((a, b) => a - b)).toEqual(Array.from({ length: count }, (_, i) => i));
@@ -50,7 +50,9 @@ describe('사다리타기', () => {
         for (let i = 0; i < count; i++) {
           const start = (seed + i) % count;
           const next = changeLadder(rungs, midpoint, count, start, seed + i, [...completed.keys()]).rungs;
-          expect(next).not.toEqual(rungs);
+          const edits = next.filter((value,row) => value !== rungs[row]).length;
+          expect([2,3]).toContain(edits);
+          if (count === 2) expect([5,6]).toContain(next.filter(x => x !== null).length);
           expect(next.slice(0, midpoint)).toEqual(rungs.slice(0, midpoint));
           const end = walkLadder(start, next).end;
           expect([...completed.values()]).not.toContain(end);
@@ -62,4 +64,21 @@ describe('사다리타기', () => {
       }
     }
   });
+});
+
+it('두 명일 때 모든 스킬이 5~6개 줄만 남기며 첫 도착 결과를 보호한다', () => {
+  for (const skill of ['rise','fall','scatter'] as const) {
+    for (let seed = 0; seed < 50; seed++) {
+      const first = seed % 2;
+      expect([5,6]).toContain(makeLadder(2,seed).length);
+      const original = makeTwistLadder(2,seed);
+      const half = original.length / 2;
+      const a = changeLadder(original,half,2,first,seed,[],skill).rungs;
+      const b = changeLadder(a,half,2,1-first,seed,[first],skill).rungs;
+      expect(a.filter((v,i)=>v!==original[i])).toHaveLength(3);
+      expect(b.filter((v,i)=>v!==a[i])).toHaveLength(2);
+      expect(walkLadder(first,a).end).not.toBe(walkLadder(first,original).end);
+      expect(walkLadder(first,a).end).toBe(walkLadder(first,b).end);
+    }
+  }
 });

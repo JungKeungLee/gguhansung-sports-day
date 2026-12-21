@@ -57,3 +57,10 @@
 .ladder-summary th i {display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:10px}
 @media(max-height:760px){.ladder-summary :is(th,td){padding-block:4px;font-size:16px}}
 .ld-stage .ladder-result {height:82px;align-content:center}
+.ld-stage .ld-burst {position:relative;display:inline-flex;align-items:center;gap:12px}
+.ld-stage .ld-burst img {position:absolute;right:calc(100% + 8px);width:74px;height:74px;object-fit:contain;filter:drop-shadow(0 0 7px #ffb933)}
+.ld-stage .ld-burst b {background:#ffe096;color:#4d1026;padding:1px 10px;border-radius:14px;font-size:18px;text-shadow:none}
+@media(prefers-reduced-motion:no-preference){
+  .ld-skill-row {animation:ld-skill-hit .6s ease-out backwards}
+  @keyframes ld-skill-hit {from{opacity:0}35%{filter:brightness(2)}to{opacity:1}}
+}
