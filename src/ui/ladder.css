@@ -48,7 +48,7 @@
 .ld-mini .ld-before {stroke:#ff7d80;opacity:0}
 .ld-stage .ladder-board .ld-added {stroke:#52ffbc;stroke-width:6;filter:drop-shadow(0 0 4px #3f9)}
 .ld-stage .ladder-board .ld-removed {stroke:#ff5967;stroke-width:5;stroke-dasharray:8 6}
-.ld-motion .ladder-trace {fill:none;stroke:#ffe887;stroke-width:5;filter:drop-shadow(0 0 5px orange)}
+.ld-motion .ld-live-line {fill:none;stroke:#fff4a3;stroke-width:7;stroke-linecap:round;stroke-linejoin:round}
 @keyframes ld-fade {0%,40% {opacity:1}48%,100% {opacity:0}}
 .ld-history {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:none;stroke-width:3;stroke-linejoin:round}
 .ld-stage .ladder-labels button {border-top-width:5px}

@@ -12,6 +12,7 @@ const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
 const TRACE_MS = 3200;
 const TWIST_TRACE_MS = 1900;
+const DUEL_SEGMENT_MS = 4000;
 const CURTAIN_MS = 650;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
@@ -59,12 +60,46 @@ function ModePreview({ wild }: { wild: boolean }) {
   </span>;
 }
 
+// Draw the trail and its numbered marker from the same distance on every frame.
+function RouteMotion({ route, player, duration }: { route: string; player: number; duration: number }) {
+  const trail = useRef<SVGPathElement>(null);
+  const marker = useRef<SVGGElement>(null);
+  useEffect(() => {
+    const line = trail.current!;
+    const head = marker.current!;
+    const length = line.getTotalLength();
+    const start = performance.now();
+    let frame: number;
+    function update(now: number) {
+      const t = Math.min(1, Math.max(0, (now - start) / duration));
+      const point = line.getPointAtLength(t * length);
+      line.style.strokeDashoffset = String(1 - t);
+      head.setAttribute('transform', `translate(${point.x} ${point.y})`);
+      head.style.visibility = 'visible';
+      if (t < 1) frame = requestAnimationFrame(update);
+    }
+    update(start);
+    return () => cancelAnimationFrame(frame);
+  }, [route, duration]);
+  return <svg className="ld-motion" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
+    <path ref={trail} className="ld-live-line" d={route} pathLength={1} strokeDasharray="1" strokeDashoffset="1" />
+    <g ref={marker} visibility="hidden">
+      <circle r="25" fill="#ffb02e55" />
+      <circle r="18" fill="#321127" stroke="#fff6ab" strokeWidth="4" />
+      <text textAnchor="middle" y="7" fill="white" fontSize="20" fontWeight="900">{player+1}</text>
+      <image href={portrait(player)} x="19" y="-36" width="46" height="64" preserveAspectRatio="xMidYMid meet" />
+    </g>
+  </svg>;
+}
+
 export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [count, setCount] = useState(4);
   const [names, setNames] = useState(emptyDraft);
   const [results, setResults] = useState(emptyDraft);
   const [rungs, setRungs] = useState<(number | null)[] | null>(null);
   const [twistMode, setTwistMode] = useState(false);
+  const [showMotion, setShowMotion] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const twistDuration = count === 2 ? DUEL_SEGMENT_MS : TWIST_TRACE_MS;
   const [twist, setTwist] = useState<LadderTwist | null>(null);
   const [previous, setPrevious] = useState<(number | null)[]>([]);
   const [segment, setSegment] = useState<'whole' | 'upper' | 'lower'>('whole');
@@ -173,7 +208,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       sfx.finish();
       if (curtain === 'closed' && next.length === count) openCurtain();
     };
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reduced = !showMotion;
     if (twistMode && rungs) {
       setTwist(null);
       const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited);
@@ -197,8 +232,8 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         timer.current = setTimeout(() => {
           setSegment('whole');
           finish();
-        }, TWIST_TRACE_MS);
-      }, TWIST_TRACE_MS);
+        }, twistDuration);
+      }, twistDuration);
       return;
     }
     if (reduced) {
@@ -257,7 +292,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           disabled={rungs !== null || count >= MAX_LADDER_ENTRIES} onClick={() => setCount(count + 1)}>+</button>
       </div>
 
-      <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-trace-time': (segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms', '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
+      <section className="ladder-round" style={{ '--ladder-columns': count, '--ladder-curtain-time': CURTAIN_MS + 'ms' } as CSSProperties} aria-label="사다리 게임">
         <div className="ladder-labels">
           {columns.map((name, index) => {
             const label = name.trim() || defaultName(index);
@@ -285,17 +320,8 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
                 {next != null && <path className="ld-added" d={line(next)}/>}
               </g>;
             })}
-            {moving && active !== null && segment === 'whole' && path && (
-              <path className={`ladder-trace${moving ? ' moving' : ''}`} key={active} pathLength={1}
-                d={tracePath(active, 0, BOARD_HEIGHT, path.turns)} />
-            )}
-            {active !== null && upper && (
-              <path className={`ladder-trace${segment === 'upper' ? ' moving' : ''}`} pathLength={1}
-                d={tracePath(active, 0, middleY, upper.turns)} />
-            )}
-            {upper && lower && (
-              <path className="ladder-trace moving" pathLength={1}
-                d={tracePath(upper.end, middleY, BOARD_HEIGHT, lower.turns)} />
+            {active !== null && upper && lower && (
+              <path className="ladder-trace" d={tracePath(active, 0, middleY, upper.turns)} />
             )}
           </svg>
           {!revealed && (
@@ -305,15 +331,10 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           )}
           {visited.length > 0 && <svg aria-hidden="true" className="ld-history" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none">
             {visited.map(index => <path key={index} d={savedLine(index)} stroke={colors[index]}
-              opacity={moving ? 0.42 : 1} />)}
+              opacity={moving ? 0.22 : 1} />)}
           </svg>}
-          {motionPath && active !== null && <svg key={segment} className="ld-motion" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
-            {!revealed && <path className="ladder-trace moving" d={motionPath} pathLength={1}/>}
-            <g>
-              <image href={portrait(active)} x="-23" y="-32" width="46" height="64" preserveAspectRatio="none"/>
-              <animateMotion dur={(segment === 'whole' ? TRACE_MS : TWIST_TRACE_MS) + 'ms'} path={motionPath} fill="freeze"/>
-            </g>
-          </svg>}
+          {motionPath && active !== null && <RouteMotion key={segment} route={motionPath} player={active}
+            duration={segment === 'whole' ? TRACE_MS : twistDuration} />}
 
         </div>
 
@@ -342,7 +363,11 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       </section>
 
       <footer className="ladder-footer">
-        <button type="button" className="btn ghost" onClick={onHome}>← 메인</button>
+        <div>
+          <button type="button" className="btn ghost" onClick={onHome}>← 메인</button>
+          <button type="button" className="btn ghost" aria-pressed={showMotion} disabled={moving}
+            onClick={() => setShowMotion(value => !value)}>경로 애니메이션 {showMotion ? '켜짐' : '꺼짐'}</button>
+        </div>
         {rungs ? (
           <div>
             <button type="button" className="btn ghost" onClick={edit}>등록 수정</button>
