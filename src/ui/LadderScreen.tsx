@@ -123,7 +123,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const [results, setResults] = useState(emptyDraft);
   const [rungs, setRungs] = useState<(number | null)[] | null>(null);
   const [twistMode, setTwistMode] = useState(false);
-  const [showMotion, setShowMotion] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const twistDuration = count === 2 ? DUEL_SEGMENT_MS : TWIST_TRACE_MS;
   const [twist, setTwist] = useState<LadderTwist | null>(null);
   const [previous, setPrevious] = useState<(number | null)[]>([]);
@@ -223,7 +222,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
 
   function selectPlayer(index: number) {
     if (moving || curtain === 'lifting' || (twistMode && visited.includes(index))) return;
-    if (showMotion) setRunner(pickRunner(runnerPool.current, runner));
+    setRunner(pickRunner(runnerPool.current, runner));
     setActive(index);
     setSegment('whole');
     const next = visited.includes(index) ? visited : [...visited, index];
@@ -234,7 +233,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       sfx.finish();
       if (curtain === 'closed' && next.length === count) openCurtain();
     };
-    const reduced = !showMotion;
     if (twistMode && rungs) {
       setTwist(null);
       const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited);
@@ -245,11 +243,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         sfx.skill();
         setRungs(changed);
       };
-      if (reduced) {
-        apply();
-        finish();
-        return;
-      }
       setMoving(true);
       setSegment('upper');
       timer.current = setTimeout(() => {
@@ -260,10 +253,6 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           finish();
         }, twistDuration);
       }, twistDuration);
-      return;
-    }
-    if (reduced) {
-      finish();
       return;
     }
     setMoving(true);
@@ -390,11 +379,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
       </section>
 
       <footer className="ladder-footer">
-        <div>
-          <button type="button" className="btn ghost" onClick={onHome}>← 메인</button>
-          <button type="button" className="btn ghost" aria-pressed={showMotion} disabled={moving}
-            onClick={() => setShowMotion(value => !value)}>경로 애니메이션 {showMotion ? '켜짐' : '꺼짐'}</button>
-        </div>
+        <button type="button" className="btn ghost" onClick={onHome}>← 메인</button>
         {rungs ? (
           <div>
             <button type="button" className="btn ghost" onClick={edit}>등록 수정</button>
