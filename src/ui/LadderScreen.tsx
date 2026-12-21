@@ -14,6 +14,8 @@ const TRACE_MS = 6400;
 const TWIST_TRACE_MS = 3800;
 const DUEL_SEGMENT_MS = 8000;
 const CURTAIN_MS = 650;
+const CAST_MS = 650;
+const STEP_MS = 700;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
 type Runner = (typeof CHARACTERS)[number];
@@ -126,7 +128,9 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   const twistDuration = count === 2 ? DUEL_SEGMENT_MS : TWIST_TRACE_MS;
   const [twist, setTwist] = useState<LadderTwist | null>(null);
   const [previous, setPrevious] = useState<(number | null)[]>([]);
-  const [segment, setSegment] = useState<'whole' | 'upper' | 'lower'>('whole');
+  const [segment, setSegment] = useState<'whole' | 'upper' | 'cast' | 'lower'>('whole');
+  const [shown, setShown] = useState(0);
+  const casting = segment === 'cast';
   const [curtain, setCurtain] = useState<'closed' | 'lifting' | 'open'>('closed');
   const [visited, setVisited] = useState<number[]>([]);
   const [moving, setMoving] = useState(false);
@@ -160,7 +164,14 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
   }
   const edits = twist && moving && rungs
     ? previous.flatMap((old,row) => old !== rungs[row] ? [row] : []) : [];
+  if (twist === 'rise') edits.reverse();
+  const visibleEdits = edits.slice(0, shown);
+  // Keep unrevealed rungs in their original positions, including pending removals.
+  const board = casting ? previous.map((old,row) => visibleEdits.includes(row) ? rungs![row] : old) : rungs;
   const skill = runner && ladderSkills[runner.id];
+  const hit = casting && shown > 0 ? edits[shown - 1] : undefined;
+  const hitLeft = hit === undefined ? null : previous[hit] ?? rungs?.[hit];
+  const adding = hit !== undefined && previous[hit] === null;
 
   const paths = useMemo(() => rungs
     ? Array.from({length: count}, (_, i) => walkLadder(i,rungs)) : [], [count,rungs]);
@@ -180,7 +191,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     return `M ${columnX(start)} ${startY} ${steps.join(' ')} V ${endY}`;
   }
 
-  const motionPath = active === null || !moving || !path ? null :
+  const motionPath = casting || active === null || !moving || !path ? null :
     upper && lower ? tracePath(upper.end, middleY, BOARD_HEIGHT, lower.turns) :
     upper ? tracePath(active, 0, middleY, upper.turns) :
     tracePath(active, 0, BOARD_HEIGHT, path.turns);
@@ -251,22 +262,34 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
     if (twistMode && rungs) {
       setTwist(null);
       const { kind, rungs: changed } = changeLadder(rungs, midpoint, count, index, randomSeed(), visited, ladderSkills[chosen.id]?.[0]);
-      const apply = () => {
-        setHistory(old => ({...old, [index]: walkLadder(index, changed)}));
-        setPrevious(rungs);
-        setTwist(kind);
-        sfx.skill();
-        setRungs(changed);
-      };
+      const steps = changed.filter((value,row) => rungs[row] !== value).length;
+      const preload = new Image();
+      preload.src = imageUrl(chosen.id, 'skill')!;
       setMoving(true);
+      setShown(0);
       setSegment('upper');
       timer.current = setTimeout(() => {
-        apply();
-        setSegment('lower');
-        timer.current = setTimeout(() => {
-          setSegment('whole');
-          finish();
-        }, twistDuration);
+        setPrevious(rungs);
+        setTwist(kind);
+        setRungs(changed);
+        setSegment('cast');
+        sfx.skill();
+        // A single pending timeout lets edit/unmount cancel the entire sequence.
+        function revealStep(step: number) {
+          if (step <= steps) {
+            setShown(step);
+            sfx.overtake();
+            timer.current = setTimeout(() => revealStep(step + 1), STEP_MS);
+            return;
+          }
+          setHistory(old => ({...old, [index]: walkLadder(index, changed)}));
+          setSegment('lower');
+          timer.current = setTimeout(() => {
+            setSegment('whole');
+            finish();
+          }, twistDuration);
+        }
+        timer.current = setTimeout(() => revealStep(1), CAST_MS);
       }, twistDuration);
       return;
     }
@@ -343,17 +366,16 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
         <div className="ladder-board-wrap">
           <svg className="ladder-board" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
             {columns.map((_, index) => <path key={index} d={`M ${columnX(index)} 0 V ${BOARD_HEIGHT}`} />)}
-            {curtain !== 'closed' && rungs?.map((left, row) => left !== null && <path key={row} d={rungLine(row,left)} />)}
-            {edits.map((row,i) => {
+            {curtain !== 'closed' && board?.map((left, row) => left !== null && <path key={row} d={rungLine(row,left)} />)}
+            {visibleEdits.map(row => {
               const old = previous[row];
               const next = rungs?.[row];
-              const order = twist === 'rise' ? edits.length - 1 - i : i;
-              return <g key={row} className="ld-skill-row" style={{animationDelay: `${order * 130}ms`}}>
+              return <g key={row} className="ld-skill-row">
                 {old !== null && <path className="ld-removed" d={rungLine(row,old)}/>}
                 {next != null && <path className="ld-added" d={rungLine(row,next)}/>}
               </g>;
             })}
-            {active !== null && upper && lower && (
+            {active !== null && upper && (lower || casting) && (
               <path className="ladder-trace" d={tracePath(active, 0, middleY, upper.turns)} />
             )}
           </svg>
@@ -366,6 +388,25 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
             {visited.map(index => <path key={index} d={savedLine(index)} stroke={colors[index]}
               opacity={moving ? 0.22 : 1} />)}
           </svg>}
+          {casting && runner && upper && skill && twist && <>
+            <svg className="ld-motion ld-casting" viewBox={`0 0 ${BOARD_WIDTH} ${BOARD_HEIGHT}`} preserveAspectRatio="none" aria-hidden="true">
+              <g transform={`translate(${columnX(upper.end)} ${middleY})`}>
+                <ellipse rx="44" ry="9" fill="#ffb73144" stroke="#ffdb75" strokeWidth="3"/>
+                <image key={shown} className="ld-caster" href={imageUrl(runner.id,'skill')!} x="-50" y="-94" width="100" height="100" />
+              </g>
+              {hit !== undefined && hitLeft != null && <g key={hit} className="ld-strike" stroke={adding ? '#78ffdc' : '#ff8394'}>
+                <path d={`M ${columnX(upper.end)} ${middleY-24} Q ${columnX(hitLeft+.5)} ${middleY-70} ${columnX(hitLeft+.5)} ${rungY(hit)}`} pathLength={1} />
+                <circle cx={columnX(hitLeft+.5)} cy={rungY(hit)} r="11" fill="#fff" strokeWidth="4"/>
+              </g>}
+            </svg>
+            <div className="ld-cast-title" role="status">
+              <span>{runner.name} · {skillLabels[twist]}</span>
+              <strong>{runner.skills[skill[1]].name}</strong>
+              <b style={{color: !shown ? '#ffdf92' : adding ? '#70ffce' : '#ff99aa'}}>
+                {shown ? `${adding ? '줄 추가' : '줄 삭제'}  ${shown} / ${edits.length}` : '스킬 발동!'}
+              </b>
+            </div>
+          </>}
           {motionPath && active !== null && runner && <RouteMotion key={segment} route={motionPath} player={active} runner={runner}
             duration={segment === 'whole' ? TRACE_MS : twistDuration} />}
 
@@ -385,7 +426,7 @@ export function LadderScreen({ onHome }: { onHome: () => void }) {
           })}
         </div>
         <p className="ladder-status" aria-live="polite">
-          {moving && active !== null && runner && <b style={{color:'#ffde80'}}>{active+1}번 · {runner.name} 달리는 중　</b>}
+          {moving && active !== null && runner && <b style={{color:'#ffde80'}}>{active+1}번 · {runner.name} {casting ? '스킬 사용 중' : '달리는 중'}　</b>}
           {twist && moving
             ? '초록색은 추가된 줄 · 붉은 점선은 사라진 줄'
             : moving ? '' : revealed
