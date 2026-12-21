@@ -10,9 +10,9 @@ const colors = ['#ff858b','#69e9ff','#ffda56','#83ffa1','#bd9fff','#ff9c5a','#ff
 const BOARD_WIDTH = 1200;
 const BOARD_HEIGHT = 440;
 const BOARD_EDGE = 28;
-const TRACE_MS = 3200;
-const TWIST_TRACE_MS = 1900;
-const DUEL_SEGMENT_MS = 4000;
+const TRACE_MS = 6400;
+const TWIST_TRACE_MS = 3800;
+const DUEL_SEGMENT_MS = 8000;
 const CURTAIN_MS = 650;
 const defaultName = (index: number) => `참가자 ${index + 1}`;
 const emptyDraft = () => Array<string>(MAX_LADDER_ENTRIES).fill('');
