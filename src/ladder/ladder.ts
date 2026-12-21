@@ -66,17 +66,34 @@ export function walkLadder(start: number, rungs: readonly (number | null)[], fir
 
 export type LadderTwist = 'rise' | 'fall' | 'scatter';
 
+// Leave one pair of empty rows per player, spread along the lower route.
+// Crossing the same bridge twice changes the animation, never the destination.
+function skillSlots(from: number, length: number, count: number) {
+  const first = from + count - 1;
+  const fixedRows = length - first - 2 * count;
+  return Array.from({length: count}, (_, i) =>
+    first + 2 * i + Math.floor((i + 1) * fixedRows / (count + 1)));
+}
+
 export function makeTwistLadder(count: number, seed: number) {
-  const rng = new Rng(seed);
+  // The ordinary ladder is the shuffled result. Skills only reveal it.
   const layout = makeLadder(count, seed);
-  // Six possible positions in each half keep duel diagonals apart.
-  if (count === 2) return [0,null,0,null,0,null, 0,null,0,null,layout[5] ?? null,null];
-  while (layout.length < Math.max(14, count * 2)) {
-    const left = rng.int(count - 1);
-    layout.splice(rng.int(layout.length + 1), 0, left, left);
+  if (count === 2) {
+    // The first skill toggles three rows, so start with the opposite parity.
+    return [0,null,0,null,0,null, 0,null,0,null,layout.length === 5 ? 0 : null,null];
   }
-  // A pair of adjacent swaps can change the path without changing its destination.
-  return [...layout.flatMap(left => [left, null]), null, null];
+  const length = layout.length + (count - 1) + 2 * count;
+  const from = Math.ceil(length / 2);
+  const slots = new Set(skillSlots(from, length, count));
+  const rows: (number | null)[] = layout.slice(0, from);
+  // A temporary chain joins all middle lanes. Each lane has 1 or 2 incident edges.
+  for (let left = 0; left < count - 1; left++) rows.push(left);
+  let cursor = from;
+  while (rows.length < length) {
+    if (slots.has(rows.length)) rows.push(null, null);
+    else rows.push(layout[cursor++]);
+  }
+  return rows;
 }
 
 export function changeLadder(
@@ -101,28 +118,22 @@ export function changeLadder(
   }
 
   const middle = walkLadder(start, rungs, 0, from).end;
-  const end = rungs.length - 2;
-  const locked = new Set(settled.map(i => walkLadder(i, rungs).end));
-  const previous = walkLadder(middle, rungs, from).end;
-  if (settled.length < count - 1) {
-    const rows = Array.from({length:end-from}, (_,i) => from+i);
-    // A single toggle exchanges just two destinations. Only swap with an unlocked one.
-    search: for (const row of order(rows)) {
-      const column = walkLadder(middle, rungs, from, row).end;
-      const current = rungs[row];
-      const sides = shuffle([column-1,column], rng);
-      for (const left of sides) {
-        if (left < 0 || left >= count-1 || (current !== null && current !== left)) continue;
-        next[row] = current === null ? left : null;
-        const dest = walkLadder(middle, next, from).end;
-        if (dest !== previous && !locked.has(dest)) break search;
-        next[row] = current;
-      }
+  // Isolate this lane before it enters the fixed lower route. Later removals
+  // cannot touch it, regardless of the order of play or the runner's skill.
+  let removed = 0;
+  for (let row = from; row < from + count - 1; row++) {
+    if (next[row] === middle || next[row] === middle - 1) {
+      next[row] = null;
+      removed++;
     }
   }
-  const destination = walkLadder(middle, next, from, end).end;
-  const side = skill === 'rise' ? destination - 1 : destination;
-  const pair = rungs[end] === null ? Math.max(0, Math.min(side, count - 2)) : null;
-  next[end] = next[end + 1] = pair;
+  if (removed < 2) {
+    const free = skillSlots(from, next.length, count).filter(row => next[row] === null);
+    const slot = order(free)[0];
+    const lane = walkLadder(middle, next, from, slot).end;
+    const left = skill === 'rise' || (skill === 'scatter' && rng.int(2) === 0);
+    const edge = Math.max(0, Math.min(lane - Number(left), count - 2));
+    next[slot] = next[slot + 1] = edge;
+  }
   return {kind: skill, rungs: next};
 }

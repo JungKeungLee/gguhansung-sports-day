@@ -82,3 +82,27 @@ it('두 명일 때 모든 스킬이 5~6개 줄만 남기며 첫 도착 결과를
     }
   }
 });
+
+it('같은 추첨은 클릭 순서, 스킬, 전체 공개에 관계없이 모든 도착 칸이 같다', () => {
+  for (let count = 2; count <= 12; count++) {
+    const ids = Array.from({length:count}, (_,i) => i);
+    for (let seed = 0; seed < 25; seed++) {
+      const fair = makeLadder(count, seed);
+      const target = ids.map(i => walkLadder(i, fair).end);
+      for (const skill of ['rise','fall','scatter'] as const) {
+        const offset = seed % count;
+        const order = skill === 'rise' ? ids.slice().reverse() :
+          skill === 'fall' ? [...ids.slice(offset), ...ids.slice(0,offset)] : ids;
+        let rows = makeTwistLadder(count, seed);
+        const from = Math.ceil(rows.length / 2);
+        const settled: number[] = [];
+        for (const i of order) {
+          rows = changeLadder(rows, from, count, i, seed + i, settled, skill).rungs;
+          settled.push(i);
+          expect(walkLadder(i, rows).end).toBe(target[i]);
+        }
+        expect(ids.map(i => walkLadder(i, rows).end)).toEqual(target);
+      }
+    }
+  }
+});
