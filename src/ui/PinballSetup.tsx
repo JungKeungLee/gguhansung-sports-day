@@ -21,8 +21,10 @@ const mapIcons: Record<MapId, string> = {
 };
 
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
-export function PinballSetup({ saveFailed, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
-  saveFailed: boolean; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
+export interface BackupInfo { savedAt: number | null; people: number; balls: number; pending: number }
+
+export function PinballSetup({ saveFailed, backup, onRestore, onFreshStart, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
+  saveFailed: boolean; backup: BackupInfo | null; onRestore: () => void; onFreshStart: () => void; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
@@ -70,6 +72,22 @@ export function PinballSetup({ saveFailed, soopEntries, setSoopEntries, onSoopSl
         <h1>핀볼 레이스 <small>참가자 설정</small></h1>
         <div className="pb-summary" aria-live="polite">참가 공 <b>{parsed.total.toLocaleString('ko-KR')}</b> / {MAX_BALLS.toLocaleString('ko-KR')}</div>
       </header>
+
+      {backup && (
+        <div className="pb-restore" role="region" aria-label="이전 데이터">
+          <span className="pb-restore-info">
+            <b>이전 데이터</b>
+            <span>{backup.savedAt ? new Date(backup.savedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }) + ' 저장' : '저장 시간 없음'}</span>
+            <span>참가자 {backup.people.toLocaleString('ko-KR')}명</span>
+            <span>공 {backup.balls.toLocaleString('ko-KR')}개</span>
+            {backup.pending > 0 && <span>대기 후원 {backup.pending}건</span>}
+          </span>
+          <span className="pb-restore-actions">
+            <button type="button" className="btn small primary" onClick={onRestore}>이전 데이터 복구하기</button>
+            <button type="button" className="btn small ghost" onClick={onFreshStart}>새로 시작하기</button>
+          </span>
+        </div>
+      )}
 
       <div className="pb-body">
         <section className="pb-members">

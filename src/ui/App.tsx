@@ -11,7 +11,7 @@ import { SoundPanel } from './SoundPanel';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { parseLines, type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
 import { captureSources, removeBall, adjustCollected, type Sources } from '../pinball/reroll';
-import { restoreRoster, saveRoster, type SoopEntries } from '../pinball/soopEntries';
+import { ROSTER_SLOTS, clearRosterBackups, emptySoopEntries, findRosterBackup, rosterHasData, saveRoster, type Roster, type RosterBackup, type SoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
 
@@ -64,7 +64,11 @@ export function App() {
   const scale = useStageScale();
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   const [soundOpen, setSoundOpen] = useState(false);
-  const [initial] = useState(restoreRoster);
+  // 재접속 시 자동 복구하지 않음: 빈 상태로 시작하고, 저장된 이전 데이터는 '이전 데이터 복구하기'로만 적용
+  const [backup, setBackup] = useState<RosterBackup | null>(findRosterBackup);
+  // 이번 접속의 자동 저장 칸: 이전 백업이 있는 칸이 아닌 다른 칸 → 복구/새로 시작 전에도 백업이 덮어써지지 않음
+  const [saveKey] = useState(() => ROSTER_SLOTS[backup ? 1 - backup.slot : 0]);
+  const [initial] = useState<Roster>(() => ({ entries: emptySoopEntries, text: '', picks: {} }));
   const [pbText, setPbText] = useState(initial.text);
   const [soopEntries, setSoopEntries] = useState(initial.entries);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -84,10 +88,39 @@ export function App() {
     if (pbText === last.text && pbPicks === last.picks && soopEntries === last.entries) return;
     previous.current = { entries: soopEntries, text: pbText, picks: pbPicks };
     try {
-      saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks });
+      saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks }, saveKey);
       setSaveFailed(false);
     } catch { setSaveFailed(true); }
-  }, [pbText, pbPicks, soopEntries]);
+  }, [pbText, pbPicks, soopEntries, saveKey]);
+  // 이전 데이터 복구: 참가자·수정/추가 명단·공 개수·대기 후원만 적용 (SOOP 연결·타이머는 건드리지 않음)
+  const restoreBackup = () => {
+    if (!backup) return;
+    if (rosterHasData({ entries: soopEntries, text: pbText, picks: pbPicks }) &&
+        !window.confirm('지금 입력한 명단을 이전 데이터로 바꿀까요?')) return;
+    setSoopEntries(backup.roster.entries);
+    setPbText(backup.roster.text);
+    setPbPicks(backup.roster.picks);
+    setBackup(null);
+  };
+  // 새로 시작하기: 이전 백업 삭제 여부 확인 (취소하면 백업·복구 버튼 유지)
+  const startFresh = () => {
+    if (!window.confirm('저장된 이전 데이터를 삭제하고 새로 시작할까요?\n삭제한 데이터는 복구할 수 없어요.')) return;
+    clearRosterBackups();
+    try { saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks }, saveKey); } catch { setSaveFailed(true); }
+    setBackup(null);
+  };
+  const backupInfo = useMemo(() => {
+    if (!backup) return null;
+    const { entries, text, picks } = backup.roster;
+    const rows = Object.values(entries.participants);
+    const lines = [...memberLines(picks).lines, ...parseLines(text).lines];
+    return {
+      savedAt: backup.savedAt,
+      people: rows.length + lines.length,
+      balls: rows.reduce((s, r) => s + r.count, 0) + lines.reduce((s, r) => s + r.count, 0),
+      pending: Object.values(entries.donors).filter((d) => d.pendingBalls > 0).length,
+    };
+  }, [backup]);
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
   useEffect(installAudioUnlock, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
@@ -158,7 +191,7 @@ export function App() {
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
-          <PinballSetup saveFailed={saveFailed} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
+          <PinballSetup saveFailed={saveFailed} backup={backupInfo} onRestore={restoreBackup} onFreshStart={startFresh} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
             onStart={(balls) => {
               setPbUndo(null);
               setScreen({ kind: 'pinball', balls, sources:captureSources(balls, pbPicks, soopEntries, pbText),

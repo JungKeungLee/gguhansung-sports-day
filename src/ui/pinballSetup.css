@@ -84,7 +84,15 @@ div.pb-setup {
 .pb-tray button{padding:4px}
 .pb-picker .pb-apply{background:#ff4876;color:white;border-color:#ff7291}
 .pb-picker button:disabled{opacity:.45}
+/* 이전 데이터 복구 바 (저장된 데이터가 있을 때만) */
+.pb-restore { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px 16px; margin:8px 8px 0; padding:10px 14px; border:2px solid var(--gold); border-radius:12px; background:rgba(0,0,0,.35); }
+.pb-restore-info { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; font-size:18px; }
+.pb-restore-info b { color:var(--gold); }
+.pb-restore-actions { display:flex; gap:8px; }
 @media(max-width:700px){
+  .pb-restore { flex-direction:column; align-items:stretch; }
+  .pb-restore-info { font-size:14px; }
+  .pb-restore-actions .btn { flex:1; }
 .pb-picker-body{grid-template-columns:1fr;grid-template-rows:auto 1fr}
 .pb-picker nav{display:flex;gap:6px;padding:6px}
 .pb-picker nav button{white-space:nowrap}

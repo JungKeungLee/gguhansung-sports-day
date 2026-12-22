@@ -117,12 +117,49 @@ export function editSoopParticipant(state: SoopEntries, id: string, change: Part
 // Older lists included rows that were not paired with a donation and a name.
 const STORAGE_KEY = 'pinball-soop-entries-v3';
 
-interface Roster { entries: SoopEntries; text: string; picks: MemberPick }
+export interface Roster { entries: SoopEntries; text: string; picks: MemberPick }
 
-export function restoreRoster(): Roster {
+// 수동 복구: 저장 칸 2개를 번갈아 사용. 재접속 시 가장 최근의 비어 있지 않은 칸을 '이전 데이터'로 보존하고,
+// 새 접속의 자동 저장은 다른 칸에만 기록 → 복구/새로 시작을 고르기 전에는 이전 백업이 덮어써지지 않음.
+// 첫 칸은 기존 키를 그대로 사용 (이전 버전에서 저장된 명단도 복구 대상)
+export const ROSTER_SLOTS = [STORAGE_KEY, `${STORAGE_KEY}-b`] as const;
+export type RosterSlot = 0 | 1;
+export interface RosterBackup { slot: RosterSlot; roster: Roster; savedAt: number | null }
+
+export const rosterHasData = ({ entries, text, picks }: Roster) =>
+  Object.keys(entries.participants).length > 0 || text.trim() !== '' ||
+  Object.values(entries.donors).some((d) => d.pendingBalls > 0 || d.remainder > 0) ||
+  Object.values(picks).some((p) => p?.on);
+
+/** 복구할 수 있는 이전 데이터: 두 칸 중 내용이 있는 가장 최근 저장본 (없으면 null). 화면에 적용하지 않음 */
+export function findRosterBackup(): RosterBackup | null {
+  let best: RosterBackup | null = null;
+  ROSTER_SLOTS.forEach((key, i) => {
+    let savedAt: number | null = null;
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) return;
+      const t = (JSON.parse(raw) as { savedAt?: unknown }).savedAt;
+      savedAt = typeof t === 'number' && Number.isFinite(t) ? t : null;
+    } catch { return; }
+    const roster = restoreRoster(key);
+    if (!rosterHasData(roster)) return;
+    if (!best || (savedAt ?? 0) > (best.savedAt ?? 0)) best = { slot: i as RosterSlot, roster, savedAt };
+  });
+  return best;
+}
+
+/** '새로 시작하기' 확인 후: 저장된 이전 데이터(두 칸 모두) 삭제 */
+export function clearRosterBackups(): void {
+  for (const key of ROSTER_SLOTS) {
+    try { localStorage.removeItem(key); } catch { /* 저장소를 쓸 수 없는 환경 */ }
+  }
+}
+
+export function restoreRoster(key: string = STORAGE_KEY): Roster {
   const fallback = { entries: emptySoopEntries, text: '', picks: {} };
   try {
-    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    const data = JSON.parse(localStorage.getItem(key) ?? '[]');
     const legacy = Array.isArray(data);
     const rows = legacy ? data : data.rows;
     if (!Array.isArray(rows)) return fallback;
@@ -163,11 +200,11 @@ export function restoreRoster(): Roster {
 }
 
 // One synchronous write keeps manual transfers and winner deductions atomic.
-export function saveRoster({ entries, text, picks }: Roster) {
+export function saveRoster({ entries, text, picks }: Roster, key: string = STORAGE_KEY) {
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const donors = Object.entries(entries.donors).flatMap(([id, d]) =>
     d.pendingBalls || d.remainder ? [[id, d.pendingBalls, d.remainder]] : []);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({
-    rows, donors, rules: entries.rules, overflow: entries.overflow, text, picks,
+  localStorage.setItem(key, JSON.stringify({
+    rows, donors, rules: entries.rules, overflow: entries.overflow, text, picks, savedAt: Date.now(),
   }));
 }
