@@ -7,7 +7,7 @@ import { drawArena } from './arena';
 import Phaser from 'phaser';
 import { Rng } from '../game/rng';
 import { type BallRecord, type BallSpec, ballLabel, orderSameStep } from './entries';
-import { sheet, tricks, trickKick, type Trick, impulse, power, title, type Cast } from './memberPowers';
+import { sheet, tricks, trickKick, type Trick, impulse, power, title, type Cast, type Power } from './memberPowers';
 import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, paddleHit, outsideFinishFunnel, WALL_ROTOR, type WallRotorDirection, wallRotorAngle, wallRotorContact } from './maps';
 
 // Phaser 에 포함된 Matter.js (신규 라이브러리 아님)
@@ -58,6 +58,14 @@ const QUEUE_TOP = 2550 + MAP_EXT + MAP_DY; // 이 아래(맵 하단~결승 깔�
 const LABEL_FONT_SIZE = 16;
 const LABEL_FONT_FAMILY = 'Malgun Gothic, sans-serif';
 const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, 최대 40개를 돌려 씀
+
+// 멤버 스킬·꾸로의 장난 발동 간격 (게임 시간 ms): 멤버마다 독립
+const CAST_FIRST: [number, number] = [3000, 5000];   // 첫 발동
+const CAST_CD: [number, number] = [8000, 12000];     // 이후 쿨타임
+const CAST_PER_STEP = 2;                             // 한 물리 스텝에 동시에 시전하는 멤버 수 상한
+const PRANK_FIRST: [number, number] = [7000, 9000];  // 꾸로의 장난 첫 발동
+const PRANK_CD: [number, number] = [12000, 16000];   // 꾸로의 장난 이후 간격
+const PRANK_GATE_CLEAR = 120;                        // 꾸로의 장난은 결승 입구 120px 위까지 (좁은 입구·통로 제외)
 
 // 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 360° 연속 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
 
@@ -198,10 +206,11 @@ export class PinballScene extends Phaser.Scene {
   private labelSlots = new Map<number, number>();
   private lastFinishPass = 0;
   private seed: number;
-  private nextCast = 900;
-  private contact?: {caster:BallState; nx:number; ny:number};
+  // 멤버별 스킬: 멤버마다 독립 쿨타임 (게임 시간 ms). 발동 가능한 멤버의 공이 부딪히면 그 공이 시전
+  private castReady = new Map<Power, number>();
+  private contacts = new Map<Power, {caster:BallState; nx:number; ny:number; seen:number}>();
+  private prankAt = 0;            // 꾸로의 장난 다음 발동 시각 (멤버 스킬과 독립)
   private secondTap?: {caster:BallState; time:number};
-  private castCount = 0;
   private castRng!: Rng;
   private obstacles: PreviewShape[] = [];
 
@@ -278,16 +287,20 @@ export class PinballScene extends Phaser.Scene {
     this.racing = this.balls.slice();
     const runners=new Map(this.balls.map(b=>[b.go.body.id,b]));
     this.matter.world.on('collisionstart',(event:Phaser.Physics.Matter.Events.CollisionStartEvent)=>{
-      if(!this.running || this.elapsed<this.nextCast) return;
-      // Reservoir sampling avoids a preference for the first participant in a pile-up.
-      let count=0;
+      if(!this.running) return;
       for(const {bodyA,bodyB,collision} of event.pairs){
         if(bodyA.isSensor || bodyB.isSensor || bodyA.isStatic===bodyB.isStatic) continue;
         const caster=runners.get(bodyA.isStatic?bodyB.id:bodyA.id);
         if(!caster || caster.removed || caster.go.y>=FIN_TOP-80) continue;
-        if(this.castRng.int(++count)!==0) continue;
+        const kind=power(caster.spec.member ?? 'yappu');
+        const ready=this.castReady.get(kind);
+        if(ready===undefined || this.elapsed<ready) continue;
+        // 같은 멤버 공이 여럿 부딪히면 균등 추첨 (먼저 처리된 공에 치우치지 않게)
+        const prev=this.contacts.get(kind), seen=(prev?.seen ?? 0)+1;
+        if(prev) prev.seen=seen;
+        if(this.castRng.int(seen)!==0) continue;
         const sign=collision.bodyA.id===caster.go.body.id?1:-1;
-        this.contact={caster,nx:sign*collision.normal.x,ny:sign*collision.normal.y};
+        this.contacts.set(kind,{caster,nx:sign*collision.normal.x,ny:sign*collision.normal.y,seen});
       }
     });
     if (this.specs.length <= 120 && !this.reducedMotion) {
@@ -319,6 +332,12 @@ export class PinballScene extends Phaser.Scene {
       });
     }
     this.castRng = new Rng(this.seed ^ 0x2545f491);
+    // 참가 공의 멤버마다 첫 발동 3~5초, 꾸로의 장난은 7~9초 (공 순서 기준 → 같은 시드면 같은 결과)
+    for(const b of this.balls){
+      const kind=power(b.spec.member ?? 'yappu');
+      if(!this.castReady.has(kind)) this.castReady.set(kind,this.castRng.range(CAST_FIRST[0],CAST_FIRST[1]));
+    }
+    this.prankAt=this.castRng.range(PRANK_FIRST[0],PRANK_FIRST[1]);
     this.obstacles = pinballPreview(this.mapId,this.seed).shapes;
     if(import.meta.env.DEV && new URLSearchParams(location.search).has('pbev'))
       Object.assign(window,{__pbScene:this});
@@ -337,7 +356,7 @@ export class PinballScene extends Phaser.Scene {
     const top=this.cameras.main.scrollY;
     let rings=0;
     for(const b of this.racing){
-      if(b.removed || b.record.finishTime!==null || b.go.y>=FIN_TOP-80)continue;
+      if(b.removed || b.record.finishTime!==null || b.go.y>=FIN_GATE_Y-PRANK_GATE_CLEAR)continue;
       const v=b.go.body.velocity;
       const [vx,vy]=trickKick(kind,v.x,v.y,dir,this.castRng);
       wake(b.go.body);
@@ -362,22 +381,32 @@ export class PinballScene extends Phaser.Scene {
         this.pulse(caster,0xffdf62);
       }
     }
-    if(!this.contact) return;
-    const hit=this.contact;
-    this.contact=undefined;
-    const {caster}=hit;
-    if(caster.removed || caster.go.y>=FIN_TOP-80) return;
-    this.nextCast=this.elapsed+3200;
-    if(++this.castCount%3===0){
+    // 꾸로의 장난: 멤버 스킬과 별개의 독립 쿨타임 (진행 중인 장난이 끝난 뒤에만)
+    // 장난이 닿을 공이 없으면(남은 공이 모두 결승 입구 앞) 발동·연출 없이 1초 뒤 다시 확인 → 반응 없는 장난 방지
+    if(!this.prank && this.elapsed>=this.prankAt &&
+       !this.racing.some(b=>!b.removed && b.record.finishTime===null && b.go.y<FIN_GATE_Y-PRANK_GATE_CLEAR)) this.prankAt=this.elapsed+1000;
+    if(!this.prank && this.elapsed>=this.prankAt){
+      this.prankAt=this.elapsed+this.castRng.range(PRANK_CD[0],PRANK_CD[1]);
       const trick=this.pranks.splice(this.castRng.int(this.pranks.length),1)[0];
       if(trick==='quake') this.pranks=['clock','swap','wave'];
       else if(!this.pranks.length) this.pranks=['quake'];
       this.prank={kind:trick,start:this.elapsed,step:0,dir:this.castRng.pick([-1,1])};
       this.hooks.onCast?.({power:'kkuro',title:'꾸로의 장난 · '+tricks[trick].name,trick,label:'',time:this.elapsed});
       this.playPrank();
-      return;
     }
-    const kind=power(caster.spec.member ?? 'yappu');
+    // 멤버 스킬: 이번 스텝에 부딪힌 발동 가능 멤버 (한 스텝 최대 2명, 나머지는 다음 충돌에서)
+    let casts=0;
+    for(const [kind,hit] of [...this.contacts]){
+      this.contacts.delete(kind);
+      if(casts>=CAST_PER_STEP || hit.caster.removed || hit.caster.go.y>=FIN_TOP-80) continue;
+      this.castReady.set(kind,this.elapsed+this.castRng.range(CAST_CD[0],CAST_CD[1]));
+      this.castMember(kind,hit);
+      casts++;
+    }
+  }
+
+  private castMember(kind:Power, hit:{caster:BallState; nx:number; ny:number}) {
+    const {caster}=hit;
     const snapshot=(b:BallState)=>({x:b.go.x,y:b.go.y,vx:b.go.body.velocity.x,vy:b.go.body.velocity.y});
     const self=snapshot(caster);
     if(kind==='nanwony') this.secondTap={caster,time:this.elapsed+350};

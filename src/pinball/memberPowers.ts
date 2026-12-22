@@ -12,23 +12,20 @@ export const badges = Object.entries(catalog).flatMap(([member,levels]) =>
   levels.map(([tier,month])=>({member:member as CharId,tier:String(tier),month:Number(month)}))
 ).map((item,index)=>({...item,index,label:item.month ? item.month+'개월' : '첫 달'}));
 export const byMember = new Map(CHARACTERS.map(c=>[c.id,badges.filter(b=>b.member===c.id).map(b=>b.index)]));
-export type Skin = 'mix' | CharId | number[];
+/** 퍼스나콘 대상 멤버 (빈 목록 = 전체 멤버) */
+export type Skin = CharId[];
+const memberByName = new Map(CHARACTERS.map(c=>[c.name,c.id]));
+/**
+ * 공마다 퍼스나콘을 개별 무작위 배치: 선택한 멤버들이 가진 모든 구독 퍼스나콘(없으면 전체)에서 공 하나씩 독립 추첨.
+ * 배치 결과는 공 정보(badge)에 고정 → 경기 중 바뀌지 않음.
+ * 스킬(member): 멤버 이름 공(꾸한성 멤버 선택·같은 이름 입력)은 그 멤버의 스킬, 그 외 공은 퍼스나콘 멤버의 스킬
+ */
 export function dress(balls: BallSpec[], skin: Skin, rng: Rng) {
-  const chosen = Array.isArray(skin) ? [...new Set(skin.filter(i=>Number.isInteger(i)&&badges[i]))] : [];
-  const members: CharId[]=[];
-  const remaining = new Map<CharId|'manual',number[]>();
+  const picked = [...new Set(skin.filter(id=>byMember.has(id)))];
+  const pool = (picked.length ? picked : CHARACTERS.map(c=>c.id)).flatMap(id=>byMember.get(id)!);
   return balls.map(ball=>{
-    // Automatic mode balances members before drawing an icon within each member.
-    if(!members.length) members.push(...CHARACTERS.map(c=>c.id));
-    const bucket=chosen.length?'manual':skin==='mix'||Array.isArray(skin)
-      ? members.splice(rng.int(members.length),1)[0] : skin;
-    let bag=remaining.get(bucket);
-    if(!bag?.length){
-      bag=bucket==='manual'?[...chosen]:[...byMember.get(bucket)!];
-      remaining.set(bucket,bag);
-    }
-    const badge=bag.splice(rng.int(bag.length),1)[0];
-    return {...ball,member:badges[badge].member,badge};
+    const badge=pool[rng.int(pool.length)];
+    return {...ball,member:memberByName.get(ball.name) ?? badges[badge].member,badge};
   });
 }
 

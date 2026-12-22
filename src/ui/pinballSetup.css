@@ -47,6 +47,7 @@ div.pb-setup {
 .pb-skins {display:grid;gap:12px;border-top:1px solid #514762;padding-top:14px}
 .pb-skins small {font-size:18px}
 .pb-choices,.pb-icons {display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.pb-choices {grid-template-columns:1fr}
 .pb-icons {grid-template-columns:repeat(4,minmax(0,1fr))}
 .pb-skins button {display:flex;align-items:center;justify-content:center;gap:3px;color:#edeaff;font:inherit;font-weight:700;font-size:20px;background:#181930;border:2px solid #494662;border-radius:12px;padding:8px 0;cursor:pointer}
 .pb-icons button {flex-direction:column;font-size:17px;padding:4px 0}

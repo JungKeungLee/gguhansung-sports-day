@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '트윈 레일 · 두 갈래 낙하로와 S자 활주로', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '트윈 레일 · 두 갈래 낙하로와 쌍 회전체', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '범퍼 핀볼', icon: '🌌', desc: '연속 범퍼와 경사로를 타고 내려가는 코스', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -192,9 +192,11 @@ function buildBasic(api: MapApi): MapBuildResult {
   rail(cyan,[400,2710],[184,2800]);
   for(const [x,y] of [[676,2470],[505,2560],[651,2670],[536,2800]]) api.bumper(x,y,25);
   rail(rose,[760,2880],[633,2945]);
-  // 재합류 후 긴 S자 활주로
-  rail(cyan,[40,2980],[136,3110],[340,3190],[604,3245]);
-  rail(rose,[760,3330],[642,3470],[426,3550],[180,3600]);
+  // 재합류 후: 맵을 가로지르는 긴 S자 대각선 활주로(2980~3600)는 공이 오래 머물러 제거.
+  // 짧은 엇갈린 핀 2줄로 공을 흩뜨려 아래 쌍 회전체 구간으로 바로 연결 (아래 핀 구간과 같은 간격·크기)
+  for(let row=0;row<2;row++){
+    for(let x=100+row%2*50;x<=700;x+=100) api.pin(x,3240+row*86,8);
+  }
   api.rotor(245,3800,196,1.65,2,14);
   api.rotor(555,3800,196,-1.65,2,14);
   for(let row=0;row<4;row++){

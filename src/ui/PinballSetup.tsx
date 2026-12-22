@@ -2,7 +2,7 @@ import { PinballBadge } from './PinballBadge';
 import { dress, moves, effects, badges, byMember, power } from '../pinball/memberPowers';
 import { Rng, randomSeed } from '../game/rng';
 import "./pinballSetup.css";
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
 import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
@@ -28,35 +28,19 @@ export function PinballSetup({ saveFailed, readOnly, locked, backup, onRestore, 
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
-  // Numeric selections refer to the fixed v1 sheet.
-  const [skin,setSkin] = useState<number[]>(() => {
+  // 구독 퍼스나콘: 멤버 다중 선택 (빈 목록 = 전체 멤버). 선택 멤버의 모든 퍼스나콘에서 공마다 무작위 배치
+  const [skin,setSkin] = useState<CharId[]>(() => {
     try {
-      const old=sessionStorage.getItem('pb-skin-v1') ?? sessionStorage.getItem('pb-skin');
-      const member=CHARACTERS.find(c=>c.id===old);
-      if(member) return [byMember.get(member.id)![0]];
-      const stored=JSON.parse(old || '[]');
-      return Array.isArray(stored)?stored.filter(i=>Number.isInteger(i)&&badges[i]):[];
+      const stored=JSON.parse(sessionStorage.getItem('pb-skin-members-v1') || '[]');
+      return Array.isArray(stored)?stored.filter((id):id is CharId=>byMember.has(id)):[];
     } catch { return []; }
   });
-  const [draft,setDraft]=useState<number[]>([]);
-  const [active,setActive]=useState<CharId>(CHARACTERS[0].id);
-  const picker=useRef<HTMLDialogElement>(null);
-  const openPicker=(member:CharId)=>{
-    setActive(member);
-    setDraft([...skin]);
-    picker.current?.showModal();
-  };
-  const choose=(value:number[])=>{
+  const choose=(value:CharId[])=>{
     setSkin(value);
-    try { sessionStorage.setItem('pb-skin-v1',JSON.stringify(value)); } catch { /* private browser */ }
-    picker.current?.close();
+    try { sessionStorage.setItem('pb-skin-members-v1',JSON.stringify(value)); } catch { /* private browser */ }
   };
-  const toggle=(items:number[])=>{
-    setDraft(prev=>items.every(i=>prev.includes(i))
-      ?prev.filter(i=>!items.includes(i)):[...new Set([...prev,...items])]);
-  };
-  const group=byMember.get(active)!;
-  const owner=CHARACTERS.find(c=>c.id===active)!;
+  const toggleMember=(id:CharId)=>choose(skin.includes(id)?skin.filter(x=>x!==id):[...skin,id]);
+  const skinCount=(skin.length?skin:CHARACTERS.map(c=>c.id)).reduce((n,id)=>n+byMember.get(id)!.length,0);
   const members = useMemo(() => memberLines(picks), [picks]);
   const { parsed, manualBalls, visibleText, editNames } = useSoopBallInput(members, text, onText, soopEntries, setSoopEntries);
   useEffect(() => { onManualCount(manualBalls); }, [manualBalls, onManualCount]);
@@ -127,18 +111,17 @@ export function PinballSetup({ saveFailed, readOnly, locked, backup, onRestore, 
             : readOnly ? <b role="alert">다른 탭에서 명단을 사용 중이에요 · 그 탭을 닫으면 이어서 진행할 수 있어요.</b>
             : visibleText !== text ? '자동 저장 · 수집 행 편집 시 전체 수동 전환' : '이 브라우저에 명단 자동 저장'}</p>
           <div className="pb-skins">
-            <div className="pb-label">구독 퍼스나콘 <small>{skin.length?skin.length+'개 선택':'전체 '+badges.length+'종'}</small></div>
+            <div className="pb-label">구독 퍼스나콘 <small>{skin.length?skin.length+'명 · '+skinCount+'종':'전체 '+badges.length+'종'}</small></div>
             <div className="pb-choices">
               <button aria-pressed={!skin.length} onClick={()=>choose([])}>전체 랜덤</button>
-              <button aria-pressed={!!skin.length} onClick={()=>openPicker(badges[skin[0]]?.member ?? active)}>여러 개 선택</button>
             </div>
             <div className="pb-icons">
               {CHARACTERS.map(c=>{
                 const list=byMember.get(c.id)!;
-                const picked=list.filter(i=>skin.includes(i));
-                return <button key={c.id} aria-label={c.name+' 퍼스나콘 고르기'} aria-pressed={!!picked.length} onClick={()=>openPicker(c.id)}>
-                  <PinballBadge index={picked[0]??list[0]}/>{c.name}
-                  <small>{picked.length?picked.length+'개 선택':list.length+'종'}</small>
+                const on=skin.includes(c.id);
+                return <button key={c.id} aria-label={c.name+' 퍼스나콘 선택'} title={moves[power(c.id)]+' · '+effects[power(c.id)]} aria-pressed={on} onClick={()=>toggleMember(c.id)}>
+                  <PinballBadge index={list[0]}/>{c.name}
+                  <small>{list.length+'종'}</small>
                 </button>;
               })}
             </div>
@@ -174,46 +157,6 @@ export function PinballSetup({ saveFailed, readOnly, locked, backup, onRestore, 
         </section>
       </div>
 
-      <dialog ref={picker} className="pb-picker" aria-labelledby="pb-pick-title">
-        <header><strong id="pb-pick-title">퍼스나콘 고르기</strong>
-          <span>다른 멤버의 그림도 함께 고를 수 있어요.</span>
-          <button onClick={()=>picker.current?.close()} aria-label="닫기">✕</button>
-        </header>
-        <div className="pb-picker-body">
-          <nav aria-label="멤버별 퍼스나콘">
-            {CHARACTERS.map(c=>{
-              const list=byMember.get(c.id)!;
-              const count=list.filter(i=>draft.includes(i)).length;
-              return <button key={c.id} aria-pressed={active===c.id} onClick={()=>setActive(c.id)}>
-                <PinballBadge index={list[0]} size={26}/>{c.name}<small>{count?count+' / ':''}{list.length}</small>
-              </button>;
-            })}
-          </nav>
-          <section key={active}>
-            <div className="pb-pick-intro">
-              <div><b>{owner.name} · {moves[power(active)]}</b><br/>{effects[power(active)]}</div>
-              <button onClick={()=>toggle(group)}>{group.every(i=>draft.includes(i))?'멤버 전체 해제':'멤버 전체 선택'}</button>
-            </div>
-            {['공통','베이직','플러스'].map(tier=>{
-              const items=group.filter(i=>badges[i].tier===tier);
-              return items.length>0 && <div key={tier}>
-                <h3>{tier==='공통'?'베이직 · 플러스 공통':tier}</h3>
-                <div className="pb-grid">{items.map(i=>
-                  <button key={i} onClick={()=>toggle([i])} aria-pressed={draft.includes(i)}
-                    aria-label={[owner.name,tier,badges[i].label].join(' ')}>
-                    <PinballBadge index={i} size={40}/>{badges[i].label}
-                  </button>)}</div>
-              </div>;
-            })}
-          </section>
-        </div>
-        <footer><b>{draft.length}개 선택</b>
-          <div className="pb-tray">{draft.map(i=><button key={i} aria-label={[CHARACTERS.find(c=>c.id===badges[i].member)?.name,badges[i].tier,badges[i].label,'선택 해제'].join(' ')} onClick={()=>toggle([i])}>
-            <PinballBadge index={i} size={28}/></button>)}</div>
-          <button onClick={()=>setDraft([])}>전체 해제</button>
-          <button className="pb-apply" disabled={!draft.length} onClick={()=>choose(draft)}>적용하기</button>
-        </footer>
-      </dialog>
       <footer className="select-footer pb-foot">
         <button className="btn ghost" onClick={onHome}>← 메인</button>
         <strong>{mapInfo(mapId).name}　·　{WIN_MODE_LABEL[mode]}</strong>

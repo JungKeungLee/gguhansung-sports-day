@@ -182,12 +182,12 @@ describe('기본 핀볼 경사로 코스', () => {
       bumper: (x,y,r=18) => bumpers.push({x,y,r}), portal: () => {},
     });
     expect(result.speedCap).toBe(16);
-    expect(plates.length).toBeGreaterThan(25);
+    expect(plates.length).toBeGreaterThan(19); // 긴 S자 대각선 활주로(판 6개) 제거
     expect(plates.some(p=>p.h>=500)).toBe(true);
     expect(plates.filter(p=>p.y<330)).toHaveLength(4);
     expect(rotors.map(r=>r.arms)).toEqual([1,3,2,2]);
     expect(bumpers).toHaveLength(6);
-    expect(pins).toHaveLength(42);
+    expect(pins).toHaveLength(55); // 활주로 자리에 엇갈린 핀 2줄(13개) 추가
     for (const p of pins) for (const q of pins) {
       if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(84);
     }
@@ -295,17 +295,16 @@ describe('핀볼 대규모 결과', () => {
 });
 
 describe('핀볼 퍼스나콘과 반전',()=>{
-  it('최대 인원도 이름, 순서, 수량 유지 · 직접 선택과 고른 섞기',async()=>{
-    const {dress}=await import('../src/pinball/memberPowers');
-    const {CHARACTERS}=await import('../src/game/characters');
+  it('최대 인원도 이름, 순서, 수량 유지 · 멤버 이름 공은 자기 스킬, 그 외는 퍼스나콘 멤버 스킬',async()=>{
+    const {dress,badges}=await import('../src/pinball/memberPowers');
     const balls=parseEntries('참가자*'+MAX_BALLS).balls;
-    const mixed=dress(balls,'mix',new Rng(3));
+    const mixed=dress(balls,[],new Rng(3));
     expect(mixed.length).toBe(MAX_BALLS);
     expect(mixed.map(({member,badge,...b})=>b)).toEqual(balls);
-    expect(dress(balls,'nanwony',new Rng(3)).every(b=>b.member==='nanwony')).toBe(true);
-    const counts=CHARACTERS.map(c=>mixed.filter(b=>b.member===c.id).length);
-    expect(Math.max(...counts)-Math.min(...counts)).toBeLessThanOrEqual(1);
-    expect(new Set(mixed.slice(0,11).map(b=>b.member)).size).toBe(11);
+    expect(mixed.every(b=>badges[b.badge!].member===b.member)).toBe(true);   // 일반 공: 퍼스나콘 멤버 스킬
+    const named=dress(parseEntries('야뿌*3,만조*2,모야').balls,['nanwony'],new Rng(5));
+    expect(named.map(b=>b.member)).toEqual(['yappu','yappu','yappu','manjo','manjo','moya']); // 멤버 공: 자기 스킬
+    expect(named.every(b=>badges[b.badge!].member==='nanwony')).toBe(true);  // 퍼스나콘은 선택 멤버에서
   });
   it('11명 고유 스킬과 꾸로의 장난은 실제 공의 속도만 변경한다',async()=>{
     const {power,title,impulse}=await import('../src/pinball/memberPowers');
@@ -346,17 +345,17 @@ it('핀볼 전용 스킬은 충돌한 면 밖으로 튀고 과속하지 않는�
 });
 
 describe('구독 기간별 핀볼 공',()=>{
-  it('선택한 기간과 멤버만 섞고, 공보다 종류가 적을 때 균등 순환한다',async()=>{
+  it('선택한 멤버들의 모든 퍼스나콘에서 공마다 개별 무작위 배치, 배치는 공 정보에 고정',async()=>{
     const {dress,byMember,badges}=await import('../src/pinball/memberPowers');
-    const manjo=byMember.get('manjo')!;
-    const chosen=[manjo[0],manjo[17],byMember.get('nanwony')![6]];
-    const base=parseEntries('참가자*12').balls;
-    const mixed=dress(base,chosen,new Rng(10));
-    for(const i of chosen)expect(mixed.filter(b=>b.badge===i)).toHaveLength(4);
-    expect(mixed.every(b=>badges[b.badge!].member===b.member)).toBe(true);
-    expect(new Set(mixed.slice(0,3).map(b=>b.badge)).size).toBe(3);
-    expect(dress(base,[0],new Rng(1)).every(b=>b.badge===0)).toBe(true);
-    expect(base.every(b=>b.badge===undefined)).toBe(true);
+    const base=parseEntries('참가자*400').balls;
+    const mixed=dress(base,['manjo','nanwony'],new Rng(10));
+    const pool=[...byMember.get('manjo')!,...byMember.get('nanwony')!];
+    expect(mixed.every(b=>pool.includes(b.badge!))).toBe(true);
+    expect(new Set(mixed.map(b=>b.badge)).size).toBe(pool.length);           // 선택 멤버 퍼스나콘 전부 사용
+    expect(new Set(mixed.map(b=>badges[b.badge!].member))).toEqual(new Set(['manjo','nanwony']));
+    expect(dress(base,['manjo','nanwony'],new Rng(10))).toEqual(mixed);      // 같은 시드 → 같은 배치
+    expect(base.every(b=>b.badge===undefined)).toBe(true);                    // 원본 공 정보는 그대로
+    expect(dress(base,['yappu'],new Rng(1)).every(b=>byMember.get('yappu')!.includes(b.badge!))).toBe(true);
   });
   it('전체 랜덤에서 11명과 144개 그림을 모두 사용할 수 있다',async()=>{
     const {dress,badges}=await import('../src/pinball/memberPowers');
