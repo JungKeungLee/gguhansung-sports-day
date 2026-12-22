@@ -6,7 +6,7 @@ import { drawArena } from './arena';
 import Phaser from 'phaser';
 import { Rng } from '../game/rng';
 import { type BallRecord, type BallSpec, ballLabel, orderSameStep } from './entries';
-import { icon, impulse, power, title, type Cast } from './memberPowers';
+import { sheet, tricks, trickKick, type Trick, impulse, power, title, type Cast } from './memberPowers';
 import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, paddleHit, outsideFinishFunnel, WALL_ROTOR, type WallRotorDirection, wallRotorAngle, wallRotorContact } from './maps';
 
 // Phaser 에 포함된 Matter.js (신규 라이브러리 아님)
@@ -238,7 +238,7 @@ export class PinballScene extends Phaser.Scene {
   }
 
   preload(): void {
-    for(const id of new Set(this.specs.map(b=>b.member))) if(id) this.load.image('face-'+id,icon(id));
+    this.load.image('pb-subscriptions',sheet);
     this.load.image('pb-art', assetUrl('pinball/' + this.mapId + '.webp'));
     this.load.image('pb-cap', assetUrl('pinball/cap.webp'));
   }
@@ -315,7 +315,35 @@ export class PinballScene extends Phaser.Scene {
       Object.assign(window,{__pbScene:this});
   }
 
+  // The first prank is always the earthquake. After that, draw without replacement.
+  private pranks:Trick[]=['quake'];
+  private prank?:{kind:Trick; start:number; step:number; dir:number};
+  private playPrank(){
+    const prank=this.prank;
+    if(!prank)return;
+    const {kind,start,step,dir}=prank;
+    const interval=kind==='clock'?115:kind==='wave'?180:250;
+    if(this.elapsed-start<step*interval)return;
+    const limit={quake:3,wave:2,clock:7,swap:1}[kind];
+    const top=this.cameras.main.scrollY;
+    let rings=0;
+    for(const b of this.racing){
+      if(b.removed || b.record.finishTime!==null || b.go.y>=FIN_TOP-80)continue;
+      const v=b.go.body.velocity;
+      const [vx,vy]=trickKick(kind,v.x,v.y,dir,this.castRng);
+      wake(b.go.body);
+      b.go.setVelocity(vx,vy);
+      if(!step && rings<16 && b.go.y>=top && b.go.y<=top+PB_VIEW_H){
+        this.pulse(b,tricks[kind].color);
+        rings++;
+      }
+    }
+    if(kind==='quake' && !this.reducedMotion)this.cameras.main.shake(120,.007);
+    if(++prank.step>=limit)this.prank=undefined;
+  }
+
   private castPower() {
+    this.playPrank();
     if(this.secondTap && this.elapsed>=this.secondTap.time){
       const {caster}=this.secondTap;
       this.secondTap=undefined;
@@ -331,7 +359,16 @@ export class PinballScene extends Phaser.Scene {
     const {caster}=hit;
     if(caster.removed || caster.go.y>=FIN_TOP-80) return;
     this.nextCast=this.elapsed+3200;
-    const kind=++this.castCount%3===0?'kkuro':power(caster.spec.member ?? 'yappu');
+    if(++this.castCount%3===0){
+      const trick=this.pranks.splice(this.castRng.int(this.pranks.length),1)[0];
+      if(trick==='quake') this.pranks=['clock','swap','wave'];
+      else if(!this.pranks.length) this.pranks=['quake'];
+      this.prank={kind:trick,start:this.elapsed,step:0,dir:this.castRng.pick([-1,1])};
+      this.hooks.onCast?.({power:'kkuro',title:'꾸로의 장난 · '+tricks[trick].name,trick,label:'',time:this.elapsed});
+      this.playPrank();
+      return;
+    }
+    const kind=power(caster.spec.member ?? 'yappu');
     const snapshot=(b:BallState)=>({x:b.go.x,y:b.go.y,vx:b.go.body.velocity.x,vy:b.go.body.velocity.y});
     const self=snapshot(caster);
     if(kind==='nanwony') this.secondTap={caster,time:this.elapsed+350};
@@ -357,7 +394,7 @@ export class PinballScene extends Phaser.Scene {
       b.go.setVelocity(v[0],v[1]);
       this.pulse(b,kind==='kkuro'?0xff84cc:0xffdb66);
     }
-    this.hooks.onCast?.({power:kind,title:title(kind),label:caster.record.label,time:this.elapsed});
+    this.hooks.onCast?.({power:kind,title:title(kind),label:caster.record.label,badge:caster.spec.badge,time:this.elapsed});
   }
 
   private pulse(b:BallState,color:number){
@@ -530,7 +567,7 @@ export class PinballScene extends Phaser.Scene {
 
   private createBallAtlas(): Phaser.Textures.CanvasTexture {
     // One frame per icon, including when hundreds of balls share it.
-    const frames = new Map(this.specs.map(b=>[b.member ?? b.id,b]));
+    const frames = new Map(this.specs.map(b=>[b.badge?.toString() ?? b.id,b]));
     const resolution = this.specs.length<=12 ? 2 : 1;
     const tile = 32*resolution;
     const cols = Math.min(frames.size, 40);
@@ -563,13 +600,13 @@ export class PinballScene extends Phaser.Scene {
       ctx.lineWidth = 1.6;
       ctx.stroke();
       ctx.beginPath();
-      if(spec.member && this.textures.exists('face-'+spec.member)){
-        const source=this.textures.get('face-'+spec.member).getSourceImage() as HTMLImageElement;
+      if(spec.badge!==undefined && this.textures.exists('pb-subscriptions')){
+        const source=this.textures.get('pb-subscriptions').getSourceImage() as HTMLImageElement;
         ctx.arc(0,0,BALL_R-1,0,2*Math.PI);
         ctx.clip();
-        ctx.drawImage(source,-12,-12,24,24);
+        ctx.drawImage(source,spec.badge%12*36,Math.floor(spec.badge/12)*36,36,36,-12,-12,24,24);
         ctx.restore();
-        atlas.add(spec.member ?? spec.id,0,x,y,tile,tile);
+        atlas.add(spec.badge?.toString() ?? spec.id,0,x,y,tile,tile);
         return;
       }
       ctx.arc(0, 0, 10, 0.4, 2.1);
@@ -582,7 +619,7 @@ export class PinballScene extends Phaser.Scene {
       ctx.fillStyle = '#ffffffed';
       ctx.fill();
       ctx.restore();
-      atlas.add(spec.member ?? spec.id, 0, x, y, tile, tile);
+      atlas.add(spec.badge?.toString() ?? spec.id, 0, x, y, tile, tile);
     });
     atlas.refresh();
     return atlas;
@@ -610,18 +647,18 @@ export class PinballScene extends Phaser.Scene {
       const c = slot % cols, r = Math.floor(slot / cols);
       const x = x0 + c * spacing + this.rng.range(-0.5, 0.5);
       const y = this.startTop + (n<=12 ? 118 : START_FIRST_ROW) + r * START_ROW_GAP + this.rng.range(-0.5, 0.5);
-      const image = this.add.image(x, y, atlas, spec.member ?? spec.id).setDepth(5);
+      const image = this.add.image(x, y, atlas, spec.badge?.toString() ?? spec.id).setDepth(5);
       const go = this.matter.add.gameObject(image, {
         restitution: this.phys.ball, friction: 0.005, frictionStatic: 0, frictionAir: 0.004, density: 0.0015,
         shape: { type: 'circle', radius: BALL_R },
       }) as unknown as MatterBall;
       // Keep the icon upright and separate from the rotating Matter body.
-      const face=n<=12 ? this.add.image(x,y,atlas,spec.member ?? spec.id).setDepth(5) : undefined;
+      const face=n<=12 ? this.add.image(x,y,atlas,spec.badge?.toString() ?? spec.id).setDepth(5) : undefined;
       if(face) go.setAlpha(0);
       const label = ballLabel(spec);
       this.balls.push({
         spec, face, displayIndex: slot, labelHalfWidth: Math.ceil(measure.measureText(label).width / 2) + 8, go, prevY: y, anchor: { x, y, t: 0 }, prevX: x, wallRotorReadyAt: 0, removed: false,
-        record: { id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
+        record: { badge:spec.badge, id: spec.id, name: spec.name, ordinal: spec.ordinal, label, color: spec.color, finishTime: null, finishOrder: null, unstuckCount: 0, portals: 0 },
       });
     });
     // 이름표 풀 (공이 적으면 공마다 1개)

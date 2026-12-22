@@ -1,3 +1,4 @@
+import { PinballBadge } from './PinballBadge';
 import './rerollTimer.css';
 import { clockText, durationSeconds, secondsLeft } from '../pinball/timer';
 import { initAudio, sfx } from './sound';
@@ -125,7 +126,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
             const r = podium[i];
             return (
               <div key={r.id} className={`pbr-spot p${i + 1}`}>
-                <div className="pbr-ball" style={{ backgroundColor: hex(r.color) }}>{Array.from(r.name)[0]}</div>
+                <div className="pbr-ball" style={{ backgroundColor: hex(r.color) }}>{r.badge!==undefined?<PinballBadge index={r.badge} size={76}/>:Array.from(r.name)[0]}</div>
                 <div className="pbr-name">{r.name}</div>
                 <div className="pbr-time">{r.ordinal}번 공 · {fmtOrder(r.finishOrder!)}</div>
                 <div className="pbr-block">{MEDAL[r.rank - 1] ?? ''} {r.rank}등</div>
@@ -157,7 +158,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
               {matches.slice(page * pageSize, (page + 1) * pageSize).map((r) => (
                 <tr key={r.id} className={`rank${r.rank}`}>
                   <td className="t-rank">{MEDAL[r.rank - 1] ?? ''} {r.rank}등</td>
-                  <td className="t-name"><span className="dot" style={{ background: hex(r.color) }} />{r.name}</td>
+                  <td className="t-name">{r.badge!==undefined?<PinballBadge index={r.badge} size={24}/>:<span className="dot" style={{ background: hex(r.color) }} />} {r.name}</td>
                   <td>{r.ordinal}번</td>
                   <td>{fmtOrder(r.finishOrder!)}</td>
                 </tr>

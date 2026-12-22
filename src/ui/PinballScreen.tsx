@@ -1,4 +1,6 @@
-import { effects, icon, type Cast } from '../pinball/memberPowers';
+import './pbPrank.css';
+import { PinballBadge } from './PinballBadge';
+import { effects, tricks, type Cast } from '../pinball/memberPowers';
 import { assetUrl, uiUrl } from '../game/images';
 import { ballNo } from '../pinball/result';
 import { liveOrder, type LiveBall } from '../pinball/live';
@@ -23,7 +25,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
   const sceneRef = useRef<PinballScene | null>(null);
   const [round, setRound] = useState(1);              // 재시작마다 증가 → 새 맵·새 출발 배치
   // ?pbseed=숫자 로 같은 경기 재현 (QA용, 100m의 ?seed 와 동일한 방식)
-  const members = useMemo(()=>new Map(balls.map(b=>[b.id,b.member])),[balls]);
+  const badgeMap = useMemo(()=>new Map(balls.map(b=>[b.id,b.badge])),[balls]);
   const [cast,setCast] = useState<Cast|null>(null);
   const seed = useMemo(() => {
     const v = new URLSearchParams(location.search).get('pbseed');
@@ -81,7 +83,8 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     const scene = new PinballScene(balls, seed, {
       onCue: pinballCue,
       onCast: value => {
-        sfx.skill();
+        if(value.trick) pinballCue(value.trick==='quake'?'blast':value.trick==='wave'?'wind':'charge');
+        else sfx.skill();
         window.clearTimeout(castTimer);
         setCast(value);
         castTimer=window.setTimeout(()=>setCast(null),1850);
@@ -148,6 +151,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     setCount(3);
     sfx.countdown();
     const arena = new Image();
+    for(const key of Object.keys(tricks)) new Image().src=assetUrl('kkuro/'+key+'.webp');
     arena.src = assetUrl('ceremony/arena.webp');
   };
   const started = useRef(false);
@@ -250,16 +254,22 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
 
       <div className="pb-host" ref={hostRef} />
       <div className="pb-show" aria-live="polite">
+        <svg width="0" height="0" aria-hidden="true" style={{position:"absolute"}}>
+          <defs><filter id="pb-cutout"><feComponentTransfer><feFuncA type="linear" slope="3.3" intercept="-2.3"/></feComponentTransfer></filter></defs>
+        </svg>
         {count !== null && <div className="pb-start-frame" style={{ backgroundImage: `url("${uiUrl('countdown')}")` }}>
           <b key={count}>{count || 'GO'}</b>
           <span>{count ? '출발 준비' : '레이스 시작'}</span>
+        </div>}
+        {cast?.trick && !slow && !champion && <div key={'art'+cast.time} className={'pb-prank '+cast.trick}>
+          <img src={assetUrl('kkuro/'+cast.trick+'.webp')} alt="꾸로"/>
         </div>}
         {cast && !slow && !champion && <div key={cast.time} className="pb-cast" style={{
           position:'absolute',top:22,display:'flex',alignItems:'center',gap:15,border:'2px solid #ffc76c',
           background:'linear-gradient(110deg,#1b1034f7,#471739f5)',padding:'12px 25px',borderRadius:22,
           boxShadow:'0 6px 24px #08051c99',textAlign:'left',color:'#ffdf89',fontSize:26}}>
-          <img width="60" height="60" style={{objectFit:'contain'}} alt="" src={cast.power==='kkuro'?assetUrl('kkuro/quake.webp'):icon(cast.power)}/>
-          <div><b>{cast.title}</b><div style={{fontSize:20,color:'white'}}>{cast.label} 공 · {effects[cast.power]}</div></div>
+          {cast.badge!==undefined && <PinballBadge size={60} index={cast.badge}/>}
+          <div><b>{cast.title}</b><div style={{fontSize:20,color:'white'}}>{cast.trick?tricks[cast.trick].desc:cast.label+' 공 · '+effects[cast.power]}</div></div>
         </div>}
         {slow && <strong className="pb-slow">결승 순간 · 슬로모션</strong>}
         {champion && <div className="pb-champion">
@@ -281,7 +291,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
               <button disabled={r.finishOrder !== null} aria-pressed={watch === r.id}
                 onClick={() => follow(watch === r.id ? null : r.id)}>
                 <span className="pa-no">{phase === 'ready' ? '·' : rank}</span>
-                {members.get(r.id) ? <img width="32" height="32" alt="" src={icon(members.get(r.id)!)}/> : <i style={{ backgroundColor: hex(r.color) }} />}
+                {badgeMap.get(r.id)!==undefined ? <PinballBadge size={32} index={badgeMap.get(r.id)!}/> : <i style={{ backgroundColor: hex(r.color) }} />}
                 <span className="pa-name">{r.label}</span>
                 <small>{r.finishOrder ? '완주' : phase === 'ready' ? '대기' : r.progress + '%'}</small>
                 {phase !== 'ready' && <span className="pb-distance" style={{width: r.progress + '%', background: hex(r.color)}} />}

@@ -9,6 +9,7 @@ export type WinMode = 'first' | 'last'; // first: 먼저 도착한 공 우승 / 
 export const WIN_MODE_LABEL: Record<WinMode, string> = { first: '먼저 도착하면 우승', last: '마지막에 도착하면 우승' };
 
 export interface BallSpec {
+  badge?: number;
   member?: CharId;
   id: string;        // 공 고유 ID (같은 닉네임이어도 공마다 다름)
   name: string;      // 닉네임
@@ -100,6 +101,7 @@ export function orderSameStep<T extends { id: string }>(xs: T[]): T[] {
 
 // ───────────── 경기 기록 (다음 단계 결과 화면에서 사용) ─────────────
 export interface BallRecord {
+  badge?: number;
   id: string;
   name: string;
   ordinal: number;             // 같은 닉네임 안의 공 번호

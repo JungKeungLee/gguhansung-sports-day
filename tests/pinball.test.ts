@@ -301,7 +301,7 @@ describe('핀볼 퍼스나콘과 반전',()=>{
     const balls=parseEntries('참가자*'+MAX_BALLS).balls;
     const mixed=dress(balls,'mix',new Rng(3));
     expect(mixed.length).toBe(MAX_BALLS);
-    expect(mixed.map(({member,...b})=>b)).toEqual(balls);
+    expect(mixed.map(({member,badge,...b})=>b)).toEqual(balls);
     expect(dress(balls,'nanwony',new Rng(3)).every(b=>b.member==='nanwony')).toBe(true);
     const counts=CHARACTERS.map(c=>mixed.filter(b=>b.member===c.id).length);
     expect(Math.max(...counts)-Math.min(...counts)).toBeLessThanOrEqual(1);
@@ -343,4 +343,39 @@ it('핀볼 전용 스킬은 충돌한 면 밖으로 튀고 과속하지 않는�
       expect(Math.hypot(x,y)).toBeLessThanOrEqual(16);
     }
   }
+});
+
+describe('구독 기간별 핀볼 공',()=>{
+  it('선택한 기간과 멤버만 섞고, 공보다 종류가 적을 때 균등 순환한다',async()=>{
+    const {dress,byMember,badges}=await import('../src/pinball/memberPowers');
+    const manjo=byMember.get('manjo')!;
+    const chosen=[manjo[0],manjo[17],byMember.get('nanwony')![6]];
+    const base=parseEntries('참가자*12').balls;
+    const mixed=dress(base,chosen,new Rng(10));
+    for(const i of chosen)expect(mixed.filter(b=>b.badge===i)).toHaveLength(4);
+    expect(mixed.every(b=>badges[b.badge!].member===b.member)).toBe(true);
+    expect(new Set(mixed.slice(0,3).map(b=>b.badge)).size).toBe(3);
+    expect(dress(base,[0],new Rng(1)).every(b=>b.badge===0)).toBe(true);
+    expect(base.every(b=>b.badge===undefined)).toBe(true);
+  });
+  it('전체 랜덤에서 11명과 144개 그림을 모두 사용할 수 있다',async()=>{
+    const {dress,badges}=await import('../src/pinball/memberPowers');
+    const balls=dress(parseEntries('테스트*1500').balls,[],new Rng(123));
+    expect(new Set(balls.map(b=>b.badge)).size).toBe(144);
+    expect(new Set(balls.map(b=>b.member)).size).toBe(11);
+    expect(new Set(badges.map(b=>[b.member,b.tier,b.month].join())).size).toBe(badges.length);
+  });
+  it('꾸로가 공의 위치를 건너뛰지 않고 안전한 속도로 방해한다',async()=>{
+    const {trickKick}=await import('../src/pinball/memberPowers');
+    const rng=new Rng(123);
+    for(let i=0;i<100;i++){
+      for(const kind of ['quake','wave','clock','swap'] as const){
+        const [x,y]=trickKick(kind,4,12,-1,rng);
+        expect(Math.hypot(x,y)).toBeLessThanOrEqual(16);
+        if(kind==='quake')expect(y).toBeLessThan(0);
+        if(kind==='wave'||kind==='swap')expect(x).toBeLessThan(0);
+        if(kind==='clock')expect(Math.hypot(x,y)).toBeLessThan(5);
+      }
+    }
+  });
 });
