@@ -15,39 +15,64 @@ export function dress(balls: BallSpec[], skin: Skin, rng: Rng) {
   });
 }
 
-export const effects = {
-  yappu:'주변 공을 밀어내고 가속', harunotsuki:'대각선으로 도약', manjo:'앞선 공을 양옆으로 분산',
-  moya:'주변 공이 좌우로 튕김', yuntami:'흔들림 없이 수직 가속', yamuji:'앞 공을 늦추고 추격',
-  nanwony:'추월할 공이 많을수록 가속', kkutinho:'중앙을 향해 강슛', kimokdok:'앞 공을 늦추고 뒤 공을 가속',
-  damyu:'주변 공과 무작위 방향으로 돌진', bomsei:'주변 공과 부채꼴 질주',
-  kkuro:'주변 공의 좌우 진행 방향 반전',
+export const moves = {
+  yappu: '탄산 범퍼', harunotsuki: '초승달 뱅크샷', manjo: '파도 쿠션',
+  moya: '냥발 플리퍼', yuntami: '정밀 리바운드', yamuji: '레일 그라인드',
+  nanwony: '워니 더블탭', kkutinho: '논스톱 발리', kimokdok: '포켓 브레이크',
+  damyu: '럭키 스핀', bomsei: '꽃잎 스플릿', kkuro: '꾸로의 장난',
 };
-export type Power = keyof typeof effects;
+export type Power = keyof typeof moves;
+export const effects: Record<Power,string> = {
+  yappu:'범퍼처럼 튀며 주변 공을 밀어내요', harunotsuki:'부딪힌 방향을 따라 옆으로 높게 튀어요',
+  manjo:'충돌 반동을 흡수해 가볍게 굴러요', moya:'플리퍼로 주변 공을 위로 쳐내요',
+  yuntami:'중앙을 향해 낮고 빠르게 튕겨요', yamuji:'경사면을 따라 미끄러져요',
+  nanwony:'두 번 연속 튕기며 방향을 바꿔요', kkutinho:'충돌 각도를 살려 강하게 차요',
+  kimokdok:'근처 공의 탄력을 낮춰 틈을 만들어요', damyu:'세 가지 각도 중 하나로 튕겨요',
+  bomsei:'주변 공을 양옆으로 갈라 길을 열어요', kkuro:'주변 공의 좌우 진행 방향을 뒤집어요',
+};
 export interface Cast {power:Power; title:string; label:string; time:number}
 export function power(id:CharId):Power {
-  return id in effects ? id as Power : 'kkuro';
+  return id in moves ? id as Power : 'kkuro';
 }
 export function title(id:Power) {
-  return id==='kkuro'?'꾸로의 장난':CHAR_BY_ID[id].name+' · '+CHAR_BY_ID[id].ult.name;
+  return id==='kkuro'?moves[id]:CHAR_BY_ID[id].name+' · '+moves[id];
 }
 export interface Runner { x:number; y:number; vx:number; vy:number }
-// 속도만 바꾼다. 벽을 건너뛰거나 도착 순서를 직접 변경하지 않는다.
-export function impulse(kind:Power, self:Runner, ball:Runner, ahead:number, rng:Rng) {
-  const me=self===ball, dx=ball.x-self.x, dy=ball.y-self.y;
-  const side=Math.sign(dx)||1, inward=self.x<400?1:-1;
+export interface Contact { nx:number; ny:number }
+// Normal points away from the surface. Never fire the caster through a rail.
+export function impulse(kind:Power, self:Runner, ball:Runner, hit:Contact, rng:Rng) {
   const {vx,vy}=ball;
+  if(self!==ball){
+    const side=Math.sign(ball.x-self.x)||1;
+    switch(kind){
+      case 'yappu': {
+        const dy=ball.y-self.y, dx=ball.x-self.x, force=10/Math.max(1,Math.hypot(dx,dy));
+        return [dx*force,dy*force];
+      }
+      case 'moya':return [side*6,-9];
+      case 'kimokdok':return [vx*.16,vy*.16];
+      case 'bomsei':return [side*10,4];
+      case 'kkuro':return [Math.abs(vx)<1?rng.pick([-7,7]):-Math.sign(vx)*7,vy*.5];
+      default:return null;
+    }
+  }
+  const {nx,ny}=hit;
+  const inward=ball.x<400?1:-1;
+  const along=vy*nx-vx*ny;
+  const downhill=Math.abs(nx)>.08?Math.sign(nx):Math.sign(along)||inward;
+  const bounce=(out:number,tangent:number)=>[nx*out-ny*tangent,ny*out+nx*tangent];
   switch(kind){
-    case 'yappu':return me?[vx,12]:[side*8,vy*.5];
-    case 'harunotsuki':return me?[inward*10,-5]:null;
-    case 'manjo':return me?[vx,10]:dy>0?[side*10,2]:null;
-    case 'moya':return me?[inward*5,9]:[rng.pick([-9,9]),-3];
-    case 'yuntami':return me?[0,15]:null;
-    case 'yamuji':return me?[vx*.35,11]:dy>0?[vx*.3,vy*.2]:null;
-    case 'nanwony':return me?[vx*.5,Math.min(15,9+ahead*2)]:null;
-    case 'kkutinho':return me?[inward*8,12]:null;
-    case 'kimokdok':return me?[0,11]:[vx*.6,dy>0?1:10];
-    case 'damyu':return [rng.pick([-8,0,8]),me?12:7];
-    case 'bomsei':return me?[0,13]:[side*6,9];
+    case 'yappu':return bounce(9,downhill*5);
+    case 'harunotsuki':return bounce(8,downhill*10);
+    case 'manjo':return bounce(.3,along*.35+downhill*2);
+    case 'moya':return bounce(4,downhill*6);
+    case 'yuntami':return bounce(2,Math.sign(-ny*inward+nx*.6||1)*12);
+    case 'yamuji':return bounce(.5,downhill*14);
+    case 'nanwony':return bounce(6,-downhill*6);
+    case 'kkutinho':return bounce(12,Math.sign(along||1)*8);
+    case 'kimokdok':return bounce(2,downhill*8);
+    case 'damyu':return bounce(9,rng.pick([-11,0,11]));
+    case 'bomsei':return bounce(3,downhill*10);
     case 'kkuro':return [Math.abs(vx)<1?rng.pick([-7,7]):-Math.sign(vx)*7,vy*.5];
   }
 }

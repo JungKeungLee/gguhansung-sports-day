@@ -1,4 +1,4 @@
-import { dress, effects, icon, power, type Skin } from '../pinball/memberPowers';
+import { dress, moves, effects, icon, power, type Skin } from '../pinball/memberPowers';
 import { Rng, randomSeed } from '../game/rng';
 import "./pinballSetup.css";
 import { useEffect, useMemo, useState } from 'react';
@@ -92,12 +92,12 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
             </div>
             <div className="pb-icons">
               {CHARACTERS.map(c=><button key={c.id} aria-pressed={skin===c.id} onClick={()=>choose(c.id)}
-                title={c.ult.name+' · '+effects[power(c.id)]}>
+                title={moves[power(c.id)]+' · '+effects[power(c.id)]}>
                 <img width="36" height="36" src={icon(c.id)} alt=""/>{c.name}
               </button>)}
             </div>
-            {selected ? <p><b>{selected.ult.name}</b> · {effects[power(selected.id)]}<br/>모든 공에 {selected.name} 퍼스나콘을 적용해요.</p>
-              : <p>공마다 11명의 퍼스나콘을 골고루 섞어요.<br/>멤버 고유 스킬과 꾸로의 장난이 발동해요.</p>}
+            {selected ? <p><b>{moves[power(selected.id)]}</b> · {effects[power(selected.id)]}<br/>모든 공에 {selected.name} 퍼스나콘을 적용해요.</p>
+              : <p>공마다 11명의 퍼스나콘을 골고루 섞어요.<br/>장애물에 부딪히면 핀볼 스킬이 발동해요.</p>}
           </div>
           {parsed.errors.length > 0 && (
             <ul className="pb-errors">{parsed.errors.map((e) => <li key={e}>⚠️ {e}</li>)}</ul>

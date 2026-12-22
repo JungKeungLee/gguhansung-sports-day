@@ -182,14 +182,12 @@ describe('기본 핀볼 경사로 코스', () => {
       bumper: (x,y,r=18) => bumpers.push({x,y,r}), portal: () => {},
     });
     expect(result.speedCap).toBe(16);
-    expect(plates).toHaveLength(12);
-    expect(plates.filter(p => p.w > 400)).toHaveLength(4);
-    expect(plates.every(p => Math.abs(p.deg) >= 24 && Math.abs(p.deg) <= 32)).toBe(true);
-    expect(rotors).toHaveLength(4);
-    expect(bumpers).toHaveLength(5);
-    // 9개 줄의 핀 밀도 상한 및 최소 좌우 간격(다수 공 동시 통과).
-    expect(pins.length).toBeGreaterThan(45);
-    expect(pins.length).toBeLessThanOrEqual(72);
+    expect(plates.length).toBeGreaterThan(25);
+    expect(plates.some(p=>p.h>=500)).toBe(true);
+    expect(plates.filter(p=>p.y<330)).toHaveLength(4);
+    expect(rotors.map(r=>r.arms)).toEqual([1,3,2,2]);
+    expect(bumpers).toHaveLength(6);
+    expect(pins).toHaveLength(42);
     for (const p of pins) for (const q of pins) {
       if (p !== q && p.y === q.y) expect(Math.abs(p.x - q.x)).toBeGreaterThanOrEqual(84);
     }
@@ -315,12 +313,13 @@ describe('핀볼 퍼스나콘과 반전',()=>{
     const ball={x:240,y:1200,vx:3,vy:4};
     for(const c of CHARACTERS){
       const kind=power(c.id);
-      expect(title(kind)).toContain(c.ult.name);
-      const v=impulse(kind,ball,ball,2,new Rng(5));
+      expect(title(kind)).toContain(c.name);
+      expect(title(kind)).not.toContain(c.ult.name);
+      const v=impulse(kind,ball,ball,{nx:0,ny:-1},new Rng(5));
       expect(v).not.toBeNull();
       expect(Math.hypot(...v!)).toBeLessThanOrEqual(16);
     }
-    expect(impulse('kkuro',ball,ball,0,new Rng(5))![0]).toBeLessThan(0);
+    expect(impulse('kkuro',ball,ball,{nx:0,ny:-1},new Rng(5))![0]).toBeLessThan(0);
   });
   it('5개 맵 모두 워프를 생성하지 않는다',async()=>{
     const {buildPinballMap,PINBALL_MAPS}=await import('../src/pinball/maps');
@@ -329,4 +328,19 @@ describe('핀볼 퍼스나콘과 반전',()=>{
         pin(){},rect(){},rotor(){},wallRotor(){},bumper(){},portal(){throw Error(map.id)}});
     }
   });
+});
+
+it('핀볼 전용 스킬은 충돌한 면 밖으로 튀고 과속하지 않는다',async()=>{
+  const {moves,impulse}=await import('../src/pinball/memberPowers');
+  const ball={x:200,y:1200,vx:8,vy:10};
+  const rng=new Rng(19);
+  for(const id of Object.keys(moves) as Array<keyof typeof moves>){
+    if(id==='kkuro')continue;
+    for(let i=0;i<36;i++){
+      const nx=Math.cos(i*Math.PI/18),ny=Math.sin(i*Math.PI/18);
+      const [x,y]=impulse(id,ball,ball,{nx,ny},rng)!;
+      expect(x*nx+y*ny).toBeGreaterThan(0);
+      expect(Math.hypot(x,y)).toBeLessThanOrEqual(16);
+    }
+  }
 });

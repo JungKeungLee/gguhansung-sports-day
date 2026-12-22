@@ -259,7 +259,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
           background:'linear-gradient(110deg,#1b1034f7,#471739f5)',padding:'12px 25px',borderRadius:22,
           boxShadow:'0 6px 24px #08051c99',textAlign:'left',color:'#ffdf89',fontSize:26}}>
           <img width="60" height="60" style={{objectFit:'contain'}} alt="" src={cast.power==='kkuro'?assetUrl('kkuro/quake.webp'):icon(cast.power)}/>
-          <div><b>{cast.title}</b><div style={{fontSize:20,color:'white'}}>{cast.label} · {effects[cast.power]}</div></div>
+          <div><b>{cast.title}</b><div style={{fontSize:20,color:'white'}}>{cast.label} 공 · {effects[cast.power]}</div></div>
         </div>}
         {slow && <strong className="pb-slow">결승 순간 · 슬로모션</strong>}
         {champion && <div className="pb-champion">

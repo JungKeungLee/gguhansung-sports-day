@@ -19,7 +19,7 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '바깥 지름길과 중앙 풍차를 지나 두 갈래로 갈리는 코스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '트윈 레일 · 두 갈래 낙하로와 S자 활주로', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
   { id: 'portal', name: '범퍼 핀볼', icon: '🌌', desc: '연속 범퍼와 경사로를 타고 내려가는 코스', theme: { ...MARBLE, accent: 0x79acdf } },
@@ -153,65 +153,54 @@ function shelf(api: MapApi, fromX: number, toX: number, yTop: number, deg: numbe
   return [Math.min(fromX, toX) - 30, Math.max(fromX, toX) + 30, yTop - 50, yTop + dy + 45];
 }
 
-// ───────────── 1. 기본 핀볼: 경사로 중심의 마블 레이스 ─────────────
+// 쌍둥이 낙하로 → 뱅크 턴 → 갈림길 → 역회전 휠 → 마지막 슬라럼
 function buildBasic(api: MapApi): MapBuildResult {
-  const { W, WALL } = api;
-  // 좌우에서 이어지는 넓은 경사로. 한쪽만 막거나 가운데를 두 갈래로 나눠
-  // 공이 여러 개 나란히 이동할 수 있게 하고, 막다른 구간은 만들지 않는다.
-  const rects: Rect[] = [
-    // 출발한 공이 가운데로 모인 다음 좌우로 방향을 바꾸는 구간
-    shelf(api, WALL, W * 0.36, 460, 24),
-    shelf(api, W - WALL, W * 0.64, 460, -24),
-    shelf(api, WALL, W * 0.57, 820, 28),
-    shelf(api, W - WALL, W * 0.43, 1200, -28),
-    // 중앙 산등성이에서 두 갈래로 분산, 아래에서 재합류
-    shelf(api, W / 2, W * 0.23, 2100, -32),
-    shelf(api, W / 2, W * 0.77, 2100, 32),
-    shelf(api, WALL, W * 0.33, 2460, 27),
-    shelf(api, W - WALL, W * 0.67, 2460, -27),
-    // 마지막 두 번의 방향 전환
-    shelf(api, W - WALL, W * 0.38, 2850, -24),
-    shelf(api, WALL, W * 0.62, 3250, 24),
-  ];
-  // 중앙 풍차를 통과하거나 두 바깥 경사에서 짧게 우회한다.
-  rects.push(shelf(api,WALL,W*.19,1580,30),shelf(api,W-WALL,W*.81,1580,-30));
-  const rotors = [
-    { x: W / 2, y: 1660, len: 140, omega: -1.7 },
-    { x: W * 0.27, y: 1760, len: 100, omega: 1.35 },
-    { x: W * 0.73, y: 1760, len: 100, omega: -1.35 },
-    { x: W / 2, y: 3700, len: 200, omega: 1.45 },
-  ];
-  rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.omega, 2, 12));
-  const zones: Zone[] = rotors.map(r => ({ x: r.x, y: r.y, r: r.len / 2 + 54 }));
-  const bumpers = [
-    { x: W * 0.5, y: 1840 },
-    { x: W * 0.28, y: 1930 }, { x: W * 0.72, y: 1930 },
-    { x: W * 0.24, y: 3830 }, { x: W * 0.76, y: 3830 },
-  ];
-  for (const { x, y } of bumpers) {
-    api.bumper(x, y, 20);
-    zones.push({ x, y, r: 64 });
-  }
-  // 기본 맵 전용 성긴 핀: 중앙 기준 84px 간격, 줄마다 반 칸씩 교차.
-  // 공 지름 26px보다 충분히 넓어 밀집 공의 충돌·정체를 줄인다.
-  // 다른 4개 맵의 pinField 간격(64px)은 그대로 유지한다.
-  const spacing = 84;
-  const rows = [660, 1480, 2320, 2700, 3500, 3980, 4100, 4220, 4340];
-  rows.forEach((y, row) => {
-    const offset = row % 2 ? spacing / 2 : 0;
-    const half = W / 2 - WALL - 46;
-    const first = W / 2 + Math.ceil((-half - offset) / spacing) * spacing + offset;
-    for (let x = first; x <= W / 2 + half; x += spacing) {
-      if (!inZones(zones, x, y) && !inRects(rects, x, y)) api.pin(x, y);
+  const cyan=0x146a87, rose=0x97355e, gold=0x996328;
+  // 이웃 판 끝을 살짝 겹쳐 이음새 사이로 공이 빠지지 않게 한다.
+  function rail(color:number,...points:[number,number][]) {
+    for(let i=1;i<points.length;i++){
+      const [x,y]=points[i-1], [u,v]=points[i];
+      const angle=Math.atan2(v-y,u-x)*180/Math.PI;
+      api.rect((x+u)/2,(y+v)/2,Math.hypot(u-x,v-y)+3,15,
+        angle>90?angle-180:angle,color);
     }
-  });
-  // 마지막 분산 구간의 벽 회전체는 기존 배치를 유지.
-  for (const y of [3980, 4220]) {
-    const left = WALL + WALL_ROTOR.inset;
-    api.wallRotor(left, y - 42, 1);
-    api.wallRotor(W - left, y - 42, -1);
   }
-  return { speedCap: 16 };
+  // 출발 직후부터 두 색상의 길이 보인다. 왼쪽은 직선, 오른쪽은 범퍼 구간.
+  rail(cyan,[400,135],[274,224],[202,310]);
+  rail(rose,[400,135],[526,224],[598,310]);
+  rail(cyan,[40,390],[127,525],[305,623],[565,690]);
+  rail(rose,[760,390],[664,506],[505,542]);
+  api.bumper(675,325,23);
+  api.bumper(411,389,32);
+  api.rotor(396,873,276,1.45,1,16);
+  rail(rose,[760,913],[657,1084],[442,1195],[210,1246]);
+  rail(cyan,[40,1050],[160,1104]);
+  // 세 갈래로 흩어지는 다이아몬드 핀
+  for(let row=0;row<7;row++){
+    const span=3-Math.abs(3-row);
+    for(let i=-span;i<=span;i+=2) api.pin(400+i*82,1390+row*73,10);
+  }
+  rail(cyan,[40,1430],[161,1510]);
+  rail(rose,[760,1430],[639,1510]);
+  rail(cyan,[40,1710],[172,1880],[309,1940]);
+  rail(rose,[760,1710],[628,1880],[491,1940]);
+  api.rotor(400,2110,204,-1.65,3,12);
+  rail(gold,[400,2280],[215,2372]);
+  rail(gold,[400,2280],[585,2372]);
+  api.rect(400,2570,15,570,0,gold);
+  rail(cyan,[40,2470],[265,2560]);
+  rail(cyan,[400,2710],[184,2800]);
+  for(const [x,y] of [[676,2470],[505,2560],[651,2670],[536,2800]]) api.bumper(x,y,25);
+  rail(rose,[760,2880],[633,2945]);
+  // 재합류 후 긴 S자 활주로
+  rail(cyan,[40,2980],[136,3110],[340,3190],[604,3245]);
+  rail(rose,[760,3330],[642,3470],[426,3550],[180,3600]);
+  api.rotor(245,3800,196,1.65,2,14);
+  api.rotor(555,3800,196,-1.65,2,14);
+  for(let row=0;row<4;row++){
+    for(let x=100+row%2*50;x<=700;x+=100) api.pin(x,3990+row*86,8);
+  }
+  return {speedCap:16};
 }
 
 // ───────────── 2. 미로 핀볼 ─────────────
