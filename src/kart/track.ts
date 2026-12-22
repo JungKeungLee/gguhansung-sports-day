@@ -61,16 +61,32 @@ const ROUTE6 = [
 const routes: number[][][] = [
   [
     [0, 0],
-    [100, 0],
-    [172, 52],
-    [158, 114],
-    [72, 145],
+    [110, 0],
+    [165, 35],
+    [150, 85],
+    [195, 120],
+    [250, 95],
+    [300, 135],
+    [255, 165],
+    [300, 205],
+    [255, 225],
+    [205, 232],
+    [155, 168],
     [100, 232],
-    [24, 277],
-    [-90, 252],
-    [-130, 168],
-    [-67, 109],
-    [-116, 32],
+    [45, 168],
+    [5, 232],
+    [30, 285],
+    [-10, 320],
+    [-70, 290],
+    [-80, 240],
+    [-120, 260],
+    [-200, 225],
+    [-125, 170],
+    [-200, 120],
+    [-135, 70],
+    [-170, 30],
+    [-120, 5],
+    [-80, -5],
   ],
 
   [
@@ -154,11 +170,11 @@ interface Layout {
 }
 export const layouts: Layout[] = [
   {
-    lap: 1200,
+    lap: 1700,
     width: 0,
     rise: 5,
     forks: [[165, 175]],
-    zones: [115, 395, 690, 993],
+    zones: [120, 560, 980, 1400],
     danger: [],
     tunnel: [],
     jump: -100,
@@ -299,7 +315,7 @@ export function track(map: number) {
   );
   // Round off hairpins before offsetting by the widest road's half-width.
   const knots = raw.getSpacedPoints(240).slice(0, 240);
-  const radius = [14, 12, 11, 9, 7, 3, 3][map];
+  const radius = [8, 12, 11, 9, 7, 3, 3][map];
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();
