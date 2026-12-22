@@ -8,6 +8,7 @@ import { courses, createRace, descriptions, dt, lap, powers, type Race } from '.
 import { makeView } from './view';
 import './kart.css';
 
+const backdropKart = 'url("' + assetUrl('lobby/drivers.webp') + '")';
 const all = CHARACTERS.map((_, id) => id);
 const stamp = (t: number) => {
   const ms = Math.round(t * 1000);
@@ -20,7 +21,7 @@ const backdrop = (index: number) =>
 
 function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const options = useRef({ speed: 1, follow: -1, high: false, paused: false });
+  const options = useRef({ speed: 1, follow: -1, high: false, front: false, paused: false });
   const [, render] = useState(0);
   const [fallback, setFallback] = useState(false);
   const [count, setCount] = useState(3);
@@ -67,7 +68,14 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
       const first = ranked.find((c) => !c.finish) ?? ranked[0];
       const car = ranked.find((c) => c.id === opt.follow && !c.finish) ?? first;
       const capture = !photo && ranked[0].finish > 0;
-      if (view) view.draw(capture ? ranked[0].id : car.id, capture || opt.high, capture, opt.follow < 0);
+      if (view)
+        view.draw(
+          capture ? ranked[0].id : car.id,
+          capture || opt.high,
+          capture,
+          opt.follow < 0,
+          !capture && (timer < -1 || opt.front),
+        );
       if (ctx) {
         ctx.clearRect(0, 0, screen.width, screen.height);
         ctx.strokeStyle = '#383752';
@@ -142,6 +150,18 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
           {!fallback && (
             <button
               onClick={() => {
+                opt.high = false;
+                opt.front = !opt.front;
+                render((n) => n + 1);
+              }}
+            >
+              {opt.front ? '후방 시점' : '정면 시점'}
+            </button>
+          )}
+          {!fallback && (
+            <button
+              onClick={() => {
+                opt.front = false;
                 opt.high = !opt.high;
                 render((n) => n + 1);
               }}
@@ -151,17 +171,27 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
           )}
         </div>
         {(opt.paused || count > 0 || race.time < 0.65) && (
-          <strong className="kg-go">{opt.paused ? '일시정지' : count || 'GO!'}</strong>
+          <strong
+            className="kg-go"
+            style={count > 1 ? { top: '24%', left: '17%', fontSize: 112 } : undefined}
+          >
+            {opt.paused ? '일시정지' : count || 'GO!'}
+          </strong>
         )}
         {race.message && (
           <div className="kg-event">
-            {race.message.startsWith('꾸로') && <img src={assetUrl('kkuro/quake.webp')} alt="" />}
+            {fallback && race.message.startsWith('꾸로') && <img src={assetUrl('kkuro/quake.webp')} alt="" />}
             {race.message}
+          </div>
+        )}
+        {race.time - focus.pickup < 1.15 && (
+          <div className="kg-loot" key={focus.pickup}>
+            ✦ {focus.reward}
           </div>
         )}
         <div className="kg-speed">
           {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
-          {focus.boost > race.time ? 'BOOST' : focus.drift ? 'DRIFT' : ''}
+          {focus.slow > race.time ? '감속' : focus.boost > race.time ? 'BOOST' : focus.drift ? 'DRIFT' : ''}
         </div>
         <progress max={race.goal} value={Math.max(0, focus.d)} />
       </section>
@@ -208,7 +238,7 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
 export default function Kart({ home, sound }: { home: () => void; sound: () => void }) {
   const [ids, select] = useState(all);
   const [map, choose] = useState(0);
-  const [laps, setLaps] = useState(2);
+  const [laps, setLaps] = useState(1);
   const [race, setRace] = useState<Race | null>(null);
   const [photo, setPhoto] = useState('');
   const start = () => {
@@ -247,7 +277,14 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                   style={{ '--tone': c.color } as CSSProperties}
                 >
                   <i>{ids.includes(i) ? '✓' : String(i + 1).padStart(2, '0')}</i>
-                  <Avatar def={c} size={155} art="profile" />
+                  <span
+                    aria-hidden="true"
+                    className="kg-mini"
+                    style={{
+                      backgroundImage: backdropKart,
+                      backgroundPosition: ((i % 4) * 100) / 3 + '% ' + Math.floor(i / 4) * 50 + '%',
+                    }}
+                  />
                   <b>{c.name}</b>
                   <small>{powers[i]}</small>
                 </button>
@@ -270,8 +307,8 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
               </button>
             ))}
             <div className="kg-bar">
-              <h2>주행 거리</h2>
-              {[1, 2, 3].map((n) => (
+              <h2>한 바퀴 1.2 km</h2>
+              {[1, 2].map((n) => (
                 <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
                   {n}바퀴
                 </button>

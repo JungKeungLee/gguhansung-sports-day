@@ -1,7 +1,7 @@
 import * as T from 'three';
-import { assetUrl } from '../game/images';
+import { buildKart, buildKkuro } from './models';
 import { Rng } from '../game/rng';
-import { courses, lap, type Race } from './race';
+import { courses, lap, zones, warning, duration, type Race } from './race';
 
 const white = '#fff6df',
   dark = '#131327',
@@ -18,27 +18,9 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const sun = new T.DirectionalLight(0xffedde, 2.3);
   sun.position.set(12, 30, -10);
   scene.add(sun, new T.HemisphereLight(0xfffaff, 0x9876ea, 1.6));
-  const path = new T.CatmullRomCurve3(
-    Array.from({ length: 180 }, (_, i) => {
-      const a = (i * Math.PI) / 90;
-      const r = 113 + (race.map === 3 ? 12 : 16) * Math.sin(a * course.turns);
-      return new T.Vector3(Math.cos(a) * r, 3 * Math.sin(a * 2), Math.sin(a) * r * 0.88);
-    }),
-    true,
-  );
-  path.arcLengthDivisions = 900;
-  function frame(d: number, x = 0, y = 0) {
-    const u = (((d % lap) + lap) % lap) / lap;
-    const p = path.getPointAt(u),
-      f = path.getTangentAt(u);
-    const angle = Math.atan2(f.x, f.z);
-    p.x += x * Math.cos(angle);
-    p.z -= x * Math.sin(angle);
-    p.y += y;
-    return { p, angle };
-  }
-  const box = new T.BoxGeometry(),
-    wheel = new T.CylinderGeometry(1, 1, 1, 16);
+  const { frame } = race.route;
+  const edge = race.limit + 2;
+  const box = new T.BoxGeometry();
   const materials = new Map<string, T.Material>();
   function paint(color: string, lit = false) {
     const key = color + lit;
@@ -77,15 +59,15 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping;
   floorTex.repeat.set(24, 24);
   floorTex.colorSpace = T.SRGBColorSpace;
-  const floor = new T.Mesh(new T.PlaneGeometry(940, 940), new T.MeshBasicMaterial({ map: floorTex }));
+  const floor = new T.Mesh(new T.PlaneGeometry(1150, 1150), new T.MeshBasicMaterial({ map: floorTex }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -6;
+  floor.position.y = -25;
   scene.add(floor);
   const parts = new Map<string, T.Matrix4[]>();
   function block(d: number, x: number, y: number, w: number, h: number, l: number, color: string) {
-    const { p, angle } = frame(d, x, y);
+    const { p, angle, pitch } = frame(d, x, y);
     const m = new T.Matrix4()
-      .makeRotationY(angle)
+      .makeRotationFromEuler(new T.Euler(h < 1 ? pitch : 0, angle, 0, 'YXZ'))
       .scale(new T.Vector3(w, h, l))
       .setPosition(p);
     if (!parts.has(color)) parts.set(color, []);
@@ -95,7 +77,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   function strip(x: number, w: number, h: number, color: string) {
     const points: number[] = [],
       indices: number[] = [];
-    for (let i = 0; i <= 720; i++) {
+    for (let i = 0; i <= lap; i++) {
       for (const side of [-1, 1]) points.push(...frame(i, x + (side * w) / 2, h).p.toArray());
       const j = i * 2;
       if (i) indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
@@ -105,52 +87,61 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     geo.setIndex(indices);
     scene.add(new T.Mesh(geo, paint(color)));
   }
-  strip(0, 17, 0, course.road);
+  strip(0, 2 * edge + 1, 0, course.road);
   for (const sign of [-1, 1]) {
-    strip(sign * 7, 0.14, 0.024, white);
-    strip(sign * 8, 0.95, 0.02, dark);
-    for (let i = 0; i < 720; i += 3) {
-      block(i, sign * 7.48, 0.045, 0.7, 0.08, 3.35, i % 6 ? white : neon);
-      block(i, sign * 8.36, 0.46, 0.4, 0.92, 4.6, '#322944');
-      block(i, sign * 8.36, 1, 0.45, 0.15, 4.6, neon);
-      if (i % 12 === 0) block(i, sign * 2.42, 0.025, 0.11, 0.04, 3, '#91899e');
+    strip(sign * (edge - 1), 0.14, 0.024, white);
+    strip(sign * edge, 0.95, 0.02, dark);
+    for (let i = 0; i < lap; i += 3) {
+      block(i, sign * (edge - 0.52), 0.045, 0.7, 0.08, 3.35, i % 6 ? white : neon);
+      block(i, sign * (edge + 0.36), 0.46, 0.4, 0.92, 4.6, '#322944');
+      block(i, sign * (edge + 0.36), 1, 0.45, 0.15, 4.6, neon);
+      if (i % 12 === 0) block(i, (sign * (edge - 1)) / 3, 0.025, 0.11, 0.04, 3, '#91899e');
       if (i % 24 === 0) {
-        block(i, sign * 8.48, 3, 0.2, 6, 0.2, dark);
-        block(i, sign * 8.48, 5, 0.23, 2, 0.24, white);
+        block(i, sign * (edge + 0.48), 3, 0.2, 6, 0.2, dark);
+        block(i, sign * (edge + 0.48), 5, 0.23, 2, 0.24, white);
       }
     }
   }
-  for (let i = 0; i < 32; i++) {
+  for (let i = 0; i < edge * 4; i++) {
     for (let j = 0; j < 3; j++)
-      block(j * 0.5, (i - 15.5) * 0.5, 0.05, 0.51, 0.08, 0.55, (i + j) % 2 ? dark : white);
+      block(j * 0.5, (i - (edge * 2 - 0.5)) * 0.5, 0.05, 0.51, 0.08, 0.55, (i + j) % 2 ? dark : white);
   }
-  for (const d of [0, 180, 360, 540]) {
-    for (const side of [-1, 1]) block(d, side * 8, 4, 0.85, 8, 0.85, neon);
-    block(d, 0, 8, 17, 1.8, 0.9, dark);
-    block(d, 0, 8.95, 17, 0.12, 1, neon);
+  const signs: { d: number; banner: T.Mesh }[] = [];
+  for (const d of [0, ...zones]) {
+    for (const side of [-1, 1]) block(d, side * edge, 4, 0.85, 8, 0.85, neon);
+
     const { p, angle } = frame(d, 0, 8);
     const label = document.createElement('canvas');
     label.width = 1024;
     label.height = 112;
     const ctx = label.getContext('2d')!;
+    ctx.fillStyle = dark;
+    ctx.fillRect(0, 0, 1024, 112);
+    ctx.fillStyle = neon;
+    ctx.fillRect(0, 0, 1024, 8);
+    ctx.fillRect(0, 104, 1024, 8);
     ctx.fillStyle = white;
     ctx.font = 'italic 900 78px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(d === 0 ? '▚  FINISH  ▚' : d === 360 ? '★  ITEM ZONE  ★' : 'GGUHANSUNG  GP', 512, 86);
+    ctx.fillText(d === 0 ? '▚  FINISH  ▚' : '★  ITEM ZONE  ★', 512, 86);
     const tex = new T.CanvasTexture(label);
     tex.colorSpace = T.SRGBColorSpace;
     const banner = new T.Mesh(
-      new T.PlaneGeometry(16, 1.75),
+      new T.PlaneGeometry(edge * 2, 1.75),
       new T.MeshBasicMaterial({ map: tex, transparent: true }),
     );
     banner.position.copy(p);
     banner.rotation.y = angle + Math.PI;
     banner.translateZ(0.47);
     scene.add(banner);
+    signs.push({ d, banner });
   }
-  for (let i = 0; i < 720; i += 6) {
+  const centre = Array.from({ length: lap / 4 }, (_, i) => frame(i * 4).p);
+  for (let i = 0; i < lap; i += 6) {
     const height = rng.range(10, 40),
       x = rng.range(27, 60);
+    const point = frame(i, x).p;
+    if (centre.some((p) => Math.hypot(p.x - point.x, p.z - point.z) < edge + 9)) continue;
     if (race.map === 2 && i % 18) continue;
     block(i, x, height / 2 - 9, 10, height, 10, '#201735');
     block(i, x, height - 9, 10.2, 0.55, 10.2, i % 12 ? neon : cyan);
@@ -162,56 +153,106 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     list.forEach((m, i) => mesh.setMatrixAt(i, m));
     scene.add(mesh);
   }
-  const loader = new T.TextureLoader();
+
   const sparks = new T.BufferGeometry();
   const particles = [];
   for (let i = 0; i < 2400; i++)
     particles.push(rng.range(-155, 155), rng.range(-4, 46), rng.range(-155, 155));
   sparks.setAttribute('position', new T.Float32BufferAttribute(particles, 3));
   scene.add(new T.Points(sparks, new T.PointsMaterial({ color: neon, size: 0.19 })));
-  const items = [-5, -2.5, 0, 2.5, 5].map((x) => {
-    const m = new T.Mesh(box, paint('#ffe447'));
-    m.position.copy(frame(360, x, 1.6).p);
-    m.scale.setScalar(1.1);
+  const icon = document.createElement('canvas');
+  icon.width = icon.height = 128;
+  const ctx = icon.getContext('2d')!;
+  const gradient = ctx.createLinearGradient(0, 0, 128, 128);
+  gradient.addColorStop(0, '#4bf5ff');
+  gradient.addColorStop(0.55, '#6352fd');
+  gradient.addColorStop(1, '#ff478f');
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 128, 128);
+  ctx.strokeStyle = '#ffec92';
+  ctx.lineWidth = 9;
+  ctx.strokeRect(4, 4, 120, 120);
+  ctx.fillStyle = 'white';
+  ctx.font = 'bold 104px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('?', 64, 100);
+  const texture = new T.CanvasTexture(icon);
+  texture.colorSpace = T.SRGBColorSpace;
+  const itemSkin = new T.MeshBasicMaterial({ map: texture });
+  const items = race.items.map((item) => {
+    const m = new T.Mesh(box, itemSkin);
+    const { p, angle } = frame(item.d, item.x, 1.35);
+    m.position.copy(p);
+    scene.add(m);
+    return { item, m, angle, y: p.y };
+  });
+  const kkuro = buildKkuro();
+  scene.add(kkuro);
+  kkuro.renderOrder = 5;
+  const shock = [0, 1, 2].map(() => {
+    const m = new T.Mesh(
+      new T.RingGeometry(0.9, 1, 64),
+      new T.MeshBasicMaterial({
+        color: [0xffc144, 0xb790ff, 0x74ffff, 0xff5721][race.map],
+        side: T.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+      }),
+    );
     scene.add(m);
     return m;
   });
   const cars = race.cars.map((c) => {
-    const model = new T.Group();
+    const { model, animate } = buildKart(c);
     scene.add(model);
-    function part(
-      x: number,
-      y: number,
-      z: number,
-      w: number,
-      h: number,
-      l: number,
-      color: string,
-      round = false,
-    ) {
-      const m = new T.Mesh(round ? wheel : box, paint(color, color !== cyan && color !== white));
-      m.position.set(x, y, z);
-      m.scale.set(w, h, l);
-      if (round) m.rotation.z = Math.PI / 2;
-      model.add(m);
-      return m;
+    const burst = new T.Group();
+    model.add(burst);
+    for (let i = 0; i < 10; i++) {
+      const gem = new T.Mesh(box, paint(i % 2 ? '#fff592' : '#80ffff'));
+      gem.rotation.set(0.42, i, 0.76);
+      burst.add(gem);
     }
-    part(0, 0.44, 0, 1.95, 0.38, 3, dark);
-    part(0, 0.78, 0.05, 1.83, 0.55, 2.85, c.def.color);
-    part(0, 1, 0.98, 1.87, 0.3, 1.24, c.def.color).rotation.x = 0.18;
-    part(0, 0.9, -0.32, 1.36, 0.6, 1.1, dark);
-    part(0, 1.42, -1.33, 2.42, 0.16, 0.52, c.def.color);
-    part(0, 1.43, -1.61, 2.2, 0.07, 0.07, white);
-    const jets = [];
-    for (const side of [-1, 1]) {
-      part(0.7 * side, 1.16, -1.33, 0.12, 0.5, 0.13, dark);
-      part(0.63 * side, 0.81, -1.41, 0.48, 0.14, 0.14, '#ff153c');
-      part(0.65 * side, 0.72, 1.55, 0.44, 0.21, 0.15, white);
-      for (const z of [-0.97, 0.97]) {
-        part(side * 0.97, 0.48, z, 0.48, 0.52, 0.48, '#101221', true);
-        part(side * 1.242, 0.48, z, 0.26, 0.05, 0.26, c.def.color, true);
-      }
-      jets.push(part(side * 0.54, 0.48, -1.6, 0.2, 0.19, 1, cyan));
+    const hazard = new T.Group();
+    model.add(hazard);
+    const arc = new T.BufferGeometry(),
+      points: number[] = [];
+    for (let j = 0; j < 8; j++) {
+      const a = (j * Math.PI) / 4;
+      const x = Math.sin(a) * 1.38,
+        z = Math.cos(a) * 1.38;
+      const zig = race.map === 1 ? 0.46 : 0.16;
+      const rise = race.map === 1 ? 6 : race.map === 2 ? 1.25 : 2;
+      points.push(
+        x,
+        0,
+        z,
+        x + zig,
+        rise * 0.38,
+        z,
+        x + zig,
+        rise * 0.38,
+        z,
+        x - zig,
+        rise * 0.61,
+        z,
+        x - zig,
+        rise * 0.61,
+        z,
+        x,
+        rise,
+        z,
+      );
+    }
+    arc.setAttribute('position', new T.Float32BufferAttribute(points, 3));
+    hazard.add(
+      new T.LineSegments(
+        arc,
+        new T.LineBasicMaterial({ color: ['#ffab39', '#dfc7ff', cyan, '#ff4e15'][race.map] }),
+      ),
+    );
+    for (let n = 0; n < 7; n++) {
+      const m = new T.Mesh(box, paint(['#ffc33a', '#c6a2ff', cyan, '#ff511d'][race.map]));
+      hazard.add(m);
     }
     const shadow = new T.Mesh(
       new T.CircleGeometry(1, 20),
@@ -221,12 +262,6 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     shadow.scale.set(1.47, 1.98, 1);
     shadow.position.y = 0.12;
     model.add(shadow);
-    const tex = loader.load(assetUrl('portraits/' + c.def.id + '.webp'));
-    tex.colorSpace = T.SRGBColorSpace;
-    const driver = new T.Sprite(new T.SpriteMaterial({ map: tex, alphaTest: 0.05 }));
-    driver.position.set(0, 1.92, -0.12);
-    driver.scale.set(2.32, 2.32, 1);
-    model.add(driver);
     const tag = document.createElement('canvas');
     tag.width = 320;
     tag.height = 78;
@@ -259,12 +294,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     );
     shield.position.y = 1.15;
     model.add(shield);
-    return { model, c, jets, name, shield };
+    return { model, c, animate, name, shield, burst, hazard };
   });
   let lastTime = -1,
     anchor = 0,
     offset = 0;
-  function draw(id: number, high: boolean, snap = false, auto = false) {
+  function draw(id: number, high: boolean, snap = false, auto = false, front = false) {
     const target = race.cars.find((c) => c.id === id)!;
     const elapsed = race.time - lastTime;
     const mix = lastTime < 0 || snap ? 1 : 1 - Math.exp(-Math.max(elapsed, 1 / 60) * 6);
@@ -276,30 +311,100 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     anchor += (distance - anchor) * mix;
     offset += (target.x * (auto ? 0.25 : 0.68) - offset) * mix;
     lastTime = race.time;
-    const pos = frame(anchor - (high ? 18 : 11), offset, high ? 18 : auto ? 9 : 6.7).p;
-    const look = frame(anchor + (high ? 1 : 4), offset * 0.72, 1).p;
+    const pad = (edge - 8) * 0.8;
+    const lead = front ? target.d : anchor;
+    const pos = frame(
+      lead + (front ? 8 : high ? -18 - pad : -11 - pad),
+      front ? target.x + 2 : offset,
+      front ? 3.95 : high ? 18 + pad : auto ? 10 + pad : 6.7,
+    ).p;
+    const look = frame(
+      lead + (front ? 0 : high ? 1 : 4),
+      front ? target.x : offset * 0.72,
+      front ? 1.64 : 1,
+    ).p;
+    const time = race.time,
+      phase = race.attack;
+    const tremor = phase < warning ? 0 : Math.max(0, 1 - (phase - warning) / 1.3);
+    pos.y += tremor * Math.sin(time * 43) * 0.32;
     camera.position.copy(pos);
     camera.lookAt(look);
-    floorTex.offset.y = race.map === 2 ? race.time * 0.045 : 0;
-    for (const m of items) m.rotation.set(0.65, race.time * 2, 0.65);
-    for (const { model, c, jets, name, shield } of cars) {
+    for (const { d, banner } of signs) {
+      const delta = ((lead - d + lap * 1.5) % lap) - lap * 0.5;
+      banner.visible = snap || delta < 0 || delta > 26;
+    }
+    const fov = front ? 48 : high ? 55 : target.boost > time ? 62 : 55;
+    camera.fov += (fov - camera.fov) * mix;
+    camera.updateProjectionMatrix();
+    floorTex.offset.y = race.map === 2 ? time * 0.045 : 0;
+    for (const { item, m, angle, y } of items) {
+      m.visible = time >= item.ready;
+      if (!m.visible) continue;
+      m.rotation.set(0.16, angle + time * 1.7, 0.12);
+      m.position.y = y + Math.sin(time * 4 + item.x) * 0.23;
+      m.scale.setScalar(1.48 * (item.ready ? Math.min(1, (time - item.ready) * 5) : 1));
+    }
+    kkuro.visible = phase >= 0;
+    if (kkuro.visible) {
+      const windup = phase < warning ? Math.sin((phase / warning) * Math.PI) : 0;
+      const depth = 5,
+        unit = depth * Math.tan((camera.fov * Math.PI) / 360);
+      kkuro.position
+        .set(unit * 1.02, unit * (0.32 + windup * 0.17 + Math.cos(phase * 5) * 0.046), -depth)
+        .applyQuaternion(camera.quaternion)
+        .add(pos);
+      kkuro.lookAt(pos);
+      kkuro.rotateZ(0.21 * Math.sin(phase * 7));
+      kkuro.scale.setScalar(unit * 0.177 * Math.min(1, phase * 4, (duration - phase) * 2.5));
+    }
+    shock.forEach((m, i) => {
+      const v = (phase - warning - i * 0.48) / 1.67;
+      m.visible = v >= 0 && v < 1;
+      if (m.visible) {
+        const f = frame(lead + (1 - v) * 9, 0, 0.5);
+        m.position.copy(f.p);
+        m.rotation.set(f.pitch - Math.PI / 2, f.angle, 0, 'YXZ');
+        m.scale.setScalar(0.2 + v * 17);
+        m.material.opacity = 0.85 * (1 - v);
+      }
+    });
+    for (const { model, c, animate, name, shield, burst, hazard } of cars) {
       shield.visible = c.shield > race.time;
       model.visible =
-        (!c.finish || (snap && c.id === id) || race.time - c.finish < 0.1) && c.d > anchor - (high ? 13 : 6);
+        (!c.finish || (snap && c.id === id) || race.time - c.finish < 0.1) &&
+        (front ? c.d < lead + 2 : c.d > anchor - (high ? 13 : 6));
       if (!model.visible) continue;
-      const { p, angle } = frame(c.d, c.x);
+      const { p, angle, pitch } = frame(c.d, c.x);
+      animate(time);
+      hazard.visible = c.hit > 0 && time - c.hit < 1.5 && c.slow > time;
+      if (hazard.visible) {
+        hazard.rotation.y = time * 5;
+        hazard.children.forEach((m, j) => {
+          if (!j) return;
+          const q = ((time - c.hit) * 1.6 + j * 0.393) % 1;
+          m.position.set(Math.sin(j) * 1.52, 0.29 + q * 2.48, Math.cos(j) * 1.52);
+          m.rotation.set(j, q * 4, j + q * 6);
+          m.scale.setScalar((1 - q) * 0.38);
+        });
+      }
+      const age = (time - c.pickup) / 0.64;
+      burst.visible = age >= 0 && age < 1;
+      if (burst.visible)
+        burst.children.forEach((gem, i) => {
+          const a = (i * Math.PI) / 5 + age;
+          gem.position.set(Math.sin(a) * age * 3, 1.9 + Math.cos(a) * age * 2.5, -0.4 - age);
+          gem.scale.setScalar(0.29 * (1 - age));
+        });
       model.position.copy(p);
+      const hop = Math.min(1, (time - c.hit) / 0.68);
+      model.position.y += Math.sin(hop * Math.PI) * 1.12;
+      model.rotation.order = 'YXZ';
+      model.rotation.x = pitch;
       model.rotation.y = angle + 0.22 * c.drift + c.steer * 0.025;
       model.rotation.z = c.slow > race.time ? 0.13 * Math.sin(25 * race.time) : -0.052 * c.drift;
-      name.visible = c.id === id || Math.abs(c.d - anchor) < (high ? 13 : 19);
+      name.visible = !front && (c.id === id || Math.abs(c.d - anchor) < (high ? 13 : 19));
       name.scale.set(c.id === id ? 3.1 : 2.45, c.id === id ? 0.76 : 0.6, 1);
-      name.position.y = c.id === id ? 3.85 : 3.5;
-      for (const jet of jets) {
-        const len = c.boost > race.time ? 2.5 + Math.sin(43 * race.time) * 0.48 : c.drift ? 0.7 : 0.06;
-        jet.scale.z = len;
-        jet.position.z = -1.54 - len / 2;
-        jet.material = paint(c.shield > race.time ? '#af89ff' : c.boost > race.time ? cyan : '#ffbc48');
-      }
+      name.position.y = c.id === id ? 4.13 : 3.93;
     }
     renderer.render(scene, camera);
   }
@@ -307,7 +412,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     const geometries = new Set<T.BufferGeometry>(),
       mats = new Set<T.Material>();
     scene.traverse((o) => {
-      if (o instanceof T.Mesh || o instanceof T.Sprite || o instanceof T.Points) {
+      if (
+        o instanceof T.Mesh ||
+        o instanceof T.Sprite ||
+        o instanceof T.Points ||
+        o instanceof T.LineSegments
+      ) {
         geometries.add(o.geometry);
         mats.add(o.material);
         if (o instanceof T.InstancedMesh) o.dispose();

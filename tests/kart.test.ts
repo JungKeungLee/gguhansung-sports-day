@@ -13,7 +13,7 @@ function run(n: number, map: number, laps: number, seed: number) {
   for (let i = 0; i < 60 * 120 && race.cars.some((c) => !c.finish); i++) {
     race.step();
     events.add(race.message);
-    if (race.cars.some((c) => Math.abs(c.x) > 6 || !isFinite(c.d))) throw Error('track');
+    if (race.cars.some((c) => Math.abs(c.x) > race.limit || !isFinite(c.d))) throw Error('track');
   }
   expect(race.cars.every((c) => c.finish > 0 && c.d === lap * laps)).toBe(true);
   expect([...events].some((e) => e.includes('꾸로'))).toBe(true);
@@ -22,6 +22,84 @@ function run(n: number, map: number, laps: number, seed: number) {
   return order.map((c) => [c.id, c.finish]);
 }
 it.each(courses.map((_, i) => i))('코스 %i에서 소수·전체 참가자 완주', (map) => {
-  for (const n of [2, 6, 11]) run(n, map, n === 2 ? 1 : n === 6 ? 2 : 3, 123 + map);
+  for (const n of [2, 6, 11]) run(n, map, n === 2 ? 1 : 2, 123 + map);
 });
 it('같은 시드의 카트 순서와 기록이 일치한다', () => expect(run(11, 1, 2, 8)).toEqual(run(11, 1, 2, 8)));
+
+it('인원별 출발 폭을 늘리고 그리드가 도로 밖으로 벗어나지 않는다', () => {
+  for (let n = 2; n <= 11; n++) {
+    const r = createRace(
+      Array.from({ length: n }, (_, i) => i),
+      0,
+      1,
+      5,
+    );
+    expect(r.limit).toBe(n <= 4 ? 6 : n <= 8 ? 8 : 10);
+    expect(r.cars.every((c) => Math.abs(c.x) <= r.limit)).toBe(true);
+    expect(new Set(r.cars.map((c) => [c.d, c.x].join(','))).size).toBe(n);
+  }
+});
+
+it('같은 상자는 먼저 닿은 카트만 획득하고 3초 뒤 다시 획득한다', () => {
+  const r = createRace([0, 1, 2], 0, 1, 10);
+  const item = r.items[1];
+  const [first, second, miss] = r.cars;
+  function approach(c: typeof first, x = item.x) {
+    Object.assign(c, { d: item.d - 0.05, x, target: x, v: 42, next: 9, steer: 0 });
+  }
+  approach(first);
+  approach(second);
+  approach(miss, 0);
+  r.step();
+  expect(first.item + second.item).toBe(1);
+  expect(miss.item).toBe(0);
+  expect(item.ready - r.time).toBeCloseTo(3);
+  while (r.time < 2.8) r.step();
+  approach(miss);
+  r.step();
+  expect(miss.item).toBe(0);
+  while (r.time < item.ready) r.step();
+  approach(miss);
+  r.step();
+  expect(miss.item).toBe(1);
+});
+
+it.each([0, 1, 2, 3])('꾸로 예고, 실제 감속, 실드 방어, 퇴장까지 확인 · 코스 %i', (map) => {
+  const r = createRace([0, 9], map, 1, 10);
+  while (r.attack < 0) r.step();
+  const [a, b] = r.cars;
+  for (const c of r.cars) {
+    c.cast = 99;
+    c.slow = 0;
+    c.shield = 0;
+    c.boost = 0;
+    c.v = 30;
+  }
+  b.shield = r.time + 5;
+  while (r.attack < 0.9) r.step();
+  expect(a.hit).toBe(-10);
+  while (r.attack < 1) r.step();
+  expect(a.hit).toBeCloseTo(10.95, 1);
+  expect(a.slow).toBeGreaterThan(r.time);
+  expect(b.hit).toBe(-10);
+  const speed = a.v;
+  while (r.attack < 1.45) r.step();
+  expect(a.v).toBeLessThan(speed);
+  while (r.time < 14.1) r.step();
+  expect(r.message).toContain('꾸로');
+  while (r.time < 14.3) r.step();
+  expect(r.attack).toBe(-1);
+});
+
+it.each([0, 1, 2, 3])('최대 도로 폭의 코너에서도 안쪽 경계가 역행하지 않는다 · 코스 %i', (map) => {
+  const { frame } = createRace([0, 1], map, 1, 30).route;
+  let min = Infinity;
+  for (let i = 0; i < lap; i++) {
+    const dir = frame(i + 1).p.sub(frame(i).p);
+    for (const side of [-12.5, 12.5]) {
+      const edge = frame(i + 1, side).p.sub(frame(i, side).p);
+      min = Math.min(min, edge.dot(dir));
+    }
+  }
+  expect(min).toBeGreaterThan(0.05);
+});

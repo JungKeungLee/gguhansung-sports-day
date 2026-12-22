@@ -296,3 +296,45 @@
 .kg footer button {
   flex: 1;
 }
+.kg-loot {
+  bottom: 132px;
+  left: 32px;
+  color: #ffef93;
+  text-shadow: 0 3px 6px #120822;
+  font-size: 32px;
+  font-weight: 900;
+  animation: kg-loot 1.15s ease both;
+}
+@keyframes kg-loot {
+  0% {
+    opacity: 0;
+    transform: translateY(28px) scale(0.72);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
+  100% {
+    transform: translateY(-20px);
+  }
+}
+.kg-mini {
+  display: block;
+  width: 186px;
+  height: 155px;
+  background-size: 400% 300%;
+  filter: drop-shadow(0 8px 5px #0a061a88);
+  transition: transform 0.2s;
+}
+.kg-grid button:hover .kg-mini {
+  transform: translateY(-4px) scale(1.06);
+}
+.kg-grid i {
+  z-index: 1;
+}
+.kg aside button {
+  max-height: 85px;
+}
+.kg aside button:first-of-type {
+  max-height: 62px;
+}

@@ -1,4 +1,6 @@
 import { CHARACTERS } from '../game/characters';
+import { lap, track } from './track';
+export { lap } from './track';
 import { Rng } from '../game/rng';
 
 export const courses = [
@@ -8,7 +10,6 @@ export const courses = [
     neon: '#ff4867',
     sky: '#611538',
     road: '#272736',
-    turns: 3,
     hazard: '불꽃 폭발',
   },
   {
@@ -17,7 +18,6 @@ export const courses = [
     neon: '#c28bff',
     sky: '#361263',
     road: '#242145',
-    turns: 5,
     hazard: '낙뢰',
   },
   {
@@ -26,7 +26,6 @@ export const courses = [
     neon: '#28faff',
     sky: '#00417c',
     road: '#153c55',
-    turns: 4,
     hazard: '너울',
   },
   {
@@ -35,7 +34,6 @@ export const courses = [
     neon: '#ff9528',
     sky: '#731708',
     road: '#422334',
-    turns: 6,
     hazard: '용암 분출',
   },
 ];
@@ -52,11 +50,11 @@ export const powers = [
   '행운 터보',
   '봄바람 질주',
 ];
-export const lap = 720;
 export const dt = 1 / 60;
-export function bend(distance: number, map: number) {
-  return Math.sin((distance / lap) * Math.PI * 2 * courses[map].turns);
-}
+export const respawn = 3;
+export const zones = [115, 395, 690, 993];
+export const warning = 0.95,
+  duration = 4.2;
 export const descriptions = [
   '단숨에 로켓 가속',
   '감속 해제 후 4초 보호',
@@ -78,14 +76,26 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     const j = rng.int(i + 1);
     [grid[i], grid[j]] = [grid[j], grid[i]];
   }
+  const route = track(map);
+  const limit = ids.length > 8 ? 10 : ids.length > 4 ? 8 : 6;
+  const columns = Math.min(ids.length, limit / 2);
+  const startX = (i: number) =>
+    ((i % columns) - (Math.min(columns, ids.length - Math.floor(i / columns) * columns) - 1) / 2) * 4;
+  const items = zones.flatMap((d) =>
+    Array.from({ length: columns + 1 }, (_, i) => ({
+      d,
+      x: (i / columns - 0.5) * 2 * (limit - 0.45),
+      ready: 0,
+    })),
+  );
   const cars = grid.map((id, i) => ({
     id,
     def: CHARACTERS[id],
-    d: -4 - 4.6 * Math.floor(i / 3),
-    x: ((i % 3) - 1) * 4,
+    d: -4 - 5.2 * Math.floor(i / columns),
+    x: startX(i),
     v: 0,
     steer: 0,
-    target: ((i % 3) - 1) * 4,
+    target: startX(i),
     pace: 1,
     next: 0,
     cast: 3 + i * 1.29,
@@ -97,10 +107,14 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     charge: 0,
     finish: 0,
     item: 0,
+    pickup: -10,
+    reward: '',
+    hit: -10,
   }));
   const goal = lap * laps;
   let t = 0,
     trouble = 10,
+    attack = -10,
     news = '',
     announced = 0;
   const sorted = () => [...cars].sort((a, b) => (a.finish && b.finish ? a.finish - b.finish : b.d - a.d));
@@ -113,23 +127,25 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     const live = sorted().filter((c) => !c.finish);
     if (!live.length) return;
     if (t >= trouble) {
-      trouble += rng.range(12, 17);
-      announce('꾸로의 장난  ·  ' + courses[map].hazard);
-      for (const c of live)
-        if (c.shield <= t) {
-          const hit = rng.range(0.35, 1.25);
-          if (map === 0) c.slow = t + hit;
-          if (map === 1) {
-            c.boost = 0;
-            c.slow = t + hit * 0.8;
-          }
-          if (map === 2) {
-            c.steer = -Math.sign(c.x || 1) * 12;
-            c.slow = t + hit * 0.55;
-          }
-          if (map === 3) c.slow = t + hit * (Math.abs(c.x) > 3 ? 1.3 : 0.55);
-          c.target = -Math.sign(c.x || 1) * 5;
-        }
+      trouble += rng.range(16, 19);
+      attack = t;
+    }
+    // A visible wind-up precedes the impact. Shields are checked at impact time.
+    const phase = t - attack;
+    if (phase >= warning && phase < warning + dt) {
+      for (const c of live) {
+        if (c.shield > t) continue;
+        c.hit = t;
+        const hit = rng.range(1.1, 2.1);
+        if (map === 1) c.boost = 0;
+        if (map === 2) c.steer = -Math.sign(c.x || 1) * 17;
+        c.slow = Math.max(
+          c.slow,
+          t + hit * (map === 3 && Math.abs(c.x) > limit * 0.6 ? 1.3 : map === 2 ? 0.7 : 1),
+        );
+        c.target = -Math.sign(c.x || 1) * (limit - 1);
+        c.next = Math.max(c.next, t + 0.9);
+      }
     }
     live.forEach((c, i) => {
       const ahead = live[i - 1];
@@ -188,27 +204,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             break;
         }
       }
-      if (c.d >= (c.item + 0.5) * lap) {
-        c.item++;
-        const victim = live
-          .slice(0, i)
-          .reverse()
-          .find((a) => a.shield <= t);
-        if (victim && rng.chance(0.45, 1)) {
-          victim.slow = t + 1.1;
-          announce(c.def.name + '  ▸  ' + victim.def.name + '  ·  잉크탄');
-        } else {
-          c.boost = Math.max(c.boost, t + 1.2);
-          announce(c.def.name + '  ·  부스터 획득');
-        }
-      }
       if (t >= c.next) {
         c.next = t + rng.range(1.1, 2.2);
         c.pace = rng.range(0.88, 1.12);
-        c.target = rng.range(-5.6, 5.6);
+        c.target = rng.range(-limit + 0.4, limit - 0.4);
       }
-      const corner = bend(c.d, map);
-      c.drift = Math.abs(corner) > 0.78 && c.v > 17 ? corner : 0;
+      const corner = route.bend(c.d + 4);
+      c.drift = Math.abs(corner) > 0.51 && c.v > 17 ? corner : 0;
       if (c.drift) c.charge += dt;
       else if (c.charge > 0.65) {
         c.boost = Math.max(c.boost, t + 0.45);
@@ -217,14 +219,41 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       const draft = ahead && ahead.d - c.d < 10 && Math.abs(ahead.x - c.x) < 2.2;
       if (draft && ahead.d - c.d < 5) c.target = ahead.x > 0 ? ahead.x - 3 : ahead.x + 3;
       c.steer += (clamp((c.target - c.x) * 2, 5) - c.steer) * 0.12;
-      c.x = clamp(c.x + c.steer * dt, 6);
+      c.x = clamp(c.x + c.steer * dt, limit);
       const catchup = Math.min(4, (live[0].d - c.d) * 0.08);
       const speed =
-        (30 * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 3)) *
+        (30 * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 7)) *
         (c.boost > t ? 1.4 : 1) *
         (c.slow > t ? 0.55 : 1);
       c.v += (speed - c.v) * dt * 3;
+      const before = c.d;
       c.d += dt * c.v;
+      // Sweep the kart through the pickup plane, including fast boosted frames.
+      for (const item of items) {
+        if (item.ready > t || Math.abs(item.x - c.x) > 1.7) continue;
+        const d = Math.floor(before / lap) * lap + item.d;
+        if (before >= d || c.d < d) continue;
+        item.ready = t + respawn;
+        c.item++;
+        c.pickup = t;
+        const victim = live
+          .slice(0, i)
+          .reverse()
+          .find((a) => !a.finish && a.shield <= t);
+        if (victim && rng.next() < 0.38) {
+          victim.slow = Math.max(victim.slow, t + 1.1);
+          c.reward = '잉크탄 ▸ ' + victim.def.name;
+        } else if (rng.next() < 0.28) {
+          c.shield = t + 3.4;
+          c.slow = 0;
+          c.reward = '보호막';
+        } else {
+          c.boost = Math.max(c.boost, t + 1.45);
+          c.reward = '부스터';
+        }
+        announce(c.def.name + '  ·  ' + c.reward + ' 획득');
+        break;
+      }
       if (c.d >= goal) {
         c.finish = t - (c.d - goal) / c.v;
         c.d = goal;
@@ -239,14 +268,20 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         const gap = a.x - b.x;
         if (Math.abs(gap) >= 2.35) continue;
         const push = Math.sign(gap || 1) * (2.35 - Math.abs(gap)) * 0.5;
-        a.x = clamp(a.x + push, 6);
-        b.x = clamp(b.x - push, 6);
+        a.x = clamp(a.x + push, limit);
+        b.x = clamp(b.x - push, limit);
         const rear = a.d > b.d ? b : a;
         rear.v = Math.min(rear.v, (a.v + b.v) * 0.5);
       }
   }
   return {
     cars,
+    items,
+    limit,
+    route,
+    get attack() {
+      return t - attack < duration ? t - attack : -1;
+    },
     sorted,
     step,
     goal,
@@ -255,6 +290,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       return t;
     },
     get message() {
+      if (t - attack < duration)
+        return '꾸로의 장난  ·  ' + courses[map].hazard + (t - attack < warning ? ' 주의!' : '');
       return t - announced < 1.55 ? news : '';
     },
   };
