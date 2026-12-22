@@ -9,6 +9,8 @@ import {
   fallTime,
   courses,
   obstacleX,
+  quicksand,
+  railBoost,
   warning,
   duration,
   type Race,
@@ -51,11 +53,11 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 512;
   const surface = tile.getContext('2d')!;
-  surface.fillStyle = ['#251735', '#06778b', '#20142c', '#9bd8fa', '#172436'][race.map];
+  surface.fillStyle = ['#251735', '#06778b', '#20142c', '#9bd8fa', '#172436', '#221c33', '#3b2416'][race.map];
   surface.fillRect(0, 0, 512, 512);
   surface.strokeStyle = neon;
   surface.globalAlpha = 0.38;
-  if (race.map === 0 || race.map === 4) {
+  if (race.map === 0 || race.map === 4 || race.map === 5) {
     for (let i = 0; i < 512; i += 128) surface.strokeRect(i, 0, 128, 512);
     for (let i = 0; i < 512; i += 128) surface.strokeRect(0, i, 512, 128);
   } else {
@@ -76,7 +78,8 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   floorTex.colorSpace = T.SRGBColorSpace;
   const floor = new T.Mesh(new T.PlaneGeometry(1150, 1150), new T.MeshBasicMaterial({ map: floorTex }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = race.map === 3 ? -46 : -25;
+  const ground = race.map === 3 ? -46 : race.map === 6 ? -40 : -25;
+  floor.position.y = ground;
   scene.add(floor);
   const parts = new Map<string, T.Matrix4[]>();
   function block(
@@ -269,9 +272,29 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     }
   }
   const obstacles = traps.map((d) => {
-    const m = new T.Mesh(new T.OctahedronGeometry(1.6), paint('#ff4728', true));
-    const ring = new T.Mesh(new T.TorusGeometry(1.45, 0.11, 6, 20), paint('#ffde75'));
-    m.add(ring);
+    let m: T.Mesh;
+    if (race.map === 5) {
+      // 급행 철로: 도로를 가로지르는 레일 카트
+      m = new T.Mesh(box, paint('#ff4b3e'));
+      m.scale.set(4.2, 2.3, 2.5);
+      const glass = new T.Mesh(box, paint(neon));
+      glass.scale.set(1.02, 0.28, 1.04);
+      glass.position.y = 0.16;
+      const roof = new T.Mesh(box, paint('#fff1c4'));
+      roof.scale.set(1.06, 0.12, 1.08);
+      roof.position.y = 0.56;
+      m.add(glass, roof);
+    } else if (race.map === 6) {
+      // 고분: 좌우로 굴러다니는 돌덩이
+      m = new T.Mesh(new T.IcosahedronGeometry(1.75, 1), paint('#8a6a52', true));
+      const band = new T.Mesh(new T.TorusGeometry(1.62, 0.13, 6, 20), paint(neon));
+      band.rotation.y = Math.PI / 2;
+      m.add(band);
+    } else {
+      m = new T.Mesh(new T.OctahedronGeometry(1.6), paint('#ff4728', true));
+      const ring = new T.Mesh(new T.TorusGeometry(1.45, 0.11, 6, 20), paint('#ffde75'));
+      m.add(ring);
+    }
     scene.add(m);
     for (let x = -edge; x < edge; x += 2) block(d, x, 0.09, 1.9, 0.09, 1, x % 4 ? '#ffbb13' : dark);
     return { d, m };
@@ -312,6 +335,13 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       }
       continue;
     }
+    if (race.map === 6) {
+      if (i % 18) continue;
+      // 멀리 보이는 계단식 봉분
+      for (let j = 0; j < 4; j++) block(i, x, -30 + j * 4 + 2, 22 - j * 5, 4, 22 - j * 5, j % 2 ? '#6b4430' : '#57361f');
+      block(i, x, -12.6, 4, 1.2, 4, neon);
+      continue;
+    }
     if (race.map === 4) {
       block(i, x, height / 2 - 12, 6, height, 6, '#515c6f');
       for (let j = 0; j < 4; j++) block(i, x, height - 13 - j * 3, 6.2, 1, 6.2, j % 2 ? dark : neon);
@@ -323,6 +353,80 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     for (let j = 0; j < height - 10; j += 3)
       block(i, x - 5.05, j, 0.1, 0.5, 7, rng.pick([neon, '#67447c', '#9670a9']));
   }
+  // 다른 도로(교차로·인접 차선·지름길) 위를 피해 구조물을 세운다.
+  const clear = (d: number, x: number, below: number, room: number) => {
+    const at = frame(d, x).p;
+    return !centre.some(
+      (p) => (p.x - at.x) ** 2 + (p.z - at.z) ** 2 < room ** 2 && p.y < at.y - below,
+    );
+  };
+  const quiet = (d: number) => {
+    const m = d % lap;
+    return !jumpHeight(race.map, d) && !overGap(race.map, d) && !tunnel.some(([a, b]) => m >= a - 6 && m < b + 6);
+  };
+  // 지름길이 갈라지는 쪽에는 기둥·석상을 세우지 않는다.
+  const forked = (d: number, side = 0) =>
+    cuts.some((c) => (!side || side === c.side) && d >= c.start - 14 && d <= c.end + 14);
+  if (race.map === 5) {
+    for (let d = 0; d < lap; d += 3) {
+      if (overGap(race.map, d)) continue;
+      // 고가 상판과 침목
+      block(d, 0, -0.55, edge * 2 + 1.6, 0.9, 3.4, '#3d3550');
+      block(d, 0, 0.02, 6.4, 0.03, 0.7, '#5b4636');
+      if (d % 12 === 0 && clear(d, 0, 4, edge + 6)) {
+        const h = frame(d).p.y - ground;
+        block(d, 0, -h / 2 - 0.9, 3.4, h, 2.6, '#4b4560');
+        block(d, 0, -1.3, edge * 2 + 1, 0.9, 2.8, '#5e5778');
+      }
+      if (d % 36 === 0 && quiet(d) && !exposed(race.map, d) && !forked(d)) {
+        for (const side of [-1, 1]) block(d, side * (edge + 1.3), 4.6, 0.4, 9.2, 0.4, '#2a2436');
+        block(d, 0, 9.1, edge * 2 + 3.4, 0.5, 0.5, '#6d6584');
+        block(d, 0, 8.3, edge * 2, 0.12, 0.12, neon);
+      }
+    }
+    for (const x of [-2.2, 2.2]) strip(x, 0.22, 0.04, '#cfc8dd');
+    for (const d of traps)
+      for (let k = -1; k <= 1; k += 2) block(d + k * 1.1, 0, 0.05, edge * 2, 0.05, 0.25, '#cfc8dd');
+  }
+  if (race.map === 6) {
+    for (let d = 0; d < lap; d += 3) {
+      if (overGap(race.map, d)) continue;
+      // 계단식 흙 둔덕
+      const h = frame(d).p.y - ground;
+      block(d, 0, -h / 2 - 0.12, edge * 2 + 12, h, 3.4, d % 6 ? '#4a2f22' : '#55362a');
+    }
+    for (let d = 0; d < lap; d += 4) {
+      if (!quiet(d)) continue;
+      for (const side of [-1, 1])
+        for (const rank of [2.8, 4.9]) {
+          const x = side * (edge + rank);
+          if (forked(d, side) || !clear(d, x, -8, edge + 1.2)) continue;
+          // 흙빛 병사 석상
+          block(d, x, 1.05, 0.95, 2.1, 0.75, '#a8714a');
+          block(d, x, 1.45, 1.05, 0.55, 0.85, '#7d4b31');
+          block(d, x, 2.45, 0.62, 0.62, 0.62, '#c48b5e');
+          block(d, x, 2.92, 0.28, 0.32, 0.28, '#3b2318');
+          if (d % 8 === 0) block(d, x + side * 0.6, 1.6, 0.12, 3.2, 0.12, '#6e5240');
+        }
+    }
+    for (let d = 30; d < lap; d += 60) {
+      if (!quiet(d) || exposed(race.map, d) || forked(d)) continue;
+      for (const side of [-1, 1]) {
+        block(d, side * (edge + 1.1), 4.6, 1.3, 9.2, 1.3, '#7a2a1c');
+        block(d, side * (edge + 1.1), 0.4, 1.9, 0.8, 1.9, '#3b2318');
+      }
+      block(d, 0, 9.6, edge * 2 + 5, 0.8, 1.8, '#7a2a1c');
+      block(d, 0, 10.4, edge * 2 + 7, 0.6, 2.6, '#2f201a');
+      block(d, 0, 8.9, edge * 2, 0.35, 0.4, neon);
+    }
+    for (let d = quicksand[0]; d < quicksand[1]; d += 3)
+      for (const side of [-1, 1]) block(d, side * (edge * 0.75), 0.03, edge * 0.5, 0.03, 3.3, '#b8925a');
+  }
+  if (race.map === 5)
+    for (let d = railBoost[0]; d < railBoost[1]; d += 3) {
+      block(d, 0, 0.06, 4.8, 0.05, 0.35, neon);
+      for (const side of [-1, 1]) block(d, side * 2.9, 0.07, 0.14, 0.08, 3.3, neon);
+    }
   for (const [color, list] of parts) {
     const mesh = new T.InstancedMesh(box, paint(color), list.length);
     list.forEach((m, i) => mesh.setMatrixAt(i, m));
@@ -368,7 +472,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     const m = new T.Mesh(
       new T.RingGeometry(0.9, 1, 64),
       new T.MeshBasicMaterial({
-        color: [0xffc144, 0xffab35, 0x95ffe5, 0xdbffff, 0xff9922][race.map],
+        color: [0xffc144, 0xffab35, 0x95ffe5, 0xdbffff, 0xff9922, 0xffd23f, 0xff8a3d][race.map],
         side: T.DoubleSide,
         transparent: true,
         depthWrite: false,
@@ -423,12 +527,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       new T.LineSegments(
         arc,
         new T.LineBasicMaterial({
-          color: ['#ffab39', neon, neon, white, neon][race.map],
+          color: ['#ffab39', neon, neon, white, neon, neon, neon][race.map],
         }),
       ),
     );
     for (let n = 0; n < 7; n++) {
-      const m = new T.Mesh(box, paint(['#ffc33a', neon, neon, white, neon][race.map]));
+      const m = new T.Mesh(box, paint(['#ffc33a', neon, neon, white, neon, neon, neon][race.map]));
       hazard.add(m);
     }
     const shadow = new T.Mesh(
@@ -552,8 +656,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       banner.visible = snap || delta < 0 || delta > 26;
     }
     for (const { d, m } of obstacles) {
-      m.position.copy(frame(d, obstacleX(d, time, race.limit), 1.45).p);
-      m.rotation.set(time * 2, time * 3, 0.2);
+      const x = obstacleX(d, time, race.limit);
+      const f = frame(d, x, race.map === 5 ? 1.3 : race.map === 6 ? 1.75 : 1.45);
+      m.position.copy(f.p);
+      if (race.map === 5) m.rotation.set(0, f.angle, 0);
+      else if (race.map === 6) m.rotation.set(0, f.angle, -x / 1.75, 'YXZ');
+      else m.rotation.set(time * 2, time * 3, 0.2);
     }
     const fov = target.tunnel ? 68 : front ? 48 : high ? 55 : target.boost > time ? 62 : 55;
     if (Math.abs(fov - camera.fov) > 0.01) {

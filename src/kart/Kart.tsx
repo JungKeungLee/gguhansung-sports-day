@@ -45,7 +45,7 @@ const stamp = (t: number) => {
 };
 const backdrop = (index: number) =>
   'url("' +
-  assetUrl('backgrounds/grandstand_' + ['night', 'day', 'night', 'winter', 'space'][index] + '.webp') +
+  assetUrl('backgrounds/grandstand_' + ['night', 'day', 'night', 'winter', 'space', 'blossom', 'volcano'][index] + '.webp') +
   '")';
 
 function Circuit({
@@ -440,7 +440,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
               ))}
             </div>
           </section>
-          <section className="kg-options" style={{ gap: 10 }}>
+          <section className="kg-options" style={{ gap: 7 }}>
             <div className="kg-bar">
               <h2>서킷 선택</h2>
             </div>
@@ -450,7 +450,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                 aria-pressed={map === i}
                 onClick={() => choose(i)}
                 style={{
-                  padding: '7px 18px',
+                  padding: '4px 16px',
                   backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i),
                 }}
               >
@@ -458,8 +458,8 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                   aria-hidden="true"
                   style={{
                     float: 'right',
-                    width: 108,
-                    height: 62,
+                    width: 92,
+                    height: 52,
                     background: '#081225cf',
                     borderRadius: 12,
                   }}
