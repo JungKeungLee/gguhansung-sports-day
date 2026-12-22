@@ -1,0 +1,343 @@
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { CHARACTERS } from '../game/characters';
+import { assetUrl } from '../game/images';
+import { randomSeed } from '../game/rng';
+import { Avatar } from '../ui/Avatar';
+import { initAudio, sfx } from '../ui/sound';
+import { courses, createRace, descriptions, dt, lap, powers, type Race } from './race';
+import { makeView } from './view';
+import './kart.css';
+
+const all = CHARACTERS.map((_, id) => id);
+const stamp = (t: number) => {
+  const ms = Math.round(t * 1000);
+  return Math.floor(ms / 60000) + ':' + ((ms % 60000) / 1000).toFixed(3).padStart(6, '0');
+};
+const backdrop = (index: number) =>
+  'url("' +
+  assetUrl('backgrounds/grandstand_' + ['night', 'space', 'winter', 'volcano'][index] + '.webp') +
+  '")';
+
+function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const options = useRef({ speed: 1, follow: -1, high: false, paused: false });
+  const [, render] = useState(0);
+  const [fallback, setFallback] = useState(false);
+  const [count, setCount] = useState(3);
+  const opt = options.current;
+  const order = race.sorted();
+  const leader = order.find((c) => !c.finish) ?? order[0];
+  const focus = order.find((c) => c.id === opt.follow && !c.finish) ?? leader;
+  useEffect(() => {
+    const screen = canvas.current!;
+    const webgl = screen.getContext('webgl2', { alpha: true, antialias: true });
+    const view = webgl ? makeView(screen, race) : null;
+    const ctx = view ? null : screen.getContext('2d');
+    setFallback(!view);
+    let handle = 0,
+      last = performance.now(),
+      timer = -3,
+      remaining = 0,
+      message = '',
+      photo = '',
+      finishAt = 0,
+      lastUI = 0;
+    sfx.countdown();
+    function frame(now: number) {
+      const delta = Math.min(0.25, Math.max(0, (now - last) / 1000));
+      last = now;
+      if (opt.paused || document.hidden) {
+        handle = requestAnimationFrame(frame);
+        return;
+      }
+      if (timer < 0) {
+        timer += delta;
+        setCount(Math.max(0, Math.ceil(-timer)));
+        if (timer >= 0) sfx.go();
+      } else {
+        remaining += delta * opt.speed;
+        while (remaining >= dt && !finishAt) {
+          race.step();
+          remaining -= dt;
+          if (race.cars.every((c) => c.finish)) finishAt = now;
+          if (!photo && race.cars.some((c) => c.finish)) break;
+        }
+      }
+      const ranked = race.sorted();
+      const first = ranked.find((c) => !c.finish) ?? ranked[0];
+      const car = ranked.find((c) => c.id === opt.follow && !c.finish) ?? first;
+      const capture = !photo && ranked[0].finish > 0;
+      if (view) view.draw(capture ? ranked[0].id : car.id, capture || opt.high, capture, opt.follow < 0);
+      if (ctx) {
+        ctx.clearRect(0, 0, screen.width, screen.height);
+        ctx.strokeStyle = '#383752';
+        ctx.lineWidth = 96;
+        ctx.beginPath();
+        ctx.ellipse(720, 440, 540, 300, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        for (const c of ranked) {
+          const angle = (c.d / lap) * Math.PI * 2;
+          const x = 720 + (540 + c.x * 6) * Math.cos(angle),
+            y = 440 + (300 + c.x * 6) * Math.sin(angle);
+          ctx.fillStyle = c.def.color;
+          ctx.beginPath();
+          ctx.arc(x, y, 20, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = 'white';
+          ctx.font = 'bold 24px sans-serif';
+          ctx.fillText(c.def.name, x - 30, y - 26);
+        }
+      }
+      if (capture) {
+        photo = screen.toDataURL('image/png');
+        sfx.shutter();
+      }
+      if (message !== race.message) {
+        message = race.message;
+        if (message.startsWith('꾸로')) sfx.kkuro();
+        else if (message) sfx.skill();
+      }
+      if (now - lastUI > 80) {
+        render((n) => n + 1);
+        lastUI = now;
+      }
+      if (finishAt && now - finishAt > 850) {
+        sfx.winner();
+        done(photo);
+        return;
+      }
+      handle = requestAnimationFrame(frame);
+    }
+    handle = requestAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(handle);
+      view?.dispose();
+    };
+  }, [race, done, opt]);
+  const lapNo = Math.min(race.goal / lap, Math.floor(Math.max(0, focus.d) / lap) + 1);
+  return (
+    <div className="kg-live">
+      <section className="kg-view" style={{ backgroundImage: backdrop(race.map) }}>
+        <canvas ref={canvas} width="1440" height="864" />
+        <div className="kg-info">
+          LAP {lapNo} / {race.goal / lap}　 ·　{stamp(race.time)}
+        </div>
+        <div className="kg-tools">
+          <button
+            onClick={() => {
+              opt.paused = !opt.paused;
+              render((n) => n + 1);
+            }}
+          >
+            {opt.paused ? '계속' : '일시정지'}
+          </button>
+          <button
+            onClick={() => {
+              opt.speed = opt.speed === 1 ? 2 : 1;
+              render((n) => n + 1);
+            }}
+          >
+            {opt.speed}×
+          </button>
+          {!fallback && (
+            <button
+              onClick={() => {
+                opt.high = !opt.high;
+                render((n) => n + 1);
+              }}
+            >
+              {opt.high ? '추적 시점' : '항공 시점'}
+            </button>
+          )}
+        </div>
+        {(opt.paused || count > 0 || race.time < 0.65) && (
+          <strong className="kg-go">{opt.paused ? '일시정지' : count || 'GO!'}</strong>
+        )}
+        {race.message && (
+          <div className="kg-event">
+            {race.message.startsWith('꾸로') && <img src={assetUrl('kkuro/quake.webp')} alt="" />}
+            {race.message}
+          </div>
+        )}
+        <div className="kg-speed">
+          {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
+          {focus.boost > race.time ? 'BOOST' : focus.drift ? 'DRIFT' : ''}
+        </div>
+        <progress max={race.goal} value={Math.max(0, focus.d)} />
+      </section>
+      <aside>
+        <h2>실시간 순위</h2>
+        <button
+          aria-pressed={opt.follow === -1}
+          onClick={() => {
+            opt.follow = -1;
+          }}
+        >
+          선두 자동 추적
+        </button>
+        {order.map((c, i) => (
+          <button
+            key={c.id}
+            disabled={!!c.finish}
+            aria-pressed={focus.id === c.id}
+            onClick={() => {
+              opt.follow = c.id;
+            }}
+          >
+            <b>{i + 1}</b>
+            <Avatar def={c.def} size={48} art="profile" />
+            {c.def.name}
+            <small>
+              {c.finish
+                ? '완주'
+                : c.shield > race.time
+                  ? '실드'
+                  : c.slow > race.time
+                    ? '감속'
+                    : c.boost > race.time
+                      ? '부스트'
+                      : Math.round(Math.max(0, c.d)) + 'm'}
+            </small>
+          </button>
+        ))}
+      </aside>
+    </div>
+  );
+}
+
+export default function Kart({ home, sound }: { home: () => void; sound: () => void }) {
+  const [ids, select] = useState(all);
+  const [map, choose] = useState(0);
+  const [laps, setLaps] = useState(2);
+  const [race, setRace] = useState<Race | null>(null);
+  const [photo, setPhoto] = useState('');
+  const start = () => {
+    initAudio();
+    setPhoto('');
+    setRace(createRace(ids, map, laps, randomSeed()));
+  };
+  const course = courses[map];
+  return (
+    <div className="kg" style={{ '--glow': course.neon, '--sky': course.sky } as CSSProperties}>
+      <header>
+        <div>
+          <span>GGUHANSUNG　/　GRAND PRIX</span>
+          <h1>꾸한성 카트 레이싱</h1>
+        </div>
+        <h2>{race ? course.name + '　 ·　' + laps + ' LAP' : '드라이버 선택　' + ids.length + ' / 11'}</h2>
+        <button onClick={sound}>사운드 설정</button>
+        <button onClick={home}>메인으로</button>
+      </header>
+      {!race ? (
+        <div className="kg-menu">
+          <section>
+            <div className="kg-bar">
+              <h2>참가 멤버</h2>
+              <button onClick={() => select(ids.length === all.length ? [] : all)}>
+                {ids.length === all.length ? '전체 해제' : '전체 선택'}
+              </button>
+            </div>
+            <div className="kg-grid">
+              {CHARACTERS.map((c, i) => (
+                <button
+                  key={c.id}
+                  title={descriptions[i]}
+                  aria-pressed={ids.includes(i)}
+                  onClick={() => select(ids.includes(i) ? ids.filter((v) => v !== i) : [...ids, i])}
+                  style={{ '--tone': c.color } as CSSProperties}
+                >
+                  <i>{ids.includes(i) ? '✓' : String(i + 1).padStart(2, '0')}</i>
+                  <Avatar def={c} size={155} art="profile" />
+                  <b>{c.name}</b>
+                  <small>{powers[i]}</small>
+                </button>
+              ))}
+            </div>
+          </section>
+          <section className="kg-options">
+            <h2>서킷 선택</h2>
+            {courses.map((c, i) => (
+              <button
+                key={c.name}
+                aria-pressed={map === i}
+                onClick={() => choose(i)}
+                style={{ backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i) }}
+              >
+                <b>{c.name}</b>
+                <small>
+                  {c.theme}　·　{c.hazard}
+                </small>
+              </button>
+            ))}
+            <div className="kg-bar">
+              <h2>주행 거리</h2>
+              {[1, 2, 3].map((n) => (
+                <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
+                  {n}바퀴
+                </button>
+              ))}
+            </div>
+            <p>출발 순서는 무작위예요. 자동 주행 중 순위표에서 응원할 멤버를 눌러 따라가세요.</p>
+            <button className="kg-start" disabled={ids.length < 2} onClick={start}>
+              {ids.length < 2 ? '2명 이상 선택하세요' : ids.length + '명으로 경기 시작　▶'}
+            </button>
+          </section>
+        </div>
+      ) : !photo ? (
+        <Circuit race={race} done={setPhoto} />
+      ) : (
+        <div className="kg-results">
+          <section>
+            <h2>우승　{race.sorted()[0].def.name}</h2>
+            <div className="kg-podium">
+              {[1, 0, 2].map((i) => {
+                const c = race.sorted()[i];
+                return (
+                  c && (
+                    <div key={i}>
+                      <Avatar def={c.def} art="win" size={i === 0 ? 230 : 164} />
+                      <b>
+                        {i + 1}위　{c.def.name}
+                      </b>
+                    </div>
+                  )
+                );
+              })}
+            </div>
+            <h3>결승선 포토</h3>
+            <img
+              className="kg-photo"
+              alt="1위 도착 순간"
+              src={photo}
+              style={{ backgroundImage: backdrop(map) }}
+            />
+          </section>
+          <section>
+            <h2>최종 기록</h2>
+            {race.sorted().map((c, i) => (
+              <div key={c.id}>
+                <b>
+                  {i + 1}위　{c.def.name}
+                </b>
+                <span>{stamp(c.finish)}</span>
+              </div>
+            ))}
+            <footer>
+              <button
+                onClick={() => {
+                  setRace(null);
+                  setPhoto('');
+                }}
+              >
+                참가자 변경
+              </button>
+              <button className="kg-start" onClick={start}>
+                다시 달리기
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

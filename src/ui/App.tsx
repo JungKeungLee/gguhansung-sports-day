@@ -18,6 +18,7 @@ import type { StadiumTheme } from '../game/images';
 import type { DrawMode } from '../draw/stage';
 import { CHARACTERS } from '../game/characters';
 
+const Kart = lazy(() => import('../kart/Kart'));
 const Survival = lazy(() => import('../survival/Survival'));
 const SelectScreen = lazy(() => import('./SelectScreen').then((module) => ({ default: module.SelectScreen })));
 const RaceScreen = lazy(() => import('./RaceScreen').then((module) => ({ default: module.RaceScreen })));
@@ -32,6 +33,7 @@ const allCharacters = CHARACTERS.map(({ id }) => id);
 
 type Screen =
   | { kind: 'home' }
+  | { kind: 'kart' }
   | { kind: 'ladder' }
   | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
@@ -179,7 +181,7 @@ export function App() {
   useEffect(installAudioUnlock, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
   useEffect(() => {
-    const map: Record<Screen['kind'], BgmName> = { survivalSelect:'main', survival:'race', home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
+    const map: Record<Screen['kind'], BgmName> = { kart:'race', survivalSelect:'main', survival:'race', home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
     // RaceScreen controls its track through the photo finish.
     if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
   }, [screen.kind]);
@@ -240,9 +242,10 @@ export function App() {
     <div className="viewport">
       <div className="stage" style={{ transform: `translate(-50%, -50%) scale(${scale})` }}>
         {screen.kind === 'home' && (
-          <HomeScreen onSurvival={() => setScreen({kind:'survivalSelect'})} onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
+          <HomeScreen onKart={() => setScreen({kind:'kart'})} onSurvival={() => setScreen({kind:'survivalSelect'})} onRun100={() => setScreen({ kind: 'select' })} onPinball={() => setScreen({ kind: 'pbSetup' })} onLadder={() => setScreen({ kind: 'ladder' })} onDraw={(mode) => setScreen({ kind: 'draw', mode })} onSettings={() => setSoundOpen(true)} />
         )}
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
+        {screen.kind === 'kart' && <Kart home={() => setScreen({kind:'home'})} sound={() => setSoundOpen(true)} />}
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
           <PinballSetup saveFailed={saveFailed} readOnly={readOnly || !writerReady} locked={readOnly || !writerReady || !!backup} backup={writerReady ? backupInfo : null} onRestore={restoreBackup} onFreshStart={startFresh} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}

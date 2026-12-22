@@ -4,7 +4,7 @@ import type { DrawMode } from '../draw/stage';
 import { Avatar } from './Avatar';
 
 /** 운동회 메인 화면: 종목 선택 + 사운드 설정 */
-export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, onSettings }: { onSurvival: () => void; onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
+export function HomeScreen({ onKart, onSurvival, onRun100, onPinball, onLadder, onDraw, onSettings }: { onKart: () => void; onSurvival: () => void; onRun100: () => void; onPinball: () => void; onLadder: () => void; onDraw: (mode: DrawMode) => void; onSettings: () => void }) {
   return (
     <div className="home-screen arena" style={{backgroundImage: `linear-gradient(#26000a22,#36001033 45%,#18000c88),url("${assetUrl("lobby/5.webp")}")`}}>
       <button type="button" className="btn small home-sound" onClick={onSettings}>⚙️ 사운드 설정</button>
@@ -24,6 +24,13 @@ export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, 
       </div>
 
       <div className="home-cards">
+        <button type="button" className="event-card survival" onClick={onKart}>
+          <div className="ec-ribbon">NEW</div>
+          <img className="cover" alt="" src={assetUrl("lobby/kart.webp")} />
+          <div className="ec-title">꾸한성 카트 레이싱</div>
+          <div className="ec-desc">멤버 11명의 자동 레이스<br />코너를 돌 때마다 뒤집히는 순위!</div>
+          <div className="ec-go">드라이버 선택 ▶</div>
+        </button>
         <button type="button" className="event-card survival" onClick={onSurvival}>
           <div className="ec-ribbon">NEW</div>
           <img className="cover" alt="" src={assetUrl("survival/crown.webp")} />
@@ -64,7 +71,7 @@ export function HomeScreen({ onSurvival, onRun100, onPinball, onLadder, onDraw, 
           <div className="ec-desc">대포를 쏘아<br />당첨 공을 확인하세요.</div>
           <div className="ec-go">대포 추첨 ▶</div>
         </button>
-        <a href="?chat=1" target="_blank" rel="noopener" className="event-card anonymous-chat-card">
+        <a href="?chat=1" target="_blank" rel="noopener" style={{gridColumn:"auto",minHeight:0}} className="event-card anonymous-chat-card">
           <div className="anon-card-visual" aria-hidden="true"><span className="anon-speech secondary">···</span><span className="anon-speech main-speech">● ● ●</span></div>
           <div className="ec-title">랜덤 채팅</div>
           <div className="ec-desc">프로필 없이 함께 대화해요.<br />초대 링크로 입장하는 익명 채팅</div>
