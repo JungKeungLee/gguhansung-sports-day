@@ -16,16 +16,17 @@ export const byMember = new Map(CHARACTERS.map(c=>[c.id,badges.filter(b=>b.membe
 export type Skin = CharId[];
 const memberByName = new Map(CHARACTERS.map(c=>[c.name,c.id]));
 /**
- * 공마다 퍼스나콘을 개별 무작위 배치: 선택한 멤버들이 가진 모든 구독 퍼스나콘(없으면 전체)에서 공 하나씩 독립 추첨.
+ * 공마다 퍼스나콘(외형)을 개별 무작위 배치: 선택한 멤버들이 가진 모든 구독 퍼스나콘(없으면 전체)에서 공 하나씩 독립 추첨.
  * 배치 결과는 공 정보(badge)에 고정 → 경기 중 바뀌지 않음.
- * 스킬(member): 멤버 이름 공(꾸한성 멤버 선택·같은 이름 입력)은 그 멤버의 스킬, 그 외 공은 퍼스나콘 멤버의 스킬
+ * 스킬(member)은 외형과 분리: 멤버 이름 공(꾸한성 멤버 선택·같은 이름 입력)만 그 멤버의 스킬, 그 외 공은 스킬 없음
+ * (퍼스나콘 무작위 배치 때문에 의도하지 않은 멤버 스킬이 발동하지 않게)
  */
 export function dress(balls: BallSpec[], skin: Skin, rng: Rng) {
   const picked = [...new Set(skin.filter(id=>byMember.has(id)))];
   const pool = (picked.length ? picked : CHARACTERS.map(c=>c.id)).flatMap(id=>byMember.get(id)!);
   return balls.map(ball=>{
     const badge=pool[rng.int(pool.length)];
-    return {...ball,member:memberByName.get(ball.name) ?? badges[badge].member,badge};
+    return {...ball,member:memberByName.get(ball.name),badge};
   });
 }
 

@@ -63,8 +63,8 @@ const LABEL_POOL = 40;         // 이름표는 화면에 보이는 공에만, �
 const CAST_FIRST: [number, number] = [3000, 5000];   // 첫 발동
 const CAST_CD: [number, number] = [8000, 12000];     // 이후 쿨타임
 const CAST_PER_STEP = 2;                             // 한 물리 스텝에 동시에 시전하는 멤버 수 상한
-const PRANK_FIRST: [number, number] = [7000, 9000];  // 꾸로의 장난 첫 발동
-const PRANK_CD: [number, number] = [12000, 16000];   // 꾸로의 장난 이후 간격
+const PRANK_FIRST: [number, number] = [5000, 7000];  // 꾸로의 장난 첫 발동
+const PRANK_CD: [number, number] = [10000, 14000];   // 꾸로의 장난 이후 간격
 const PRANK_GATE_CLEAR = 120;                        // 꾸로의 장난은 결승 입구 120px 위까지 (좁은 입구·통로 제외)
 
 // 결승 회전 막대: 왼쪽 경사 쪽 고정 축에서 한쪽 끝을 축으로 360° 연속 회전 (배치·각도는 maps.ts finishFlipperMount/finishFlipperAngle)
@@ -292,7 +292,8 @@ export class PinballScene extends Phaser.Scene {
         if(bodyA.isSensor || bodyB.isSensor || bodyA.isStatic===bodyB.isStatic) continue;
         const caster=runners.get(bodyA.isStatic?bodyB.id:bodyA.id);
         if(!caster || caster.removed || caster.go.y>=FIN_TOP-80) continue;
-        const kind=power(caster.spec.member ?? 'yappu');
+        if(!caster.spec.member) continue; // 멤버 공만 스킬 (퍼스나콘 외형과 무관)
+        const kind=power(caster.spec.member);
         const ready=this.castReady.get(kind);
         if(ready===undefined || this.elapsed<ready) continue;
         // 같은 멤버 공이 여럿 부딪히면 균등 추첨 (먼저 처리된 공에 치우치지 않게)
@@ -334,7 +335,8 @@ export class PinballScene extends Phaser.Scene {
     this.castRng = new Rng(this.seed ^ 0x2545f491);
     // 참가 공의 멤버마다 첫 발동 3~5초, 꾸로의 장난은 7~9초 (공 순서 기준 → 같은 시드면 같은 결과)
     for(const b of this.balls){
-      const kind=power(b.spec.member ?? 'yappu');
+      if(!b.spec.member) continue;
+      const kind=power(b.spec.member);
       if(!this.castReady.has(kind)) this.castReady.set(kind,this.castRng.range(CAST_FIRST[0],CAST_FIRST[1]));
     }
     this.prankAt=this.castRng.range(PRANK_FIRST[0],PRANK_FIRST[1]);
@@ -394,11 +396,13 @@ export class PinballScene extends Phaser.Scene {
       this.hooks.onCast?.({power:'kkuro',title:'꾸로의 장난 · '+tricks[trick].name,trick,label:'',time:this.elapsed});
       this.playPrank();
     }
-    // 멤버 스킬: 이번 스텝에 부딪힌 발동 가능 멤버 (한 스텝 최대 2명, 나머지는 다음 충돌에서)
+    // 멤버 스킬: 이번 스텝에 부딪힌 발동 가능 멤버 (한 스텝 최대 2명). 발동 가능해진 지 오래된 멤버부터 → 특정 멤버가 계속 밀리지 않음
     let casts=0;
-    for(const [kind,hit] of [...this.contacts]){
-      this.contacts.delete(kind);
-      if(casts>=CAST_PER_STEP || hit.caster.removed || hit.caster.go.y>=FIN_TOP-80) continue;
+    const waiting=[...this.contacts].sort((a,b)=>this.castReady.get(a[0])!-this.castReady.get(b[0])!);
+    this.contacts.clear();
+    for(const [kind,hit] of waiting){
+      if(casts>=CAST_PER_STEP) break;
+      if(hit.caster.removed || hit.caster.go.y>=FIN_TOP-80) continue;
       this.castReady.set(kind,this.elapsed+this.castRng.range(CAST_CD[0],CAST_CD[1]));
       this.castMember(kind,hit);
       casts++;
@@ -630,7 +634,7 @@ export class PinballScene extends Phaser.Scene {
       ctx.scale(resolution,resolution);
       ctx.beginPath();
       ctx.arc(0, 0, BALL_R, 0, Math.PI * 2);
-      ctx.fillStyle = spec.member ? '#273451' : `#${spec.color.toString(16).padStart(6, '0')}`;
+      ctx.fillStyle = spec.badge !== undefined ? '#273451' : `#${spec.color.toString(16).padStart(6, '0')}`; // 퍼스나콘 공 바탕 (스킬과 무관)
       ctx.fill();
       ctx.fillStyle = shade;
       ctx.fill();

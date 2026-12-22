@@ -295,13 +295,13 @@ describe('핀볼 대규모 결과', () => {
 });
 
 describe('핀볼 퍼스나콘과 반전',()=>{
-  it('최대 인원도 이름, 순서, 수량 유지 · 멤버 이름 공은 자기 스킬, 그 외는 퍼스나콘 멤버 스킬',async()=>{
+  it('최대 인원도 이름, 순서, 수량 유지 · 스킬은 멤버 이름 공만 (퍼스나콘 외형과 분리)',async()=>{
     const {dress,badges}=await import('../src/pinball/memberPowers');
     const balls=parseEntries('참가자*'+MAX_BALLS).balls;
     const mixed=dress(balls,[],new Rng(3));
     expect(mixed.length).toBe(MAX_BALLS);
     expect(mixed.map(({member,badge,...b})=>b)).toEqual(balls);
-    expect(mixed.every(b=>badges[b.badge!].member===b.member)).toBe(true);   // 일반 공: 퍼스나콘 멤버 스킬
+    expect(mixed.every(b=>b.member===undefined && badges[b.badge!]!==undefined)).toBe(true); // 일반 공: 외형만, 스킬 없음
     const named=dress(parseEntries('야뿌*3,만조*2,모야').balls,['nanwony'],new Rng(5));
     expect(named.map(b=>b.member)).toEqual(['yappu','yappu','yappu','manjo','manjo','moya']); // 멤버 공: 자기 스킬
     expect(named.every(b=>badges[b.badge!].member==='nanwony')).toBe(true);  // 퍼스나콘은 선택 멤버에서
@@ -361,7 +361,7 @@ describe('구독 기간별 핀볼 공',()=>{
     const {dress,badges}=await import('../src/pinball/memberPowers');
     const balls=dress(parseEntries('테스트*1500').balls,[],new Rng(123));
     expect(new Set(balls.map(b=>b.badge)).size).toBe(144);
-    expect(new Set(balls.map(b=>b.member)).size).toBe(11);
+    expect(new Set(balls.map(b=>badges[b.badge!].member)).size).toBe(11); // 외형 멤버 11명 모두
     expect(new Set(badges.map(b=>[b.member,b.tier,b.month].join())).size).toBe(badges.length);
   });
   it('꾸로가 공의 위치를 건너뛰지 않고 안전한 속도로 방해한다',async()=>{
