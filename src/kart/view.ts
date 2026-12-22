@@ -8,8 +8,7 @@ import {
   jumpHeight,
   fallTime,
   courses,
-  lap,
-  zones,
+  obstacleX,
   warning,
   duration,
   type Race,
@@ -30,7 +29,11 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const sun = new T.DirectionalLight(0xffedde, 2.3);
   sun.position.set(12, 30, -10);
   scene.add(sun, new T.HemisphereLight(0xfffaff, 0x9876ea, 1.6));
-  const { frame, cut } = race.route;
+  const {
+    frame,
+    cuts,
+    layout: { lap, zones, tunnel, traps },
+  } = race.route;
   const edge = race.limit + 2;
   const box = new T.BoxGeometry();
   const materials = new Map<string, T.Material>();
@@ -48,20 +51,11 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const tile = document.createElement('canvas');
   tile.width = tile.height = 512;
   const surface = tile.getContext('2d')!;
-  surface.fillStyle = [
-    '#251735',
-    '#201337',
-    '#095178',
-    '#731928',
-    '#06778b',
-    '#20142c',
-    '#9bd8fa',
-    '#172436',
-  ][race.map];
+  surface.fillStyle = ['#251735', '#06778b', '#20142c', '#9bd8fa', '#172436'][race.map];
   surface.fillRect(0, 0, 512, 512);
   surface.strokeStyle = neon;
   surface.globalAlpha = 0.38;
-  if (race.map === 0 || race.map === 7) {
+  if (race.map === 0 || race.map === 4) {
     for (let i = 0; i < 512; i += 128) surface.strokeRect(i, 0, 128, 512);
     for (let i = 0; i < 512; i += 128) surface.strokeRect(0, i, 512, 128);
   } else {
@@ -72,7 +66,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         y = rng.range(0, 512);
       surface.moveTo(x, y);
       for (let j = 1; j <= 4; j++)
-        surface.lineTo(x + j * 9, y + rng.range(-1, 1) * (race.map === 2 || race.map === 4 ? 3 : 15));
+        surface.lineTo(x + j * 9, y + rng.range(-1, 1) * (race.map === 1 ? 3 : 15));
       surface.stroke();
     }
   }
@@ -82,7 +76,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   floorTex.colorSpace = T.SRGBColorSpace;
   const floor = new T.Mesh(new T.PlaneGeometry(1150, 1150), new T.MeshBasicMaterial({ map: floorTex }));
   floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -25;
+  floor.position.y = race.map === 3 ? -46 : -25;
   scene.add(floor);
   const parts = new Map<string, T.Matrix4[]>();
   function block(
@@ -121,34 +115,36 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   }
   strip(0, 2 * edge + 1, 0, course.road);
   // The mint road narrows after the split and widens at the merge.
-  function ribbon(from: number, to: number, color: string, height: number) {
-    const vertices: number[] = [],
-      indices: number[] = [];
-    for (let d = cut.start; d <= cut.end; d++) {
-      const half = cut.width(d, race.limit) + 1.7;
-      for (const factor of [from, to]) vertices.push(...frame(d, factor * half, height, true).p.toArray());
-      const j = 2 * (d - cut.start);
-      if (j) indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
+  for (const cut of cuts) {
+    function ribbon(from: number, to: number, color: string, height: number) {
+      const vertices: number[] = [],
+        indices: number[] = [];
+      for (let d = cut.start; d <= cut.end; d++) {
+        const half = cut.width(d, race.limit) + 1.7;
+        for (const factor of [from, to]) vertices.push(...frame(d, factor * half, height, true).p.toArray());
+        const j = 2 * (d - cut.start);
+        if (j) indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+      g.setIndex(indices);
+      scene.add(new T.Mesh(g, paint(color)));
     }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
-    g.setIndex(indices);
-    scene.add(new T.Mesh(g, paint(color)));
-  }
-  ribbon(-1, 1, '#126068', 0.055);
-  ribbon(-1, -0.944, '#77fff2', 0.093);
-  ribbon(0.944, 1, '#77fff2', 0.093);
-  for (let d = cut.start + 8; d < cut.end - 7; d += 14) {
-    for (const side of [-1, 1]) {
-      const { p, angle, pitch } = frame(d, side * 0.83, 0.135, true);
-      const key = '#abffcd';
-      if (!parts.has(key)) parts.set(key, []);
-      parts.get(key)!.push(
-        new T.Matrix4()
-          .makeRotationFromEuler(new T.Euler(pitch, angle - side * 0.97, 0, 'YXZ'))
-          .scale(new T.Vector3(0.41, 0.048, 2.27))
-          .setPosition(p),
-      );
+    ribbon(-1, 1, '#126068', 0.055);
+    ribbon(-1, -0.944, '#77fff2', 0.093);
+    ribbon(0.944, 1, '#77fff2', 0.093);
+    for (let d = cut.start + 8; d < cut.end - 7; d += 14) {
+      for (const side of [-1, 1]) {
+        const { p, angle, pitch } = frame(d, side * 0.83, 0.135, true);
+        const key = '#abffcd';
+        if (!parts.has(key)) parts.set(key, []);
+        parts.get(key)!.push(
+          new T.Matrix4()
+            .makeRotationFromEuler(new T.Euler(pitch, angle - side * 0.97, 0, 'YXZ'))
+            .scale(new T.Vector3(0.41, 0.048, 2.27))
+            .setPosition(p),
+        );
+      }
     }
   }
   for (const sign of [-1, 1]) {
@@ -164,9 +160,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         block(i, sign * (edge - 0.5), 0.08, 1, 0.1, 3.2, i % 6 ? '#ff372e' : '#ffd13a');
         continue;
       }
-      if (sign === -1 && i >= cut.start - 3 && i <= cut.end + 3) {
+      const cut = cuts.find((c) => sign === c.side && i >= c.start - 3 && i <= c.end + 3);
+      if (cut) {
         const gap = cut.away[i - cut.start] ?? 0;
-        if (gap > edge + 12) block(i, -edge, 0.42, 0.28, 0.84, 4.6, neon);
+        if (gap > edge + 12) block(i, sign * edge, 0.42, 0.28, 0.84, 4.6, neon);
         continue;
       }
       block(i, sign * (edge - 0.52), 0.045, 0.7, 0.08, 3.35, i % 6 ? white : neon);
@@ -213,7 +210,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     scene.add(banner);
     signs.push({ d, banner });
   }
-  if (race.map === 4) {
+  if (race.map === 1) {
     for (let d = 0; d < lap; d += 3)
       if (!jumpHeight(race.map, d)) block(d, 0, 0.012, edge * 2 - 2, 0.018, 0.09, '#39232b');
     for (let d = 534; d <= 543; d += 3) {
@@ -229,41 +226,65 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       block(d, x, 2.25, 1.9, 0.5, 1.6, neon);
     }
   }
-  if (race.map === 5) {
-    for (let d = cut.start + 58; d <= cut.end - 58; d += 7) {
-      for (const side of [-1, 1]) {
-        block(d, side * 7, 5, 1, 10, 1, '#78472c', true);
-        block(d, side * 6.4, 5, 0.25, 4, 0.4, neon, true);
+  if (race.map === 2) {
+    for (const cut of cuts)
+      for (let d = cut.start + 58; d <= cut.end - 58; d += 7) {
+        for (const side of [-1, 1]) {
+          block(d, side * 7, 5, 1, 10, 1, '#78472c', true);
+          block(d, side * 6.4, 5, 0.25, 4, 0.4, neon, true);
+        }
+        block(d, 0, 10, 15, 1, 1, '#a96839', true);
+        block(d, 0, 11, 16, 1.5, 8, '#372642', true);
+        block(d, 0, 9.4, 4, 0.18, 0.5, white, true);
       }
-      block(d, 0, 10, 15, 1, 1, '#a96839', true);
-      block(d, 0, 11, 16, 1.5, 8, '#372642', true);
-      block(d, 0, 9.4, 4, 0.18, 0.5, white, true);
-    }
     for (const x of [-2, 2]) strip(x, 0.18, 0.034, '#c4b4ab');
   }
-  if (race.map === 6) {
+  if (race.map === 3) {
     for (let d = 150; d < 360; d += 3) block(d, 0, 0.024, edge * 2 - 2, 0.027, 3.3, '#89ddfb');
     for (let d = 160; d < 216; d += 16) {
       for (const side of [-1, 1]) block(d, side * (edge + 1), 5, 2, 14, 3, '#bcfaff', false, side * 0.17);
       block(d, 0, 12, edge * 2, 2, 3, white);
     }
   }
-  if (race.map === 7) {
+  if (race.map === 4) {
     for (let d = 210; d < 336; d += 3) {
       block(d, 0, 0.027, 6, 0.03, 3.32, '#101727');
       for (const side of [-1, 1]) block(d, side * 2.9, 0.065, 0.14, 0.08, 3.3, neon);
       block(d, 0, 0.06, 4.8, 0.06, 0.35, neon);
     }
   }
+  // High clearance for the overhead camera. Lights trace the full acceleration zone.
+  for (const [entry, exit] of tunnel) {
+    for (let d = entry; d < exit; d += 3) {
+      for (const side of [-1, 1]) {
+        block(d, side * (edge + 1.2), 11, 1.5, 28, 5, dark);
+        block(d, side * (edge + 0.36), 3, 0.3, 0.45, 5, cyan);
+        if ((d - entry) % 9 === 0) block(d, side * (edge + 0.32), 10, 0.45, 18, 0.6, neon);
+      }
+      block(d, 0, 25, edge * 2 + 4, 1, 6, dark);
+      if ((d - entry) % 9 === 0) {
+        block(d, 0, 24, edge * 2, 0.32, 0.8, cyan);
+        for (const x of [-2, 2]) block(d, x, 0.055, 2.9, 0.07, 0.65, cyan);
+      }
+    }
+  }
+  const obstacles = traps.map((d) => {
+    const m = new T.Mesh(new T.OctahedronGeometry(1.6), paint('#ff4728', true));
+    const ring = new T.Mesh(new T.TorusGeometry(1.45, 0.11, 6, 20), paint('#ffde75'));
+    m.add(ring);
+    scene.add(m);
+    for (let x = -edge; x < edge; x += 2) block(d, x, 0.09, 1.9, 0.09, 1, x % 4 ? '#ffbb13' : dark);
+    return { d, m };
+  });
   const centre = Array.from({ length: lap / 4 }, (_, i) => frame(i * 4).p);
-  for (let d = cut.start; d < cut.end; d += 4) centre.push(frame(d, 0, 0, true).p);
+  for (const cut of cuts) for (let d = cut.start; d < cut.end; d += 4) centre.push(frame(d, 0, 0, true).p);
   for (let i = 0; i < lap; i += 6) {
     const height = rng.range(10, 40),
       x = rng.range(27, 60);
     const point = frame(i, x).p;
     if (centre.some((p) => (p.x - point.x) ** 2 + (p.z - point.z) ** 2 < (edge + 9) ** 2)) continue;
-    if (race.map === 2 && i % 18) continue;
-    if (race.map === 4) {
+
+    if (race.map === 1) {
       if (i % 48) continue;
       block(i, x, -6, 9, 6, 19, '#4d2132');
       block(i, x, -3, 10, 1, 20, neon);
@@ -272,8 +293,8 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       block(i, x + 2, 15, 4, 2.4, 0.25, '#df2649');
       continue;
     }
-    if (race.map === 5 || race.map === 6) {
-      const snow = race.map === 6;
+    if (race.map === 2 || race.map === 3) {
+      const snow = race.map === 3;
       block(i, x, height / 2 - 11, 10, height, 11, snow ? '#548aca' : '#433451');
       for (const side of [-1, 1]) {
         const h = height * 0.56;
@@ -291,7 +312,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       }
       continue;
     }
-    if (race.map === 7) {
+    if (race.map === 4) {
       block(i, x, height / 2 - 12, 6, height, 6, '#515c6f');
       for (let j = 0; j < 4; j++) block(i, x, height - 13 - j * 3, 6.2, 1, 6.2, j % 2 ? dark : neon);
       if (i % 24 === 0) block(i, x, height - 10, 5, 3, 21, '#ef7523');
@@ -347,7 +368,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     const m = new T.Mesh(
       new T.RingGeometry(0.9, 1, 64),
       new T.MeshBasicMaterial({
-        color: [0xffc144, 0xb790ff, 0x74ffff, 0xff5721, 0xffab35, 0x95ffe5, 0xdbffff, 0xff9922][race.map],
+        color: [0xffc144, 0xffab35, 0x95ffe5, 0xdbffff, 0xff9922][race.map],
         side: T.DoubleSide,
         transparent: true,
         depthWrite: false,
@@ -374,8 +395,8 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       const a = (j * Math.PI) / 4;
       const x = Math.sin(a) * 1.38,
         z = Math.cos(a) * 1.38;
-      const zig = race.map === 1 ? 0.46 : 0.16;
-      const rise = race.map === 1 ? 6 : race.map === 2 || race.map === 4 ? 1.25 : 2;
+      const zig = 0.32;
+      const rise = 2;
       points.push(
         x,
         0,
@@ -402,15 +423,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       new T.LineSegments(
         arc,
         new T.LineBasicMaterial({
-          color: ['#ffab39', '#dfc7ff', cyan, '#ff4e15', neon, neon, white, neon][race.map],
+          color: ['#ffab39', neon, neon, white, neon][race.map],
         }),
       ),
     );
     for (let n = 0; n < 7; n++) {
-      const m = new T.Mesh(
-        box,
-        paint(['#ffc33a', '#c6a2ff', cyan, '#ff511d', neon, neon, white, neon][race.map]),
-      );
+      const m = new T.Mesh(box, paint(['#ffc33a', neon, neon, white, neon][race.map]));
       hazard.add(m);
     }
     const shadow = new T.Mesh(
@@ -533,12 +551,16 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       const delta = ((lead - d + lap * 1.5) % lap) - lap * 0.5;
       banner.visible = snap || delta < 0 || delta > 26;
     }
-    const fov = front ? 48 : high ? 55 : target.boost > time ? 62 : 55;
+    for (const { d, m } of obstacles) {
+      m.position.copy(frame(d, obstacleX(d, time, race.limit), 1.45).p);
+      m.rotation.set(time * 2, time * 3, 0.2);
+    }
+    const fov = target.tunnel ? 68 : front ? 48 : high ? 55 : target.boost > time ? 62 : 55;
     if (Math.abs(fov - camera.fov) > 0.01) {
       camera.fov += (fov - camera.fov) * mix;
       camera.updateProjectionMatrix();
     }
-    floorTex.offset.y = race.map === 2 || race.map === 4 ? time * 0.045 : 0;
+    floorTex.offset.y = race.map === 1 ? time * 0.045 : 0;
     for (const { item, m, angle, y } of items) {
       m.visible = time >= item.ready;
       if (!m.visible) continue;
@@ -584,7 +606,9 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       animate(time);
       hazard.visible = c.hit > 0 && time - c.hit < 1.5 && c.slow > time;
       if (hazard.visible) {
-        hazard.rotation.y = time * 5;
+        const effect = race.trickId();
+        hazard.scale.set(effect === 2 ? 1.6 : 1, effect === 3 ? 3 : 1, 1);
+        hazard.rotation.y = time * (effect === 1 ? 14 : 5);
         hazard.children.forEach((m, j) => {
           if (!j) return;
           const q = ((time - c.hit) * 1.6 + j * 0.393) % 1;
@@ -603,10 +627,15 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         });
       model.position.copy(p);
       const hop = Math.min(1, (time - c.hit) / 0.68);
-      model.position.y += Math.sin(hop * Math.PI) * 1.12;
+      model.position.y += Math.sin(hop * Math.PI) * (race.trickId() === 4 && !c.falling ? 5.2 : 1.12);
+      if (time - c.trapHit < 0.6) model.position.y += Math.sin(((time - c.trapHit) * Math.PI) / 0.6) * 1.4;
       model.rotation.order = 'YXZ';
       model.rotation.x = pitch;
-      model.rotation.y = angle + 0.22 * c.drift + c.steer * 0.025;
+      model.rotation.y =
+        angle +
+        (time - c.trapHit < 0.6 ? ((time - c.trapHit) * Math.PI * 2) / 0.6 : 0) +
+        0.22 * c.drift +
+        c.steer * 0.025;
       model.rotation.z = c.slow > race.time ? 0.13 * Math.sin(25 * race.time) : -0.052 * c.drift;
       if (c.falling) model.rotation.z = -Math.sign(c.x) * fall * 4;
       name.visible = !front && (c.id === id || Math.abs(c.d - anchor) < (high ? 13 : 19));

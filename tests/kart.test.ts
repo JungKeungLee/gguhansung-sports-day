@@ -1,6 +1,6 @@
 import { gridSlot, subject } from '../src/kart/broadcast';
 import { expect, it } from 'vitest';
-import { courses, createRace, lap } from '../src/kart/race';
+import { courses, createRace, lap, inTunnel } from '../src/kart/race';
 import { CHARACTERS } from '../src/game/characters';
 
 function run(n: number, map: number, laps: number, seed: number) {
@@ -11,12 +11,12 @@ function run(n: number, map: number, laps: number, seed: number) {
     seed,
   );
   const events = new Set<string>();
-  for (let i = 0; i < 60 * 120 && race.cars.some((c) => !c.finish); i++) {
+  for (let i = 0; i < 60 * 200 && race.cars.some((c) => !c.finish); i++) {
     race.step();
     events.add(race.message);
     if (race.cars.some((c) => Math.abs(c.x) > race.limit || !isFinite(c.d))) throw Error('track');
   }
-  expect(race.cars.every((c) => c.finish > 0 && c.d === lap * laps)).toBe(true);
+  expect(race.cars.every((c) => c.finish > 0 && c.d === race.goal)).toBe(true);
   expect([...events].some((e) => e.includes('꾸로'))).toBe(true);
   const order = race.sorted();
   expect(order.every((c, i) => !i || c.finish >= order[i - 1].finish)).toBe(true);
@@ -95,11 +95,14 @@ it.each(courses.map((_, i) => i))('꾸로 예고, 실제 감속, 실드 방어, 
 it.each(courses.map((_, i) => i))(
   '최대 도로 폭의 코너에서도 안쪽 경계가 역행하지 않는다 · 코스 %i',
   (map) => {
-    const { frame } = createRace([0, 1], map, 1, 30).route;
+    const {
+      frame,
+      layout: { lap, width },
+    } = createRace([0, 1], map, 1, 30).route;
     let min = Infinity;
     for (let i = 0; i < lap; i++) {
       const dir = frame(i + 1).p.sub(frame(i).p);
-      for (const side of [-12.5, 12.5]) {
+      for (const side of [-12.5 - width, 12.5 + width]) {
         const edge = frame(i + 1, side).p.sub(frame(i, side).p);
         min = Math.min(min, edge.dot(dir));
       }
@@ -116,16 +119,22 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
       2,
       711,
     );
-    const { cut, frame } = race.route;
-    expect(cut.length).toBeLessThan(cut.span);
-    for (const d of [cut.start, cut.end]) {
-      const a = frame(d - 0.001, 2, 0, true),
-        b = frame(d + 0.001, 2, 0, true);
-      expect(a.p.distanceTo(b.p)).toBeLessThan(0.01);
+    const {
+      cuts,
+      frame,
+      layout: { lap },
+    } = race.route;
+    for (const cut of cuts) {
+      expect(cut.length).toBeLessThan(cut.span);
+      for (const d of [cut.start, cut.end]) {
+        const a = frame(d - 0.001, 2, 0, true),
+          b = frame(d + 0.001, 2, 0, true);
+        expect(a.p.distanceTo(b.p)).toBeLessThan(0.01);
+      }
     }
-    const passes = [new Set<number>(), new Set<number>()];
+    const passes = Array.from({ length: cuts.length * 2 }, () => new Set<number>());
     const prev = race.cars.map((c) => c.d);
-    for (let i = 0; i < 7200 && race.cars.some((c) => !c.finish); i++) {
+    for (let i = 0; i < 12000 && race.cars.some((c) => !c.finish); i++) {
       race.step();
       race.cars.forEach((c, j) => {
         if (
@@ -135,7 +144,11 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
         )
           throw Error('경로 이탈');
         prev[j] = c.d;
-        if (c.shortcut) passes[Math.floor(c.d / lap)].add(c.id);
+        if (c.shortcut)
+          passes[
+            Math.floor(c.d / lap) * cuts.length +
+              cuts.findIndex((k) => c.d % lap >= k.start && c.d % lap < k.end)
+          ].add(c.id);
       });
     }
     for (const set of passes) {
@@ -167,12 +180,13 @@ it('cycles the camera and respects manual follow and the final straight', () => 
   expect(subject(cars, lap, 7, -1).car).toBe(cars[0]);
 });
 
-it.each([1, 4, 5, 6, 7])('피격 추락, 실드 방어와 12m 후방 복귀 · %i', (map) => {
+it.each([1, 2, 3, 4])('피격 추락, 실드 방어와 12m 후방 복귀 · %i', (map) => {
   const r = createRace([0, 1, 2], map, 1, 33);
   while (r.attack < 0.93) r.step();
   const [a, b, c] = r.cars;
   for (const car of r.cars) {
-    car.d = 300;
+    car.shortcut = false;
+    car.d = r.route.layout.danger[0][0] + 12;
     car.shield = 0;
     car.cast = 99;
     car.x = car.target = r.limit;
@@ -190,4 +204,38 @@ it.each([1, 4, 5, 6, 7])('피격 추락, 실드 방어와 12m 후방 복귀 · %
   expect(a.d).toBeCloseTo(d - 12);
   expect(a.shield).toBeGreaterThan(r.time);
   expect(a.v).toBeGreaterThan(0);
+});
+
+it.each([1, 2, 3, 4])('터널 구간을 벗어나면 가속이 남지 않음 · %i', (map) => {
+  const r = createRace([0, 1], map, 2, 71),
+    c = r.cars[0];
+  for (const [start, end] of r.route.layout.tunnel) {
+    for (const offset of [0, r.route.layout.lap]) {
+      expect(inTunnel(map, offset + start - 0.1)).toBe(false);
+      expect(inTunnel(map, offset + start)).toBe(true);
+      expect(inTunnel(map, offset + end)).toBe(false);
+      c.d = offset + end - 0.2;
+      c.v = 30;
+      const d = c.d;
+      r.step();
+      expect(c.d - d).toBeCloseTo(c.v / 60 + 0.2 * (1 - 1 / 1.36));
+      expect(c.tunnel).toBe(false);
+      const e = c.d;
+      r.step();
+      expect(c.d - e).toBeCloseTo(c.v / 60);
+    }
+  }
+});
+it.each([0, 1, 2, 3])('꾸로의 추가 방해 발동과 실드 방어 · %i', (seed) => {
+  const r = createRace([0, 1], 4, 2, seed);
+  while (r.time < 20 || r.attack < 0 || r.attack >= 1) r.step();
+  const [a, b] = r.cars;
+  for (const c of r.cars)
+    Object.assign(c, { d: 70, x: 3, cast: 90, slow: 0, shield: 0, boost: 99, shortcut: false, hit: -10 });
+  b.shield = 99;
+  while (r.attack < 1) r.step();
+  expect(r.trickId()).toBe(seed + 1);
+  expect(a.hit).toBeGreaterThan(20);
+  expect(b.hit).toBe(-10);
+  if (seed === 2) expect(a.boost).toBe(0);
 });

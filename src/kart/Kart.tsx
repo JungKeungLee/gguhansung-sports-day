@@ -5,11 +5,39 @@ import { assetUrl } from '../game/images';
 import { randomSeed } from '../game/rng';
 import { Avatar } from '../ui/Avatar';
 import { initAudio, sfx } from '../ui/sound';
-import { courses, createRace, descriptions, dt, lap, powers, type Race } from './race';
+import { courses, createRace, descriptions, dt, tunnelFactor, powers, type Race } from './race';
 import { makeView } from './view';
 import './kart.css';
 
 const backdropKart = 'url("' + assetUrl('lobby/drivers.webp') + '")';
+import { layouts, track } from './track';
+const diagrams = layouts.map(({ lap }, i) => {
+  const { frame, cuts } = track(i);
+  const points = Array.from({ length: lap / 3 }, (_, j) => frame(j * 3).p);
+  const xs = points.map((p) => p.x),
+    zs = points.map((p) => p.z);
+  const left = Math.min(...xs),
+    top = Math.min(...zs);
+  const w = Math.max(...xs) - left,
+    h = Math.max(...zs) - top;
+  const scale = Math.min(1200 / w, 650 / h);
+  const path = (start: number, end: number, shortcut = false) => {
+    let line = '';
+    for (let d = start; d <= end; d += 3) {
+      const { p } = frame(d, 0, 0, shortcut);
+      line += (d === start ? 'M' : 'L') + Math.round(p.x) + ' ' + Math.round(p.z);
+    }
+    return line;
+  };
+  return {
+    viewBox: [left - 24, top - 24, w + 48, h + 48].join(' '),
+    x: left + w / 2,
+    y: top + h / 2,
+    scale,
+    main: path(0, lap) + 'Z',
+    bridges: cuts.map((c) => path(c.start, c.end, true)).join(''),
+  };
+});
 const all = CHARACTERS.map((_, id) => id);
 const stamp = (t: number) => {
   const ms = Math.round(t * 1000);
@@ -17,11 +45,7 @@ const stamp = (t: number) => {
 };
 const backdrop = (index: number) =>
   'url("' +
-  assetUrl(
-    'backgrounds/grandstand_' +
-      ['night', 'space', 'winter', 'volcano', 'day', 'night', 'winter', 'space'][index] +
-      '.webp',
-  ) +
+  assetUrl('backgrounds/grandstand_' + ['night', 'day', 'night', 'winter', 'space'][index] + '.webp') +
   '")';
 
 function Circuit({
@@ -33,6 +57,7 @@ function Circuit({
   race: Race;
   done: (photo: string) => void;
 }) {
+  const { lap } = race.route.layout;
   const canvas = useRef<HTMLCanvasElement>(null);
   const options = useRef({
     seconds: 0,
@@ -55,6 +80,8 @@ function Circuit({
     const webgl = screen.getContext('webgl2', { alpha: true, antialias: true });
     const view = webgl ? makeView(screen, race) : null;
     const ctx = view ? null : screen.getContext('2d');
+    const diagram = diagrams[race.map];
+    const paths = ctx ? [new Path2D(diagram.main), new Path2D(diagram.bridges)] : null;
     setFallback(!view);
     let handle = 0,
       last = performance.now(),
@@ -109,17 +136,23 @@ function Circuit({
           opt.follow < 0 && zone === '선두',
           !capture && opt.front,
         );
-      if (ctx) {
+      if (ctx && paths) {
         ctx.clearRect(0, 0, screen.width, screen.height);
+        ctx.save();
+        ctx.translate(720, 440);
+        ctx.scale(diagram.scale, diagram.scale);
+        ctx.translate(-diagram.x, -diagram.y);
         ctx.strokeStyle = '#383752';
-        ctx.lineWidth = 96;
-        ctx.beginPath();
-        ctx.ellipse(720, 440, 540, 300, 0, 0, Math.PI * 2);
-        ctx.stroke();
+        ctx.lineWidth = 2 * race.limit + 5;
+        ctx.stroke(paths[0]);
+        ctx.strokeStyle = '#22ac99';
+        ctx.lineWidth = 12;
+        ctx.stroke(paths[1]);
+        ctx.restore();
         for (const c of ranked) {
-          const angle = (c.d / lap) * Math.PI * 2;
-          const x = 720 + (540 + c.x * 6) * Math.cos(angle),
-            y = 440 + (300 + c.x * 6) * Math.sin(angle);
+          const { p } = race.route.frame(c.d, c.x, 0, c.shortcut);
+          const x = 720 + (p.x - diagram.x) * diagram.scale,
+            y = 440 + (p.z - diagram.y) * diagram.scale;
           ctx.fillStyle = c.def.color;
           ctx.beginPath();
           ctx.arc(x, y, 20, 0, Math.PI * 2);
@@ -259,8 +292,8 @@ function Circuit({
               </div>
             )}
             <div className="kg-speed">
-              <small>{zone}</small>　{focus.shortcut ? '↗ 지름길　' : ''}
-              {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
+              <small>{zone}</small>　{focus.tunnel ? '터널 가속　' : focus.shortcut ? '↗ 지름길　' : ''}
+              {focus.def.name}　<b>{Math.round(focus.v * 3.6 * (focus.tunnel ? tunnelFactor : 1))}</b> km/h　
               {focus.falling
                 ? '추락 중'
                 : race.time - focus.returned < 1.5
@@ -310,15 +343,17 @@ function Circuit({
                     ? '추락'
                     : race.time - c.returned < 1.5
                       ? '복귀'
-                      : c.shortcut
-                        ? '지름길'
-                        : c.shield > race.time
-                          ? '실드'
-                          : c.slow > race.time
-                            ? '감속'
-                            : c.boost > race.time
-                              ? '부스트'
-                              : Math.round(Math.max(0, c.d)) + 'm'}
+                      : c.tunnel
+                        ? '가속 터널'
+                        : c.shortcut
+                          ? '지름길'
+                          : c.shield > race.time
+                            ? '실드'
+                            : c.slow > race.time
+                              ? '감속'
+                              : c.boost > race.time
+                                ? '부스트'
+                                : Math.round(Math.max(0, c.d)) + 'm'}
             </small>
           </button>
         ))}
@@ -346,7 +381,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
     return () => controller.abort();
   }, [fabrics]);
   const [ids, select] = useState(all);
-  const [map, choose] = useState(4);
+  const [map, choose] = useState(1);
   const [laps, setLaps] = useState(1);
   const [race, setRace] = useState<Race | null>(null);
   const [photo, setPhoto] = useState('');
@@ -405,34 +440,45 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
               ))}
             </div>
           </section>
-          <section className="kg-options">
+          <section className="kg-options" style={{ gap: 10 }}>
             <div className="kg-bar">
               <h2>서킷 선택</h2>
-              <button aria-pressed={map >= 4} onClick={() => choose(4)}>
-                신규 코스
-              </button>
-              <button aria-pressed={map < 4} onClick={() => choose(0)}>
-                기존 코스
-              </button>
             </div>
-            {courses.map(
-              (c, i) =>
-                i >= 4 === map >= 4 && (
-                  <button
-                    key={c.name}
-                    aria-pressed={map === i}
-                    onClick={() => choose(i)}
-                    style={{ backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i) }}
-                  >
-                    <b>{c.name}</b>
-                    <small>
-                      {c.theme}　·　{c.hazard}
-                    </small>
-                  </button>
-                ),
-            )}
+            {courses.map((c, i) => (
+              <button
+                key={c.name}
+                aria-pressed={map === i}
+                onClick={() => choose(i)}
+                style={{
+                  padding: '7px 18px',
+                  backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i),
+                }}
+              >
+                <svg
+                  aria-hidden="true"
+                  style={{
+                    float: 'right',
+                    width: 108,
+                    height: 62,
+                    background: '#081225cf',
+                    borderRadius: 12,
+                  }}
+                  viewBox={diagrams[i].viewBox}
+                  fill="none"
+                  strokeLinecap="round"
+                >
+                  <path d={diagrams[i].main} stroke={c.neon} strokeWidth={15} />
+                  <path d={diagrams[i].bridges} stroke="#7fffd0" strokeWidth={10} />
+                </svg>
+                <b>{c.name}</b>
+                <small>
+                  {layouts[i].lap / 1000} km · {c.theme} ·{' '}
+                  {layouts[i].forks.length ? '지름길 ' + layouts[i].forks.length + '개' : '보물 가속'}
+                </small>
+              </button>
+            ))}
             <div className="kg-bar">
-              <h2>한 바퀴 1.2 km</h2>
+              <h2>{layouts[map].lap / 1000} km</h2>
               {[1, 2].map((n) => (
                 <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
                   {n}바퀴
@@ -440,8 +486,8 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
               ))}
             </div>
             <p>
-              {map >= 4 || map === 1
-                ? '빨간 경계에서 피격되면 추락해요. 최대 12m 뒤에서 실드를 받고 복귀합니다.'
+              {map > 0
+                ? '터널 안에서만 36% 가속해요. 빨간 경계에서 추락하면 최대 12m 뒤에서 복귀합니다.'
                 : '민트색 지름길은 뒤처진 카트일수록 진입 확률이 높아요.'}
             </p>
             <button className="kg-start" disabled={ids.length < 2} onClick={start}>

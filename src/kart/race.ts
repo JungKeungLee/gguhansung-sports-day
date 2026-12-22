@@ -1,5 +1,5 @@
 import { CHARACTERS } from '../game/characters';
-import { lap, track } from './track';
+import { layouts, track } from './track';
 export { lap } from './track';
 import { Rng } from '../game/rng';
 
@@ -12,31 +12,6 @@ export const courses = [
     road: '#272736',
     hazard: '불꽃 폭발',
   },
-  {
-    name: '워니의 번개 협곡',
-    theme: '고속 연속 코너',
-    neon: '#c28bff',
-    sky: '#361263',
-    road: '#242145',
-    hazard: '낙뢰',
-  },
-  {
-    name: '만조의 바다',
-    theme: '푸른 파도',
-    neon: '#28faff',
-    sky: '#00417c',
-    road: '#153c55',
-    hazard: '너울',
-  },
-  {
-    name: '꾸로의 용암 성',
-    theme: '급커브와 용암',
-    neon: '#ff9528',
-    sky: '#731708',
-    road: '#422334',
-    hazard: '용암 분출',
-  },
-
   {
     name: '해적단의 황금 만',
     theme: '보물선 갑판',
@@ -85,7 +60,16 @@ export const powers = [
 ];
 export const dt = 1 / 60;
 export const respawn = 3;
-export const zones = [115, 395, 690, 993];
+export const tricks = ['자석 소용돌이', '돌풍 밀치기', '부스터 낙뢰', '스프링 발사'];
+export const tunnelFactor = 1.36;
+export function inTunnel(map: number, d: number) {
+  const { lap, tunnel } = layouts[map];
+  const m = d % lap;
+  return tunnel.some(([a, b]) => m >= a && m < b);
+}
+export function obstacleX(d: number, t: number, limit: number) {
+  return Math.sin(d + t * 1.75) * limit * 0.78;
+}
 export const warning = 0.95,
   duration = 4.2;
 export const descriptions = [
@@ -104,17 +88,17 @@ export const descriptions = [
 const clamp = (v: number, limit: number) => Math.max(-limit, Math.min(limit, v));
 export const fallTime = 1.45;
 export function exposed(map: number, d: number) {
-  const m = d % lap;
-  return (map === 1 || map >= 4) && ((m >= 216 && m < 378) || (m >= 744 && m < 924));
+  const m = d % layouts[map].lap;
+  return layouts[map].danger.some(([a, b]) => m >= a && m < b);
 }
 export function overGap(map: number, d: number) {
-  if (map < 4) return false;
-  const u = (d % lap) - [1050, 1092, 1020, 1122][map - 4];
+  if (!map) return false;
+  const u = (d % layouts[map].lap) - layouts[map].jump;
   return u >= 12 && u < 42;
 }
 export function jumpHeight(map: number, d: number) {
-  if (map < 4) return 0;
-  const u = (d % lap) - [1050, 1092, 1020, 1122][map - 4];
+  if (!map) return 0;
+  const u = (d % layouts[map].lap) - layouts[map].jump;
   if (u < 0 || u >= 42) return 0;
   if (u <= 12) return u / 4;
   const f = (u - 12) / 30;
@@ -128,10 +112,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     [grid[i], grid[j]] = [grid[j], grid[i]];
   }
   const route = track(map);
-  const limit = ids.length > 8 ? 10 : ids.length > 4 ? 8 : 6;
-  const { cut } = route;
+  const limit = (ids.length > 8 ? 10 : ids.length > 4 ? 8 : 6) + route.layout.width;
+  const {
+    cuts,
+    layout: { lap, zones, traps },
+  } = route;
   const forkRng = new Rng(seed ^ 0x7621);
-  const columns = Math.min(ids.length, limit / 2);
+  const columns = Math.min(ids.length, Math.floor(limit / 2));
   const startX = (i: number) =>
     ((i % columns) - (Math.min(columns, ids.length - Math.floor(i / columns) * columns) - 1) / 2) * 4;
   const items = zones.flatMap((d) =>
@@ -166,14 +153,18 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     pickup: -10,
     reward: '',
     hit: -10,
+    tunnel: false,
+    trapHit: -10,
     falling: false,
     falls: 0,
     returned: -10,
   }));
-  const forks = Array.from({ length: laps }, () => ({ seen: 0, taken: 0 }));
+  const forks = Array.from({ length: laps * cuts.length }, () => ({ seen: 0, taken: 0 }));
   const goal = lap * laps;
   let t = 0,
     trouble = 10,
+    trick = 0,
+    round = 0,
     attack = -10,
     news = '',
     announced = 0;
@@ -191,7 +182,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     live.sort((a, b) => b.d - a.d);
     if (!live.length) return;
     if (t >= trouble) {
-      trouble += rng.range(16, 19);
+      trouble += rng.range(10, 13);
+      trick = round++ % 2 === 0 ? 0 : 1 + (((seed >>> 0) + Math.floor(round / 2) - 1) % tricks.length);
       attack = t;
     }
     // A visible wind-up precedes the impact. Shields are checked at impact time.
@@ -207,14 +199,18 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         }
         c.hit = t;
         const hit = rng.range(1.1, 2.1);
-        if (map === 1 || map === 7) c.boost = 0;
-        if (map === 5) c.charge = 0;
-        if (map === 2 || map === 4 || map === 6) c.steer = -Math.sign(c.x || 1) * 17;
-        c.slow = Math.max(
-          c.slow,
-          t + hit * (map === 3 && Math.abs(c.x) > limit * 0.6 ? 1.3 : map === 2 ? 0.7 : 1),
-        );
-        c.target = -Math.sign(c.x || 1) * (limit - 1);
+        if (!trick) {
+          if (map === 4) c.boost = 0;
+          if (map === 2) c.charge = 0;
+          if (map === 1 || map === 3) c.steer = -Math.sign(c.x || 1) * 17;
+        }
+        if (trick === 3) {
+          c.boost = 0;
+          c.charge = 0;
+          c.cast = Math.max(c.cast, t + 2);
+        }
+        c.slow = Math.max(c.slow, t + (trick === 4 ? 0.55 : hit));
+        c.target = trick === 1 ? 0 : trick === 2 ? limit - 1 : -Math.sign(c.x || 1) * (limit - 1);
         c.next = Math.max(c.next, t + 0.9);
       }
     }
@@ -224,7 +220,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         if (t - c.hit >= fallTime) {
           // Never rewind across a fork or merge and count the same split twice.
           const m = c.d % lap;
-          const checkpoint = m >= cut.end ? cut.end : m >= cut.start ? cut.start : 0;
+          let checkpoint = 0;
+          for (const cut of cuts) if (m >= cut.start) checkpoint = m >= cut.end ? cut.end : cut.start;
           c.d -= Math.min(12, m - checkpoint);
           c.falling = false;
           c.returned = t;
@@ -296,6 +293,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         c.pace = rng.range(0.88, 1.12);
         c.target = rng.range(-limit + 0.4, limit - 0.4);
       }
+      if (trick === 4 && t - c.hit < 0.68) c.steer = 0;
       if (c.shortcut) c.target = clamp(c.target, c.bound);
       const corner = c.shortcut ? 0 : route.bend(c.d + 4);
       c.drift = Math.abs(corner) > 0.51 && c.v > 17 ? corner : 0;
@@ -308,9 +306,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         ahead && ahead.shortcut === c.shortcut && ahead.d - c.d < 10 && Math.abs(ahead.x - c.x) < 2.2;
       if (draft && ahead.d - c.d < 5) c.target = ahead.x > 0 ? ahead.x - 3 : ahead.x + 3;
       const section = c.d % lap;
-      const ice = map === 6 && section >= 150 && section < 360 && c.grip <= t;
-      const belt = map === 7 && section >= 210 && section < 336 && Math.abs(c.x) < 3;
+      const ice = map === 3 && section >= 150 && section < 360 && c.grip <= t;
+      const belt = map === 4 && section >= 210 && section < 336 && Math.abs(c.x) < 3;
       c.steer += (clamp((c.target - c.x) * 2, 5) - c.steer) * (ice ? 0.032 : 0.12);
+      if (c.hit >= attack && c.hit > 0 && t - c.hit < 0.9 && c.shield <= t) {
+        if (trick === 1) c.steer = -c.x * 4;
+        if (trick === 2) c.steer = 10;
+      }
       c.x = clamp(c.x + c.steer * dt, limit);
       const catchup = Math.min(4, (live[0].d - c.d) * 0.08);
       const speed =
@@ -320,9 +322,19 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       c.v += (speed - c.v) * dt * 3;
       const before = c.d;
       const base = Math.floor(before / lap) * lap;
-      const distance = dt * c.v;
+      // Tunnel speed is a distance modifier, never stored in the engine or boost timer.
+      let distance = dt * c.v;
+      for (const [entry, exit] of route.layout.tunnel) {
+        if (section >= exit || section + distance <= entry) continue;
+        const inside = Math.min(
+          distance - Math.max(0, entry - section),
+          (exit - Math.max(section, entry)) / tunnelFactor,
+        );
+        distance += inside * (tunnelFactor - 1);
+        break;
+      }
       if (
-        map === 4 &&
+        map === 1 &&
         before < base + 540 &&
         before + distance >= base + 540 &&
         Math.abs(c.x - limit * 0.6) < 2.3
@@ -332,36 +344,56 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         c.boost = Math.max(c.boost, t + 1.7);
         announce(c.def.name + '  ·  황금 보물 발견!');
       }
-      const fork = base + cut.start,
-        merge = base + cut.end;
-      if (before < fork && before + distance >= fork) {
-        const chance = 0.24 + (0.34 * i) / Math.max(1, live.length - 1);
-        const split = forks[base / lap];
-        const last = split.seen === cars.length - 1;
-        // Keep both paths in play even in a two-kart race.
-        c.shortcut =
-          last && split.taken === 0
-            ? true
-            : last && split.taken === split.seen
-              ? false
-              : forkRng.next() < chance;
-        split.seen++;
-        if (c.shortcut) split.taken++;
-        if (c.shortcut) {
-          c.shortcuts++;
-          announce(c.def.name + '  ·  지름길 진입');
+      const cut = cuts.find((k) => before < base + k.end && before + distance >= base + k.start);
+      if (cut) {
+        const fork = base + cut.start,
+          merge = base + cut.end;
+        if (before < fork && before + distance >= fork) {
+          const chance = 0.24 + (0.34 * i) / Math.max(1, live.length - 1);
+          const split = forks[(base / lap) * cuts.length + cut.id];
+          const last = split.seen === cars.length - 1;
+          // Keep both paths in play even in a two-kart race.
+          c.shortcut =
+            last && split.taken === 0
+              ? true
+              : last && split.taken === split.seen
+                ? false
+                : forkRng.next() < chance;
+          split.seen++;
+          if (c.shortcut) split.taken++;
+          if (c.shortcut) {
+            c.shortcuts++;
+            announce(c.def.name + '  ·  지름길 진입');
+          }
         }
+        if (c.shortcut) {
+          const enter = Math.max(before, fork);
+          const remaining = distance - (enter - before);
+          const toExit = (merge - enter) / cut.ratio;
+          if (remaining >= toExit) {
+            c.d = merge + remaining - toExit;
+            c.shortcut = false;
+          } else c.d = enter + remaining * cut.ratio;
+        } else c.d += distance;
+        c.bound = c.shortcut ? cut.width(c.d % lap, limit) : limit;
+      } else {
+        c.d += distance;
+        c.bound = limit;
       }
-      if (c.shortcut) {
-        const enter = Math.max(before, fork);
-        const remaining = distance - (enter - before);
-        const toExit = (merge - enter) / cut.ratio;
-        if (remaining >= toExit) {
-          c.d = merge + remaining - toExit;
-          c.shortcut = false;
-        } else c.d = enter + remaining * cut.ratio;
-      } else c.d += distance;
-      c.bound = c.shortcut ? cut.width(c.d % lap, limit) : limit;
+      c.tunnel = inTunnel(map, c.d);
+      if (
+        !c.shortcut &&
+        c.shield <= t &&
+        traps.some(
+          (d) => before < base + d && c.d >= base + d && Math.abs(c.x - obstacleX(d, t, limit)) < 2.35,
+        )
+      ) {
+        c.trapHit = t;
+        c.slow = Math.max(c.slow, t + 1.05);
+        c.v *= 0.68;
+        c.steer = -Math.sign(c.x || 1) * 9;
+        announce(c.def.name + '  ·  이동 장애물 충돌');
+      }
       c.x = clamp(c.x, c.bound);
       // Sweep the kart through the pickup plane, including fast boosted frames.
       // Only inspect the row actually crossed, not every box on every step.
@@ -401,9 +433,20 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       for (let j = i + 1; j < live.length; j++) {
         const a = live[i],
           b = live[j];
-        if (a.falling || b.falling || a.finish || b.finish || Math.abs(a.d - b.d) > 3.2) continue;
+        if (
+          (trick === 4 && t - Math.max(a.hit, b.hit) < 0.68) ||
+          a.falling ||
+          b.falling ||
+          a.finish ||
+          b.finish ||
+          Math.abs(a.d - b.d) > 3.2
+        )
+          continue;
         if (a.shortcut !== b.shortcut) {
-          const s = Math.round(((a.shortcut ? a.d : b.d) % lap) - cut.start);
+          const m = (a.shortcut ? a.d : b.d) % lap;
+          const cut = cuts.find((k) => m >= k.start && m < k.end);
+          if (!cut) continue;
+          const s = Math.round(m - cut.start);
           if (cut.away[s] > 1) continue;
         }
         const gap = a.x - b.x;
@@ -420,6 +463,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     items,
     limit,
     route,
+    trickId: () => trick,
     get attack() {
       return t - attack < duration ? t - attack : -1;
     },
@@ -435,14 +479,18 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (fallen.length)
         return (
           '꾸로의 ' +
-          courses[map].hazard +
+          (trick ? tricks[trick - 1] : courses[map].hazard) +
           '  ·  ' +
           fallen[0].def.name +
           (fallen.length > 1 ? ' 외 ' + (fallen.length - 1) + '명' : '') +
           ' 추락!'
         );
       if (t - attack < duration)
-        return '꾸로의 장난  ·  ' + courses[map].hazard + (t - attack < warning ? ' 주의!' : '');
+        return (
+          '꾸로의 장난  ·  ' +
+          (trick ? tricks[trick - 1] : courses[map].hazard) +
+          (t - attack < warning ? ' 주의!' : '')
+        );
       return t - announced < 1.55 ? news : '';
     },
   };
