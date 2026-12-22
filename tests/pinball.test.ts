@@ -379,3 +379,18 @@ describe('구독 기간별 핀볼 공',()=>{
     }
   });
 });
+
+it('완주 목록을 재사용해도 매 시점의 중계 순위와 완주 기록이 유지된다', async()=>{
+  const {raceBoard,liveOrder}=await import('../src/pinball/live');
+  for(const mode of ['first','last'] as const){
+    const all=Array.from({length:60},(_,i)=>({id:String(i),label:String(i),color:1,y:i%7,progress:0,finishOrder:i+1}));
+    const finished:typeof all=[];
+    for(let count=0;count<=all.length;count++){
+      const moving=all.slice(count).map(b=>({...b,finishOrder:null}));
+      const expected=liveOrder([...moving,...finished],mode);
+      const snapshot=raceBoard(moving,finished,mode);
+      if(count<all.length)finished.push(all[count]);
+      expect(snapshot).toEqual(expected);
+    }
+  }
+});

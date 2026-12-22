@@ -19,3 +19,14 @@ export function liveOrder(balls: LiveBall[], mode: WinMode) {
     return direction * (b.y - a.y);
   });
 }
+
+// The scene owns an append-only finish list. Sort only the new snapshot of
+// moving balls, then copy references so React never sees a mutating board.
+export function raceBoard(moving: LiveBall[], finished: readonly LiveBall[], mode: WinMode) {
+  const first = mode === 'first';
+  moving.sort(first ? (a,b) => b.y-a.y : (a,b) => a.y-b.y);
+  if (!finished.length) return moving;
+  if (first) return finished.concat(moving);
+  for (let i=finished.length-1; i>=0; i--) moving.push(finished[i]);
+  return moving;
+}

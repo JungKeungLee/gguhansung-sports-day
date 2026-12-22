@@ -3,7 +3,7 @@ import { PinballBadge } from './PinballBadge';
 import { effects, tricks, type Cast } from '../pinball/memberPowers';
 import { assetUrl, uiUrl } from '../game/images';
 import { ballNo } from '../pinball/result';
-import { liveOrder, type LiveBall } from '../pinball/live';
+import { type LiveBall } from '../pinball/live';
 import { arenas } from '../pinball/arena';
 import { gameCanvas } from './gameCanvas';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -65,8 +65,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     setCast(null);
     let changeTimer: number | undefined;
     const refresh = (time: number, complete = false) => {
-      const rows = scene.liveBalls();
-      const ordered = time || complete ? liveOrder(rows, mode) : rows;
+      const ordered = scene.liveBalls(time>0 || complete);
       setBoard(ordered);
       const candidate = ordered[0];
       const now = performance.now();
@@ -101,7 +100,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
         else if (now - lastSfx > 150) { lastSfx = now; sfx.finish(); }
       },
       onTick: (t) => {
-        setTick({ t: t.t, finished: t.finished, portals: t.portals });
+        setTick(old => old.t === t.t && old.finished === t.finished ? old : t);
         const now = performance.now();
         if (lastFlush === -Infinity || (t.t > 0 && now - lastFlush >= 300)) refresh(t.t);
       },
@@ -186,13 +185,15 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     });
   }, [board, matches, page]);
   const arrivals = useMemo(() => {
-    // Completed balls are contiguous at the front (first) or back (last).
-    const recent: LiveBall[] = [];
-    for (let i = 0; i < board.length && recent.length < 5; i++) {
-      const b = board[mode === 'first' ? board.length - 1 - i : i];
-      if (b.finishOrder !== null) recent.push(b);
+    // Find the boundary between finishers and active balls without scanning the field.
+    const first = mode === 'first';
+    let lo=0, hi=board.length;
+    while (lo<hi) {
+      const mid=(lo+hi)>>>1;
+      if ((board[mid].finishOrder!==null)===first) lo=mid+1;
+      else hi=mid;
     }
-    return recent;
+    return first ? board.slice(Math.max(0,lo-5),lo).reverse() : board.slice(lo,lo+5);
   }, [board, mode]);
 
   return (

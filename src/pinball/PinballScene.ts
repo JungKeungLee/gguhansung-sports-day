@@ -1,3 +1,4 @@
+import { raceBoard, type LiveBall } from './live';
 import { assetUrl } from '../game/images';
 import { blade, hub, stud } from './hardware';
 import { drawArena } from './arena';
@@ -10,7 +11,7 @@ import { sheet, tricks, trickKick, type Trick, impulse, power, title, type Cast 
 import { MAP_EXT, type MapApi, type MapId, type MapTheme, buildPinballMap, mapInfo, mapPhysics, finishFlipperMount, finishFlipperAngle, paddleHit, outsideFinishFunnel, WALL_ROTOR, type WallRotorDirection, wallRotorAngle, wallRotorContact } from './maps';
 
 // Phaser 에 포함된 Matter.js (신규 라이브러리 아님)
-const M = (Phaser.Physics.Matter as unknown as { Matter: { Body: typeof MatterJS.Body; Bodies: typeof MatterJS.Bodies; Sleeping: { set(b: MatterJS.BodyType, s: boolean): void } } }).Matter;
+const M = (Phaser.Physics.Matter as unknown as { Matter: { Events: { off(engine:MatterJS.Engine,names:string):void }; Body: typeof MatterJS.Body; Bodies: typeof MatterJS.Bodies; Sleeping: { set(b: MatterJS.BodyType, s: boolean): void } } }).Matter;
 /** 휴면 중인 공을 깨움 (휴면 공은 직접 속도를 줘도 움직이지 않으므로, 공을 움직이기 전에 항상 호출) */
 const wake = (b: MatterJS.BodyType) => { if (b.isSleeping) M.Sleeping.set(b, false); };
 
@@ -189,7 +190,12 @@ export class PinballScene extends Phaser.Scene {
   private phys: ReturnType<typeof mapPhysics>;
   private effects?: Phaser.GameObjects.Graphics;
   private impacts: { x: number; y: number; tint: number; kind: string; time: number }[] = [];
-  private labels: { text: Phaser.GameObjects.Text; owner: number }[] = [];
+  private labels: { text: Phaser.GameObjects.Text; owner: number; used: number }[] = [];
+  private labelFrame = 0;
+  private labelX = new Float64Array(LABEL_POOL);
+  private labelY = new Float64Array(LABEL_POOL);
+  private labelIds = new Int32Array(LABEL_POOL);
+  private labelSlots = new Map<number, number>();
   private lastFinishPass = 0;
   private seed: number;
   private nextCast = 900;
@@ -247,6 +253,9 @@ export class PinballScene extends Phaser.Scene {
     this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     // 자동 물리 업데이트를 끄고 update()에서 고정 간격 스텝을 직접 실행 (배속 = 프레임당 스텝 수)
     this.matter.world.autoUpdate = false;
+    // This scene only consumes collisionStart. Avoid Phaser dispatching unused
+    // per-body events for every resting contact. The solver still handles all pairs.
+    M.Events.off(this.matter.world.engine, 'collisionActive collisionEnd');
     this.cameras.main.setBounds(0, this.startTop, W, H - this.startTop).setBackgroundColor(`#${this.theme.bgBottom.toString(16).padStart(6, '0')}`);
     this.matter.world.setGravity(0, 0); // 출발 전에는 중력 0 (공 정지 대기)
     this.drawBackdrop();
@@ -668,7 +677,7 @@ export class PinballScene extends Phaser.Scene {
           fontFamily: LABEL_FONT_FAMILY, fontSize: `${LABEL_FONT_SIZE}px`, color: '#ffffff', fontStyle: 'bold', stroke: '#080819', strokeThickness: 2,
           backgroundColor: '#080819da', padding: { x: 5, y: 2 },
         }).setOrigin(0.5, 1).setDepth(6).setVisible(false),
-        owner: -1,
+        owner: -1, used: 0,
       });
     }
     this.cameras.main.scrollY = this.startTop;
@@ -685,6 +694,7 @@ export class PinballScene extends Phaser.Scene {
     this.balls.forEach((ball, i) => {
       const slot = slots[i];
       M.Body.setPosition(ball.go.body, slot);
+      ball.prevX = slot.x;
       ball.prevY = slot.y;
       ball.anchor = { ...slot, t: 0 };
     });
@@ -718,13 +728,16 @@ export class PinballScene extends Phaser.Scene {
     }
   }
 
-  liveBalls() {
+  private finishedRows: LiveBall[] = [];
+
+  liveBalls(ranked = false) {
     const start = this.startTop + (this.specs.length<=12 ? 118 : START_FIRST_ROW);
-    return this.balls.map(({ record, go, removed }) => ({
+    const moving = this.racing.map(({ record, go }) => ({
       id: record.id, label: record.label, color: record.color, finishOrder: record.finishOrder,
-      y: go.y, progress: removed ? 100 : !this.started ? 0 :
+      y: go.y, progress: !this.started ? 0 :
         Phaser.Math.Clamp(Math.floor((go.y - start) * 100 / (FINISH_Y - start)), 0, 99),
     }));
+    return ranked || this.finishedRows.length ? raceBoard(moving, this.finishedRows, this.winMode) : moving;
   }
 
   getRecords(): BallRecord[] { return this.balls.map((b) => ({ ...b.record })); }
@@ -821,6 +834,7 @@ export class PinballScene extends Phaser.Scene {
       this.marker.setVisible(!!watched && !watched.removed);
       if (watched) this.marker.setPosition(watched.go.x, watched.go.y);
     }
+    const frame = ++this.labelFrame;
     let k = 0;
     // Give the selected ball first choice of label space without reordering physics.
     for (let slot = watched ? -1 : 0; slot < this.racing.length; slot++) {
@@ -865,23 +879,46 @@ export class PinballScene extends Phaser.Scene {
       if (y - LABEL_FONT_SIZE - 10 < cam.scrollY || y > cam.scrollY + PB_VIEW_H) continue;
       let overlaps = false;
       for (let j = 0; j < k; j++) {
-        const shown = this.labels[j];
-        if (Math.abs(y - shown.text.y) < LABEL_FONT_SIZE + 11 &&
-            Math.abs(x - shown.text.x) < b.labelHalfWidth + this.balls[shown.owner].labelHalfWidth) {
+        if (Math.abs(y - this.labelY[j]) < LABEL_FONT_SIZE + 11 &&
+            Math.abs(x - this.labelX[j]) < b.labelHalfWidth + this.balls[this.labelIds[j]].labelHalfWidth) {
           overlaps = true;
           break;
         }
       }
       if (overlaps) continue;
-      const L = this.labels[k++];
-      if (L.owner !== i) { L.owner = i; L.text.setText(b.record.label); }
-      L.text.setPosition(x, y);
-      if (!L.text.visible) L.text.setVisible(true);
+      this.labelX[k] = x;
+      this.labelY[k] = y;
+      this.labelIds[k++] = i;
+      // Reserve all returning labels before reassigning any spare texture.
+      const slotId = this.labelSlots.get(i);
+      if (slotId !== undefined) this.labels[slotId].used = frame;
     }
-    // Assigned labels always form a contiguous prefix.
-    for (; k < this.labels.length && this.labels[k].owner !== -1; k++) {
-      this.labels[k].text.setVisible(false);
-      this.labels[k].owner = -1;
+    for (let j = 0; j < k; j++) {
+      const id = this.labelIds[j];
+      let slot = this.labelSlots.get(id);
+      if (slot === undefined) {
+        let oldest = frame;
+        for (let n = 0; n < this.labels.length; n++) {
+          if (this.labels[n].used < oldest) {
+            slot = n;
+            oldest = this.labels[n].used;
+            if (!oldest) break;
+          }
+        }
+        if (slot === undefined) continue;
+        const label = this.labels[slot];
+        this.labelSlots.delete(label.owner);
+        this.labelSlots.set(id, slot);
+        label.owner = id;
+        label.used = frame;
+        label.text.setText(this.balls[id].record.label);
+      }
+      const text = this.labels[slot].text;
+      text.setPosition(this.labelX[j], this.labelY[j]);
+      if (!text.visible) text.setVisible(true);
+    }
+    for (const label of this.labels) {
+      if (label.used !== frame && label.text.visible) label.text.setVisible(false);
     }
   }
 
@@ -900,22 +937,10 @@ export class PinballScene extends Phaser.Scene {
       // 항상 센서: 벽을 관통하는 회전 물체의 강제 위치 보정 방지.
       M.Body.setAngle(f.body, angle, true);
       M.Body.setPosition(f.body, { x: f.x + Math.cos(angle) * f.len / 2, y: f.y + Math.sin(angle) * f.len / 2 }, true);
-      // Only the finish area needs the swept paddle test.
-      for(const b of this.racing) if(b.prevY>=f.y-f.sweep-32) b.prevX=b.go.x;
     }
     this.matter.world.step(STEP_MS);
-    if (this.speedCap) { // 신규 맵 전용 속도 상한: 회전체·범퍼에 맞아 벽을 뚫거나 튕겨 나가지 않게
-      const speedCapSquared = this.speedCap ** 2;
-      for (const b of this.racing) {
-        if (b.removed) continue;
-        const v = b.go.body.velocity;
-        const speedSquared = v.x * v.x + v.y * v.y;
-        if (speedSquared > speedCapSquared) {
-          const scale = this.speedCap / Math.sqrt(speedSquared);
-          b.go.setVelocity(v.x * scale, v.y * scale);
-        }
-      }
-    }
+    const speedCapSquared = this.speedCap * this.speedCap;
+    let waitingAtGate = false;
     if (!this.running) return;
     const prevT = this.elapsed;
     this.elapsed += STEP_MS;
@@ -925,6 +950,14 @@ export class PinballScene extends Phaser.Scene {
     const queueStalled = this.elapsed - this.lastFinishPass > 3000; // 결승 줄이 3초 이상 멈춤
     for (const b of this.racing) {
       if (b.removed) continue;
+      const velocity = b.go.body.velocity;
+      if (speedCapSquared) {
+        const squared = velocity.x * velocity.x + velocity.y * velocity.y;
+        if (squared > speedCapSquared) {
+          const scale = this.speedCap / Math.sqrt(squared);
+          b.go.setVelocity(velocity.x * scale, velocity.y * scale);
+        }
+      }
       const f=this.finishFlipper;
       if(f && b.prevY>=f.y-f.sweep-32 && b.prevY<FINISH_Y &&
         Math.abs(b.prevX-f.x)<f.sweep+32){
@@ -963,7 +996,9 @@ export class PinballScene extends Phaser.Scene {
         b.record.finishTime = (prevT + (this.elapsed - prevT) * k) / 1000; // 내부 기록용
         crossed.push(b);
       }
+      b.prevX = x;
       b.prevY = y;
+      if (y > FIN_GATE_Y - 90 && y < FIN_GATE_Y + 6 && Math.abs(x - W/2) < 90) waitingAtGate = true;
       // 끼임 감지·복구: 결승 깔때기 위쪽만. 결승 대기 구역에서는 줄이 멈췄을 때만 (줄 서서 기다리는 공은 건드리지 않음)
       if (b.record.finishTime === null && y < FIN_TOP - 40 && (y < QUEUE_TOP || queueStalled)) {
         const dx = x - b.anchor.x, dy = y - b.anchor.y;
@@ -990,7 +1025,7 @@ export class PinballScene extends Phaser.Scene {
       }
     }
     // 결승 입구 정체 해소: 입구 바로 위에 공이 있는데 0.9초 이상 아무도 못 지나가면 주변 공을 살짝 흔듦
-    if (this.unjam(FIN_GATE_Y, () => true, this.lastFinishPass)) {
+    if (this.unjam(waitingAtGate)) {
       for (const b of this.racing) if (!b.removed && b.go.y >= QUEUE_TOP) wake(b.go.body); // 휴면 안전장치: 대기 구역 전체 깨움
       this.lastFinishPass = this.elapsed;
     }
@@ -1000,6 +1035,8 @@ export class PinballScene extends Phaser.Scene {
     if (this.slowUntil > 0) this.endSlowMotion();
     for (const b of orderSameStep(crossed.map((c) => ({ id: c.spec.id, b: c }))).map((x) => x.b)) {
       b.record.finishOrder = ++this.finishedCount;
+      this.finishedRows.push({ id:b.record.id, label:b.record.label, color:b.record.color,
+        finishOrder:b.record.finishOrder, progress:100, y:b.go.y });
       this.lastFinishPass = this.elapsed;
       // 완주한 공은 물리 바디 제거 (결승 구역에 쌓이지 않게)
       this.matter.world.remove(b.go.body);
@@ -1032,6 +1069,7 @@ export class PinballScene extends Phaser.Scene {
         wake(b.go.body);
         M.Body.setPosition(b.go.body, { x, y });
         b.go.setVelocity(0, -1);
+        b.prevX = x;
         b.prevY = y;
         b.anchor = { x, y, t: this.elapsed };
         return;
@@ -1039,23 +1077,20 @@ export class PinballScene extends Phaser.Scene {
     }
   }
 
-  /** 입구 정체 판정·해소. pick: 해당 입구를 기다리는 공. 입구 위에 공이 없으면 판정 초기화 */
-  private stalledSince = new Map<number, number>();
-  private unjam(gateY: number, pick: (b: BallState) => boolean, lastPass: number): boolean {
-    const near = (b: BallState) => { const dy = gateY - b.go.y; return Math.abs(b.go.x - W / 2) < 90 && dy > -6 && dy < 90; };
-    // 입구 바로 위에 기다리는 공이 있는데 일정 시간 아무도 못 지나가면 정체 (떨리며 끼어 있는 공도 포함)
-    const stalled = this.racing.some((b) => !b.removed && pick(b) && near(b));
-    if (!stalled) { this.stalledSince.delete(gateY); return false; }
-    const since = Math.max(this.stalledSince.get(gateY) ?? this.elapsed, lastPass);
-    this.stalledSince.set(gateY, since);
-    if (this.elapsed - since < GATE_IDLE_MS) return false;
+  private stalledSince = 0;
+  private unjam(waiting: boolean): boolean {
+    if (!waiting) { this.stalledSince = 0; return false; }
+    this.stalledSince = Math.max(this.stalledSince || this.elapsed, this.lastFinishPass);
+    if (this.elapsed - this.stalledSince < GATE_IDLE_MS) return false;
     for (const b of this.racing) {
-      if (b.removed || !pick(b)) continue;
-      const dy = gateY - b.go.y;
-      if (Math.abs(b.go.x - W / 2) < 130 && dy > -6 && dy < 130) { wake(b.go.body); b.go.setVelocity(this.rng.range(-2.5, 2.5), -3); }
+      const dy = FIN_GATE_Y - b.go.y;
+      if (Math.abs(b.go.x - W / 2) < 130 && dy > -6 && dy < 130) {
+        wake(b.go.body);
+        b.go.setVelocity(this.rng.range(-2.5, 2.5), -3);
+      }
     }
     this.unstuck++;
-    this.stalledSince.delete(gateY);
+    this.stalledSince = 0;
     return true;
   }
 
