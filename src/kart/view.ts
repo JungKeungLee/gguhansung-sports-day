@@ -1,3 +1,4 @@
+import { gridSlot } from './broadcast';
 import * as T from 'three';
 import { buildKart, buildKkuro } from './models';
 import { Rng } from '../game/rng';
@@ -240,7 +241,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     return m;
   });
   const cars = race.cars.map((c) => {
-    const { model, animate } = buildKart(c);
+    const { model, animate, suit } = buildKart(c);
     scene.add(model);
     const burst = new T.Group();
     model.add(burst);
@@ -331,13 +332,41 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     );
     shield.position.y = 1.15;
     model.add(shield);
-    return { model, c, animate, name, shield, burst, hazard };
+    return { model, c, animate, name, shield, burst, hazard, suit, dressed: false };
   });
+  const parade = new T.Scene();
+  const lens = new T.OrthographicCamera(-12, 12, 7.2, -7.2, 0.1, 60);
+  lens.position.z = 14;
+  parade.add(sun.clone(), new T.HemisphereLight(0xffffff, 0xffdcec, 1.85));
+  function dress(fabrics: Map<number, HTMLCanvasElement>) {
+    for (const entry of cars) {
+      const tile = fabrics.get(entry.c.id);
+      if (tile && !entry.dressed) {
+        entry.suit(tile);
+        entry.dressed = true;
+      }
+    }
+  }
+  function introduce(t: number) {
+    cars.forEach(({ model, animate, name, shield, burst, hazard }, i) => {
+      if (model.parent !== parade) parade.add(model);
+      name.visible = shield.visible = burst.visible = hazard.visible = false;
+      const slot = gridSlot(i, cars.length);
+      model.position.set(slot.x, slot.y - 1.16, 0);
+      model.rotation.set(0.26, -0.33 + 0.42 * Math.sin(t * 0.96 + i * 0.11), 0);
+      animate(t);
+    });
+    renderer.render(parade, lens);
+  }
+  function restoreGrid() {
+    if (parade.children.length > 2) for (const { model } of cars) scene.add(model);
+  }
   let onBridge = 0;
   let lastTime = -1,
     anchor = 0,
     offset = 0;
   function draw(id: number, high: boolean, snap = false, auto = false, front = false) {
+    restoreGrid();
     const target = race.cars.find((c) => c.id === id)!;
     const elapsed = race.time - lastTime;
     const mix = lastTime < 0 || snap ? 1 : 1 - Math.exp(-Math.max(elapsed, 1 / 60) * 6);
@@ -454,6 +483,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     renderer.render(scene, camera);
   }
   function dispose() {
+    restoreGrid();
     const geometries = new Set<T.BufferGeometry>(),
       mats = new Set<T.Material>();
     scene.traverse((o) => {
@@ -476,5 +506,5 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     materials.forEach((m) => m.dispose());
     renderer.dispose();
   }
-  return { draw, dispose };
+  return { draw, dispose, introduce, dress };
 }

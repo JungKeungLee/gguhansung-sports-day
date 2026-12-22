@@ -338,3 +338,56 @@
 .kg aside button:first-of-type {
   max-height: 62px;
 }
+.kg-parade {
+  inset: 0;
+  background: linear-gradient(transparent 92%, #080b1b88);
+  text-align: center;
+}
+.kg-parade h2 {
+  margin: 33px 0;
+  color: #ffdf99;
+  font-size: 35px;
+  letter-spacing: 0.04em;
+}
+.kg-parade button {
+  position: absolute;
+  right: 24px;
+  top: 25px;
+  font-size: 19px;
+}
+.kg-parade > div {
+  position: absolute;
+  transform: translateX(-50%);
+  font-weight: 900;
+  padding: 9px 15px;
+  border: 2px solid;
+  border-radius: 30px;
+  background: #090a20e8;
+  white-space: nowrap;
+  min-width: 150px;
+}
+.kg-parade .avatar {
+  position: absolute;
+  bottom: 63px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.kg-parade em,
+.kg-live-badge {
+  color: white;
+  font: 900 14px Arial;
+  letter-spacing: 0.05em;
+  background: #d82151;
+  padding: 4px 7px;
+  border-radius: 6px;
+  vertical-align: middle;
+}
+.kg-live-badge {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 1;
+}
+.kg-speed small {
+  color: #ffdc88;
+}

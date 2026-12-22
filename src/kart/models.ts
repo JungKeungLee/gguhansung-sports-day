@@ -337,7 +337,33 @@ export function buildKart(c: Race['cars'][number]) {
       points.needsUpdate = true;
     }
   }
-  return { model, animate };
+  function suit(tile: HTMLCanvasElement) {
+    const map = new T.CanvasTexture(tile);
+    map.colorSpace = T.SRGBColorSpace;
+    map.magFilter = T.NearestFilter;
+    const cloth = new T.MeshStandardMaterial({ map, roughness: 0.65 });
+    const jacket = new T.Mesh(new T.SphereGeometry(1, 16, 10), cloth);
+    jacket.scale.set(0.498, 0.572, 0.425);
+    jacket.position.set(0, 1.37, -0.19);
+    model.add(jacket);
+    for (const side of [-1, 1]) {
+      const sleeve = new T.Mesh(jacket.geometry, cloth);
+      sleeve.position.set(side * 0.427, 1.31, 0.112);
+      sleeve.scale.set(0.17, 0.18, 0.41);
+      sleeve.rotation.set(0.28, 0, side * 0.3);
+      model.add(sleeve);
+    }
+    // Matching livery is visible from both chase and reverse cameras.
+    const hood = new T.Mesh(new RoundedBoxGeometry(1.03, 0.042, 0.86, 1, 0.018), cloth);
+    hood.position.set(0, 1.116, 1.25);
+    hood.rotation.x = 0.222;
+    model.add(hood);
+    const spoiler = new T.Mesh(new RoundedBoxGeometry(2.26, 0.18, 0.56, 1, 0.055), cloth);
+    spoiler.rotation.x = 0.11;
+    spoiler.position.set(0, wing + 0.036, -1.419);
+    model.add(spoiler);
+  }
+  return { model, animate, suit };
 }
 
 export function buildKkuro() {

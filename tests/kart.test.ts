@@ -1,3 +1,4 @@
+import { gridSlot, subject } from '../src/kart/broadcast';
 import { expect, it } from 'vitest';
 import { courses, createRace, lap } from '../src/kart/race';
 import { CHARACTERS } from '../src/game/characters';
@@ -139,4 +140,21 @@ it.each([0, 1, 2, 3])('지름길 %i · 양쪽 진입, 매끄러운 합류, 랩�
       expect(c.shortcuts).toBe(passes.filter((s) => s.has(c.id)).length);
     }
   }
+});
+
+it('places all racers in distinct introduction slots', () => {
+  for (let n = 2; n <= 11; n++) {
+    const slots = Array.from({ length: n }, (_, i) => JSON.stringify(gridSlot(i, n)));
+    expect(new Set(slots).size).toBe(n);
+  }
+});
+it('cycles the camera and respects manual follow and the final straight', () => {
+  const cars = createRace([0, 1, 2, 3, 4], 0, 1, 123).cars.sort((a, b) => a.id - b.id);
+  const cycle = (n: number) =>
+    [0, 1, 2, 3, 4].map((i) => subject(cars.slice(0, n), lap, i * 3.25, -1).car.id);
+  expect(cycle(5)).toEqual([0, 2, 4, 2, 0]);
+  expect(cycle(2)).toEqual([0, 1, 0, 1, 0]);
+  expect(subject(cars, lap, 7, 1).car).toBe(cars[1]);
+  cars[0].d = lap - 149;
+  expect(subject(cars, lap, 7, -1).car).toBe(cars[0]);
 });

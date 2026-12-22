@@ -1,3 +1,4 @@
+import { gridSlot, introSeconds, liveFabric, subject } from './broadcast';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHARACTERS } from '../game/characters';
 import { assetUrl } from '../game/images';
@@ -19,16 +20,32 @@ const backdrop = (index: number) =>
   assetUrl('backgrounds/grandstand_' + ['night', 'space', 'winter', 'volcano'][index] + '.webp') +
   '")';
 
-function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) {
+function Circuit({
+  race,
+  done,
+  fabrics,
+}: {
+  fabrics: Map<number, HTMLCanvasElement>;
+  race: Race;
+  done: (photo: string) => void;
+}) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const options = useRef({ speed: 1, follow: -1, high: false, front: false, paused: false });
+  const options = useRef({
+    seconds: 0,
+    skip: false,
+    speed: 2,
+    follow: -1,
+    high: false,
+    front: false,
+    paused: false,
+  });
   const [, render] = useState(0);
   const [fallback, setFallback] = useState(false);
   const [count, setCount] = useState(3);
+  const [intro, setIntro] = useState(true);
   const opt = options.current;
   const order = race.sorted();
-  const leader = order.find((c) => !c.finish) ?? order[0];
-  const focus = order.find((c) => c.id === opt.follow && !c.finish) ?? leader;
+  const { car: focus, zone } = subject(order, race.goal, opt.seconds, opt.follow);
   useEffect(() => {
     const screen = canvas.current!;
     const webgl = screen.getContext('webgl2', { alpha: true, antialias: true });
@@ -37,13 +54,13 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
     setFallback(!view);
     let handle = 0,
       last = performance.now(),
-      timer = -3,
+      timer = -3 - introSeconds,
       remaining = 0,
       message = '',
       photo = '',
       finishAt = 0,
       lastUI = 0;
-    sfx.countdown();
+
     function frame(now: number) {
       const delta = Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
@@ -51,11 +68,24 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
         handle = requestAnimationFrame(frame);
         return;
       }
+      view?.dress(fabrics);
+      if (timer < -3) {
+        timer = opt.skip ? -3 : timer + delta;
+        if (timer < -3) {
+          view?.introduce(timer + 3 + introSeconds);
+          handle = requestAnimationFrame(frame);
+          return;
+        }
+        timer = -3;
+        setIntro(false);
+        sfx.countdown();
+      }
       if (timer < 0) {
         timer += delta;
         setCount(Math.max(0, Math.ceil(-timer)));
         if (timer >= 0) sfx.go();
       } else {
+        opt.seconds += delta;
         remaining += delta * opt.speed;
         while (remaining >= dt && !finishAt) {
           race.step();
@@ -65,16 +95,15 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
         }
       }
       const ranked = race.sorted();
-      const first = ranked.find((c) => !c.finish) ?? ranked[0];
-      const car = ranked.find((c) => c.id === opt.follow && !c.finish) ?? first;
+      const { car, zone } = subject(ranked, race.goal, opt.seconds, opt.follow);
       const capture = !photo && ranked[0].finish > 0;
       if (view)
         view.draw(
           capture ? ranked[0].id : car.id,
           capture || opt.high,
           capture,
-          opt.follow < 0,
-          !capture && (timer < -1 || opt.front),
+          opt.follow < 0 && zone === '선두',
+          !capture && opt.front,
         );
       if (ctx) {
         ctx.clearRect(0, 0, screen.width, screen.height);
@@ -121,90 +150,134 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
       cancelAnimationFrame(handle);
       view?.dispose();
     };
-  }, [race, done, opt]);
+  }, [race, done, opt, fabrics]);
   const lapNo = Math.min(race.goal / lap, Math.floor(Math.max(0, focus.d) / lap) + 1);
   return (
     <div className="kg-live">
-      <section className="kg-view" style={{ backgroundImage: backdrop(race.map) }}>
+      <section
+        className="kg-view"
+        style={{
+          backgroundImage: intro
+            ? 'radial-gradient(ellipse at top,var(--sky),#101427 84%)'
+            : backdrop(race.map),
+          backgroundSize: intro ? 'cover' : undefined,
+        }}
+      >
         <canvas ref={canvas} width="1440" height="864" />
-        <div className="kg-info">
-          LAP {lapNo} / {race.goal / lap}　 ·　{stamp(race.time)}
-        </div>
-        <div className="kg-tools">
-          <button
-            onClick={() => {
-              opt.paused = !opt.paused;
-              render((n) => n + 1);
-            }}
-          >
-            {opt.paused ? '계속' : '일시정지'}
-          </button>
-          <button
-            onClick={() => {
-              opt.speed = opt.speed === 1 ? 2 : 1;
-              render((n) => n + 1);
-            }}
-          >
-            {opt.speed}×
-          </button>
-          {!fallback && (
+        {intro ? (
+          <div className="kg-parade">
+            <h2>출전 드라이버　·　{race.cars.length}명</h2>
             <button
               onClick={() => {
-                opt.high = false;
-                opt.front = !opt.front;
-                render((n) => n + 1);
+                opt.skip = true;
               }}
             >
-              {opt.front ? '후방 시점' : '정면 시점'}
+              소개 건너뛰기 ▶
             </button>
-          )}
-          {!fallback && (
-            <button
-              onClick={() => {
-                opt.front = false;
-                opt.high = !opt.high;
-                render((n) => n + 1);
-              }}
-            >
-              {opt.high ? '추적 시점' : '항공 시점'}
-            </button>
-          )}
-        </div>
-        {(opt.paused || count > 0 || race.time < 0.65) && (
-          <strong
-            className="kg-go"
-            style={count > 1 ? { top: '24%', left: '17%', fontSize: 112 } : undefined}
-          >
-            {opt.paused ? '일시정지' : count || 'GO!'}
-          </strong>
-        )}
-        {race.message && (
-          <div className="kg-event">
-            {fallback && race.message.startsWith('꾸로') && <img src={assetUrl('kkuro/quake.webp')} alt="" />}
-            {race.message}
+            {race.cars.map((c, i) => {
+              const { x, y } = gridSlot(i, race.cars.length);
+              return (
+                <div
+                  key={c.id}
+                  style={{ left: 720 + x * 60, top: 432 - y * 60 + 110, borderColor: c.def.color }}
+                >
+                  {fallback && <Avatar def={c.def} size={142} art="profile" />}
+                  {fabrics.has(c.id) && <em>LIVE </em>}
+                  {c.def.name}
+                </div>
+              );
+            })}
           </div>
+        ) : (
+          <>
+            <div className="kg-info">
+              LAP {lapNo} / {race.goal / lap}　 ·　{stamp(race.time)}
+            </div>
+            <div className="kg-tools">
+              <button
+                onClick={() => {
+                  opt.paused = !opt.paused;
+                  render((n) => n + 1);
+                }}
+              >
+                {opt.paused ? '계속' : '일시정지'}
+              </button>
+              <button
+                onClick={() => {
+                  opt.speed = opt.speed === 1 ? 2 : 1;
+                  render((n) => n + 1);
+                }}
+              >
+                {opt.speed}×
+              </button>
+              {!fallback && (
+                <button
+                  onClick={() => {
+                    opt.high = false;
+                    opt.front = !opt.front;
+                    render((n) => n + 1);
+                  }}
+                >
+                  {opt.front ? '후방 시점' : '정면 시점'}
+                </button>
+              )}
+              {!fallback && (
+                <button
+                  onClick={() => {
+                    opt.front = false;
+                    opt.high = !opt.high;
+                    render((n) => n + 1);
+                  }}
+                >
+                  {opt.high ? '추적 시점' : '항공 시점'}
+                </button>
+              )}
+            </div>
+            {(opt.paused || count > 0 || race.time < 0.65) && (
+              <strong
+                className="kg-go"
+                style={count > 1 ? { top: '24%', left: '17%', fontSize: 112 } : undefined}
+              >
+                {opt.paused ? '일시정지' : count || 'GO!'}
+              </strong>
+            )}
+            {race.message && (
+              <div className="kg-event">
+                {fallback && race.message.startsWith('꾸로') && (
+                  <img src={assetUrl('kkuro/quake.webp')} alt="" />
+                )}
+                {race.message}
+              </div>
+            )}
+            {race.time - focus.pickup < 1.15 && (
+              <div className="kg-loot" key={focus.pickup}>
+                ✦ {focus.reward}
+              </div>
+            )}
+            <div className="kg-speed">
+              <small>{zone}</small>　{focus.shortcut ? '↗ 지름길　' : ''}
+              {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
+              {focus.slow > race.time
+                ? '감속'
+                : focus.boost > race.time
+                  ? 'BOOST'
+                  : focus.drift
+                    ? 'DRIFT'
+                    : ''}
+            </div>
+            <progress max={race.goal} value={Math.max(0, focus.d)} />
+          </>
         )}
-        {race.time - focus.pickup < 1.15 && (
-          <div className="kg-loot" key={focus.pickup}>
-            ✦ {focus.reward}
-          </div>
-        )}
-        <div className="kg-speed">
-          {focus.shortcut ? '↗ 지름길　' : ''}
-          {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
-          {focus.slow > race.time ? '감속' : focus.boost > race.time ? 'BOOST' : focus.drift ? 'DRIFT' : ''}
-        </div>
-        <progress max={race.goal} value={Math.max(0, focus.d)} />
       </section>
       <aside>
-        <h2>실시간 순위</h2>
+        <h2>{intro ? '출발 순서' : '실시간 순위'}</h2>
         <button
           aria-pressed={opt.follow === -1}
           onClick={() => {
             opt.follow = -1;
           }}
         >
-          선두 자동 추적
+          자동 중계
         </button>
         {order.map((c, i) => (
           <button
@@ -219,17 +292,21 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
             <Avatar def={c.def} size={48} art="profile" />
             {c.def.name}
             <small>
-              {c.finish
-                ? '완주'
-                : c.shortcut
-                  ? '지름길'
-                  : c.shield > race.time
-                    ? '실드'
-                    : c.slow > race.time
-                      ? '감속'
-                      : c.boost > race.time
-                        ? '부스트'
-                        : Math.round(Math.max(0, c.d)) + 'm'}
+              {intro
+                ? fabrics.has(c.id)
+                  ? 'LIVE'
+                  : '대기'
+                : c.finish
+                  ? '완주'
+                  : c.shortcut
+                    ? '지름길'
+                    : c.shield > race.time
+                      ? '실드'
+                      : c.slow > race.time
+                        ? '감속'
+                        : c.boost > race.time
+                          ? '부스트'
+                          : Math.round(Math.max(0, c.d)) + 'm'}
             </small>
           </button>
         ))}
@@ -239,6 +316,23 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
 }
 
 export default function Kart({ home, sound }: { home: () => void; sound: () => void }) {
+  const [fabrics] = useState(() => new Map<number, HTMLCanvasElement>());
+  const [, refresh] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    for (const [id, c] of CHARACTERS.entries()) {
+      liveFabric(c.id, controller.signal)
+        .then((tile) => {
+          if (!tile || controller.signal.aborted) return;
+          fabrics.set(id, tile);
+          refresh((n) => n + 1);
+        })
+        .catch(() => {
+          /* Offline channels use the original suit. */
+        });
+    }
+    return () => controller.abort();
+  }, [fabrics]);
   const [ids, select] = useState(all);
   const [map, choose] = useState(0);
   const [laps, setLaps] = useState(1);
@@ -279,6 +373,11 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                   onClick={() => select(ids.includes(i) ? ids.filter((v) => v !== i) : [...ids, i])}
                   style={{ '--tone': c.color } as CSSProperties}
                 >
+                  {fabrics.has(i) && (
+                    <em className="kg-live-badge" title="방송 썸네일 패턴 적용">
+                      LIVE
+                    </em>
+                  )}
                   <i>{ids.includes(i) ? '✓' : String(i + 1).padStart(2, '0')}</i>
                   <span
                     aria-hidden="true"
@@ -324,7 +423,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
           </section>
         </div>
       ) : !photo ? (
-        <Circuit race={race} done={setPhoto} />
+        <Circuit fabrics={fabrics} race={race} done={setPhoto} />
       ) : (
         <div className="kg-results">
           <section>
