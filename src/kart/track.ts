@@ -1,4 +1,4 @@
-import { CatmullRomCurve3, Vector3 } from 'three';
+import { CubicBezierCurve3, CatmullRomCurve3, Vector3 } from 'three';
 
 export const lap = 1200;
 // Sample the same arc-length centre line for tyre physics and road geometry.
@@ -82,6 +82,16 @@ export function track(map: number) {
   const scale = lap / spline.getLength();
   const line = Array.from({ length: lap }, (_, i) => spline.getPointAt(i / lap).multiplyScalar(scale));
   const index = (i: number) => ((i % lap) + lap) % lap;
+  const start = [165, 435, 720, 423][map],
+    span = 175,
+    end = start + span;
+  // Keep both road surfaces coplanar wherever their widths overlap.
+  // Ease the grade into this section to avoid a step under the wheels.
+  const level = (line[start].y + line[end].y) / 2;
+  for (let i = start - 85; i <= end + 85; i++) {
+    const blend = Math.max(0, start - i, i - end) / 85;
+    line[i].y = level + (line[i].y - level) * blend * blend * (3 - 2 * blend);
+  }
   const tangent = line.map((_, i) =>
     line[index(i + 1)]
       .clone()
@@ -91,17 +101,52 @@ export function track(map: number) {
   const curves = tangent.map((_, i) =>
     Math.max(-1, Math.min(1, tangent[index(i - 10)].clone().cross(tangent[index(i + 10)]).y * 2.4)),
   );
-  function frame(d: number, x = 0, y = 0) {
-    const i = Math.floor(d),
-      a = index(i),
-      b = index(i + 1);
-    const p = line[a].clone().lerp(line[b], d - i);
-    const f = tangent[a].clone().lerp(tangent[b], d - i);
-    const angle = Math.atan2(f.x, f.z);
+  // One progress coordinate for both roads, with real arc length on the bypass.
+  const curve = new CubicBezierCurve3(
+    line[start],
+    line[start].clone().addScaledVector(tangent[start], 39),
+    line[end].clone().addScaledVector(tangent[end], -39),
+    line[end],
+  );
+  const path = curve.getSpacedPoints(span);
+  const length = curve.getLength();
+  const width = (d: number, limit: number) => {
+    const t = Math.min(1, Math.max(0, Math.min(d - start, end - d) / 52));
+    return limit - (limit - 4.5) * t * t * (3 - 2 * t);
+  };
+  const direction = path.map((_, i) =>
+    i === 0
+      ? tangent[start]
+      : i === span
+        ? tangent[end]
+        : path[i + 1]
+            .clone()
+            .sub(path[i - 1])
+            .normalize(),
+  );
+  const away = path.map((p, i) => p.distanceTo(line[i + start]));
+  function frame(d: number, x = 0, y = 0, shortcut = false) {
+    const u = index(d),
+      s = u - start;
+    const cut = shortcut && s >= 0 && s < span;
+    const points = cut ? path : line,
+      dirs = cut ? direction : tangent;
+    const pos = cut ? s : u,
+      a = Math.floor(pos),
+      b = cut ? a + 1 : (a + 1) % lap,
+      fraction = pos - a;
+    const p = points[a].clone().lerp(points[b], fraction);
+    const v = dirs[a],
+      w = dirs[b];
+    const angle = Math.atan2(v.x + (w.x - v.x) * fraction, v.z + (w.z - v.z) * fraction);
     p.x += x * Math.cos(angle);
     p.z -= x * Math.sin(angle);
     p.y += y;
-    return { p, angle, pitch: -Math.asin(f.y) };
+    return { p, angle, pitch: -Math.asin(v.y + (w.y - v.y) * fraction) };
   }
-  return { frame, bend: (d: number) => curves[index(Math.floor(d))] };
+  return {
+    frame,
+    bend: (d: number) => curves[index(Math.floor(d))],
+    cut: { start, end, span, length, width, away, ratio: span / length },
+  };
 }

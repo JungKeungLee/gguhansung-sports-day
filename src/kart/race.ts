@@ -78,6 +78,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   }
   const route = track(map);
   const limit = ids.length > 8 ? 10 : ids.length > 4 ? 8 : 6;
+  const { cut } = route;
+  const forkRng = new Rng(seed ^ 0x7621);
   const columns = Math.min(ids.length, limit / 2);
   const startX = (i: number) =>
     ((i % columns) - (Math.min(columns, ids.length - Math.floor(i / columns) * columns) - 1) / 2) * 4;
@@ -106,11 +108,15 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     grip: 0,
     charge: 0,
     finish: 0,
+    bound: limit,
+    shortcut: false,
+    shortcuts: 0,
     item: 0,
     pickup: -10,
     reward: '',
     hit: -10,
   }));
+  const forks = Array.from({ length: laps }, () => ({ seen: 0, taken: 0 }));
   const goal = lap * laps;
   let t = 0,
     trouble = 10,
@@ -122,9 +128,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     news = s;
     announced = t;
   }
+  // Reuse a private order buffer. Public snapshots remain independent.
+  const live = cars.slice();
   function step() {
     t += dt;
-    const live = sorted().filter((c) => !c.finish);
+    live.length = 0;
+    for (const car of cars) if (!car.finish) live.push(car);
+    live.sort((a, b) => b.d - a.d);
     if (!live.length) return;
     if (t >= trouble) {
       trouble += rng.range(16, 19);
@@ -209,14 +219,16 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         c.pace = rng.range(0.88, 1.12);
         c.target = rng.range(-limit + 0.4, limit - 0.4);
       }
-      const corner = route.bend(c.d + 4);
+      if (c.shortcut) c.target = clamp(c.target, c.bound);
+      const corner = c.shortcut ? 0 : route.bend(c.d + 4);
       c.drift = Math.abs(corner) > 0.51 && c.v > 17 ? corner : 0;
       if (c.drift) c.charge += dt;
       else if (c.charge > 0.65) {
         c.boost = Math.max(c.boost, t + 0.45);
         c.charge = 0;
       }
-      const draft = ahead && ahead.d - c.d < 10 && Math.abs(ahead.x - c.x) < 2.2;
+      const draft =
+        ahead && ahead.shortcut === c.shortcut && ahead.d - c.d < 10 && Math.abs(ahead.x - c.x) < 2.2;
       if (draft && ahead.d - c.d < 5) c.target = ahead.x > 0 ? ahead.x - 3 : ahead.x + 3;
       c.steer += (clamp((c.target - c.x) * 2, 5) - c.steer) * 0.12;
       c.x = clamp(c.x + c.steer * dt, limit);
@@ -227,33 +239,67 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         (c.slow > t ? 0.55 : 1);
       c.v += (speed - c.v) * dt * 3;
       const before = c.d;
-      c.d += dt * c.v;
-      // Sweep the kart through the pickup plane, including fast boosted frames.
-      for (const item of items) {
-        if (item.ready > t || Math.abs(item.x - c.x) > 1.7) continue;
-        const d = Math.floor(before / lap) * lap + item.d;
-        if (before >= d || c.d < d) continue;
-        item.ready = t + respawn;
-        c.item++;
-        c.pickup = t;
-        const victim = live
-          .slice(0, i)
-          .reverse()
-          .find((a) => !a.finish && a.shield <= t);
-        if (victim && rng.next() < 0.38) {
-          victim.slow = Math.max(victim.slow, t + 1.1);
-          c.reward = '잉크탄 ▸ ' + victim.def.name;
-        } else if (rng.next() < 0.28) {
-          c.shield = t + 3.4;
-          c.slow = 0;
-          c.reward = '보호막';
-        } else {
-          c.boost = Math.max(c.boost, t + 1.45);
-          c.reward = '부스터';
+      const base = Math.floor(before / lap) * lap;
+      const distance = dt * c.v;
+      const fork = base + cut.start,
+        merge = base + cut.end;
+      if (before < fork && before + distance >= fork) {
+        const chance = 0.24 + (0.34 * i) / Math.max(1, live.length - 1);
+        const split = forks[base / lap];
+        const last = split.seen === cars.length - 1;
+        // Keep both paths in play even in a two-kart race.
+        c.shortcut =
+          last && split.taken === 0
+            ? true
+            : last && split.taken === split.seen
+              ? false
+              : forkRng.next() < chance;
+        split.seen++;
+        if (c.shortcut) split.taken++;
+        if (c.shortcut) {
+          c.shortcuts++;
+          announce(c.def.name + '  ·  지름길 진입');
         }
-        announce(c.def.name + '  ·  ' + c.reward + ' 획득');
-        break;
       }
+      if (c.shortcut) {
+        const enter = Math.max(before, fork);
+        const remaining = distance - (enter - before);
+        const toExit = (merge - enter) / cut.ratio;
+        if (remaining >= toExit) {
+          c.d = merge + remaining - toExit;
+          c.shortcut = false;
+        } else c.d = enter + remaining * cut.ratio;
+      } else c.d += distance;
+      c.bound = c.shortcut ? cut.width(c.d % lap, limit) : limit;
+      c.x = clamp(c.x, c.bound);
+      // Sweep the kart through the pickup plane, including fast boosted frames.
+      // Only inspect the row actually crossed, not every box on every step.
+      const zone = zones.findIndex((d) => before < base + d && c.d >= base + d);
+      if (zone >= 0)
+        for (let k = zone * (columns + 1); k < (zone + 1) * (columns + 1); k++) {
+          const item = items[k];
+          if (item.ready > t || Math.abs(item.x - c.x) > 1.7) continue;
+          item.ready = t + respawn;
+          c.item++;
+          c.pickup = t;
+          const victim = live
+            .slice(0, i)
+            .reverse()
+            .find((a) => !a.finish && a.shield <= t);
+          if (victim && rng.next() < 0.38) {
+            victim.slow = Math.max(victim.slow, t + 1.1);
+            c.reward = '잉크탄 ▸ ' + victim.def.name;
+          } else if (rng.next() < 0.28) {
+            c.shield = t + 3.4;
+            c.slow = 0;
+            c.reward = '보호막';
+          } else {
+            c.boost = Math.max(c.boost, t + 1.45);
+            c.reward = '부스터';
+          }
+          announce(c.def.name + '  ·  ' + c.reward + ' 획득');
+          break;
+        }
       if (c.d >= goal) {
         c.finish = t - (c.d - goal) / c.v;
         c.d = goal;
@@ -265,11 +311,15 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         const a = live[i],
           b = live[j];
         if (a.finish || b.finish || Math.abs(a.d - b.d) > 3.2) continue;
+        if (a.shortcut !== b.shortcut) {
+          const s = Math.round(((a.shortcut ? a.d : b.d) % lap) - cut.start);
+          if (cut.away[s] > 1) continue;
+        }
         const gap = a.x - b.x;
         if (Math.abs(gap) >= 2.35) continue;
         const push = Math.sign(gap || 1) * (2.35 - Math.abs(gap)) * 0.5;
-        a.x = clamp(a.x + push, limit);
-        b.x = clamp(b.x - push, limit);
+        a.x = clamp(a.x + push, a.bound);
+        b.x = clamp(b.x - push, b.bound);
         const rear = a.d > b.d ? b : a;
         rear.v = Math.min(rear.v, (a.v + b.v) * 0.5);
       }

@@ -190,6 +190,7 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
           </div>
         )}
         <div className="kg-speed">
+          {focus.shortcut ? '↗ 지름길　' : ''}
           {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
           {focus.slow > race.time ? '감속' : focus.boost > race.time ? 'BOOST' : focus.drift ? 'DRIFT' : ''}
         </div>
@@ -220,13 +221,15 @@ function Circuit({ race, done }: { race: Race; done: (photo: string) => void }) 
             <small>
               {c.finish
                 ? '완주'
-                : c.shield > race.time
-                  ? '실드'
-                  : c.slow > race.time
-                    ? '감속'
-                    : c.boost > race.time
-                      ? '부스트'
-                      : Math.round(Math.max(0, c.d)) + 'm'}
+                : c.shortcut
+                  ? '지름길'
+                  : c.shield > race.time
+                    ? '실드'
+                    : c.slow > race.time
+                      ? '감속'
+                      : c.boost > race.time
+                        ? '부스트'
+                        : Math.round(Math.max(0, c.d)) + 'm'}
             </small>
           </button>
         ))}
@@ -314,7 +317,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                 </button>
               ))}
             </div>
-            <p>출발 순서는 무작위예요. 자동 주행 중 순위표에서 응원할 멤버를 눌러 따라가세요.</p>
+            <p>민트색 지름길은 자동으로 선택해요. 뒤처진 카트일수록 진입 확률이 높아요.</p>
             <button className="kg-start" disabled={ids.length < 2} onClick={start}>
               {ids.length < 2 ? '2명 이상 선택하세요' : ids.length + '명으로 경기 시작　▶'}
             </button>
@@ -356,6 +359,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                 <b>
                   {i + 1}위　{c.def.name}
                 </b>
+                {c.shortcuts > 0 && <small style={{ color: '#76ffdf' }}>지름길 {c.shortcuts}회</small>}
                 <span>{stamp(c.finish)}</span>
               </div>
             ))}

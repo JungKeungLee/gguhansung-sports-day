@@ -18,7 +18,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const sun = new T.DirectionalLight(0xffedde, 2.3);
   sun.position.set(12, 30, -10);
   scene.add(sun, new T.HemisphereLight(0xfffaff, 0x9876ea, 1.6));
-  const { frame } = race.route;
+  const { frame, cut } = race.route;
   const edge = race.limit + 2;
   const box = new T.BoxGeometry();
   const materials = new Map<string, T.Material>();
@@ -88,10 +88,46 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     scene.add(new T.Mesh(geo, paint(color)));
   }
   strip(0, 2 * edge + 1, 0, course.road);
+  // The mint road narrows after the split and widens at the merge.
+  function ribbon(from: number, to: number, color: string, height: number) {
+    const vertices: number[] = [],
+      indices: number[] = [];
+    for (let d = cut.start; d <= cut.end; d++) {
+      const half = cut.width(d, race.limit) + 1.7;
+      for (const factor of [from, to]) vertices.push(...frame(d, factor * half, height, true).p.toArray());
+      const j = 2 * (d - cut.start);
+      if (j) indices.push(j - 2, j, j - 1, j - 1, j, j + 1);
+    }
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute(vertices, 3));
+    g.setIndex(indices);
+    scene.add(new T.Mesh(g, paint(color)));
+  }
+  ribbon(-1, 1, '#126068', 0.055);
+  ribbon(-1, -0.944, '#77fff2', 0.093);
+  ribbon(0.944, 1, '#77fff2', 0.093);
+  for (let d = cut.start + 8; d < cut.end - 7; d += 14) {
+    for (const side of [-1, 1]) {
+      const { p, angle, pitch } = frame(d, side * 0.83, 0.135, true);
+      const key = '#abffcd';
+      if (!parts.has(key)) parts.set(key, []);
+      parts.get(key)!.push(
+        new T.Matrix4()
+          .makeRotationFromEuler(new T.Euler(pitch, angle - side * 0.97, 0, 'YXZ'))
+          .scale(new T.Vector3(0.41, 0.048, 2.27))
+          .setPosition(p),
+      );
+    }
+  }
   for (const sign of [-1, 1]) {
     strip(sign * (edge - 1), 0.14, 0.024, white);
     strip(sign * edge, 0.95, 0.02, dark);
     for (let i = 0; i < lap; i += 3) {
+      if (sign === -1 && i >= cut.start - 3 && i <= cut.end + 3) {
+        const gap = cut.away[i - cut.start] ?? 0;
+        if (gap > edge + 12) block(i, -edge, 0.42, 0.28, 0.84, 4.6, neon);
+        continue;
+      }
       block(i, sign * (edge - 0.52), 0.045, 0.7, 0.08, 3.35, i % 6 ? white : neon);
       block(i, sign * (edge + 0.36), 0.46, 0.4, 0.92, 4.6, '#322944');
       block(i, sign * (edge + 0.36), 1, 0.45, 0.15, 4.6, neon);
@@ -137,11 +173,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     signs.push({ d, banner });
   }
   const centre = Array.from({ length: lap / 4 }, (_, i) => frame(i * 4).p);
+  for (let d = cut.start; d < cut.end; d += 4) centre.push(frame(d, 0, 0, true).p);
   for (let i = 0; i < lap; i += 6) {
     const height = rng.range(10, 40),
       x = rng.range(27, 60);
     const point = frame(i, x).p;
-    if (centre.some((p) => Math.hypot(p.x - point.x, p.z - point.z) < edge + 9)) continue;
+    if (centre.some((p) => (p.x - point.x) ** 2 + (p.z - point.z) ** 2 < (edge + 9) ** 2)) continue;
     if (race.map === 2 && i % 18) continue;
     block(i, x, height / 2 - 9, 10, height, 10, '#201735');
     block(i, x, height - 9, 10.2, 0.55, 10.2, i % 12 ? neon : cyan);
@@ -296,6 +333,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     model.add(shield);
     return { model, c, animate, name, shield, burst, hazard };
   });
+  let onBridge = 0;
   let lastTime = -1,
     anchor = 0,
     offset = 0;
@@ -313,16 +351,21 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     lastTime = race.time;
     const pad = (edge - 8) * 0.8;
     const lead = front ? target.d : anchor;
-    const pos = frame(
+    onBridge += ((target.shortcut ? 1 : 0) - onBridge) * mix;
+    function follow(d: number, x: number, y: number) {
+      const point = frame(d, x, y).p;
+      return onBridge < 0.001 ? point : point.lerp(frame(d, x, y, true).p, onBridge);
+    }
+    const pos = follow(
       lead + (front ? 8 : high ? -18 - pad : -11 - pad),
       front ? target.x + 2 : offset,
       front ? 3.95 : high ? 18 + pad : auto ? 10 + pad : 6.7,
-    ).p;
-    const look = frame(
+    );
+    const look = follow(
       lead + (front ? 0 : high ? 1 : 4),
       front ? target.x : offset * 0.72,
       front ? 1.64 : 1,
-    ).p;
+    );
     const time = race.time,
       phase = race.attack;
     const tremor = phase < warning ? 0 : Math.max(0, 1 - (phase - warning) / 1.3);
@@ -334,8 +377,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       banner.visible = snap || delta < 0 || delta > 26;
     }
     const fov = front ? 48 : high ? 55 : target.boost > time ? 62 : 55;
-    camera.fov += (fov - camera.fov) * mix;
-    camera.updateProjectionMatrix();
+    if (Math.abs(fov - camera.fov) > 0.01) {
+      camera.fov += (fov - camera.fov) * mix;
+      camera.updateProjectionMatrix();
+    }
     floorTex.offset.y = race.map === 2 ? time * 0.045 : 0;
     for (const { item, m, angle, y } of items) {
       m.visible = time >= item.ready;
@@ -361,7 +406,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       const v = (phase - warning - i * 0.48) / 1.67;
       m.visible = v >= 0 && v < 1;
       if (m.visible) {
-        const f = frame(lead + (1 - v) * 9, 0, 0.5);
+        const f = frame(lead + (1 - v) * 9, 0, 0.5, target.shortcut);
         m.position.copy(f.p);
         m.rotation.set(f.pitch - Math.PI / 2, f.angle, 0, 'YXZ');
         m.scale.setScalar(0.2 + v * 17);
@@ -374,7 +419,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         (!c.finish || (snap && c.id === id) || race.time - c.finish < 0.1) &&
         (front ? c.d < lead + 2 : c.d > anchor - (high ? 13 : 6));
       if (!model.visible) continue;
-      const { p, angle, pitch } = frame(c.d, c.x);
+      const { p, angle, pitch } = frame(c.d, c.x, 0, c.shortcut);
       animate(time);
       hazard.visible = c.hit > 0 && time - c.hit < 1.5 && c.slow > time;
       if (hazard.visible) {

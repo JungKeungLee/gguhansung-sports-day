@@ -71,7 +71,19 @@ function sculpt() {
     rz = 0,
     rx = 0,
   ) {
-    add(new T.SphereGeometry(1, 14, 10), c, x, y, z, w, h, l, rz, rx);
+    const size = Math.max(w, h, l);
+    add(
+      new T.SphereGeometry(1, size < 0.2 ? 8 : size < 0.45 ? 11 : 14, size < 0.2 ? 5 : size < 0.45 ? 7 : 10),
+      c,
+      x,
+      y,
+      z,
+      w,
+      h,
+      l,
+      rz,
+      rx,
+    );
   }
   function panel(
     c: string,
@@ -85,7 +97,19 @@ function sculpt() {
     rx = 0,
     ry = 0,
   ) {
-    add(new RoundedBoxGeometry(1, 1, 1, 1, 0.16), c, x, y, z, w, h, l, rz, rx, ry);
+    add(
+      Math.min(w, h, l) < 0.1 ? new T.BoxGeometry() : new RoundedBoxGeometry(1, 1, 1, 1, 0.16),
+      c,
+      x,
+      y,
+      z,
+      w,
+      h,
+      l,
+      rz,
+      rx,
+      ry,
+    );
   }
   function spike(c: string, x: number, y: number, z: number, r: number, h: number, rz = 0) {
     add(new T.ConeGeometry(1, 1, 8), c, x, y, z, r, h, r, rz);
@@ -225,44 +249,56 @@ export function buildKart(c: Race['cars'][number]) {
       Math.PI / 2,
     );
     add(new T.TorusGeometry(0.175, 0.036, 6, 16), a, s * 0.56, 0.49, -1.79, 1, 1, 1);
-    for (const z of [-1.03, 1.07]) {
+    {
       const w = sculpt();
       w.add(new T.CylinderGeometry(0.466, 0.466, 0.433, 18), '#0d1120', 0, 0, 0, 1, 1, 1, Math.PI / 2);
-      w.add(new T.TorusGeometry(0.312, 0.044, 6, 18), a, 0.224 * s, 0, 0, 1, 1, 1, 0, 0, Math.PI / 2);
+      w.add(new T.TorusGeometry(0.312, 0.044, 4, 16), a, 0.224 * s, 0, 0, 1, 1, 1, 0, 0, Math.PI / 2);
       for (let i = 0; i < 3; i++)
         w.panel('#ced3eb', s * 0.237, 0, 0, 0.064, 0.576, 0.075, 0, (Math.PI * i) / 3);
       w.orb(color, s * 0.266, 0, 0, 0.067, 0.106, 0.106);
-      const wheel = w.bake();
-      wheel.position.set(s * 1.008, 0.481, z);
-      wheels.push(wheel);
-      model.add(wheel);
+      const back = w.bake();
+      for (const z of [-1.03, 1.07]) {
+        const wheel = z < 0 ? back : back.clone();
+        wheel.position.set(s * 1.008, 0.481, z);
+        wheels.push(wheel);
+        model.add(wheel);
+      }
     }
   }
   const driver = head(c.id);
   driver.position.set(0, 2.18, -0.176);
   model.add(bake(), driver);
-  const jets = [-1, 1].map((side) => {
-    const nozzle = new T.Group();
+  // Share one exhaust mesh and scale along its local Z axis.
+  const exhaust = sculpt();
+  for (const side of [-1, 1])
     for (const core of [true, false]) {
-      const flame = new T.Mesh(
+      exhaust.add(
         new T.ConeGeometry(core ? 0.12 : 0.174, 1, 10),
-        new T.MeshBasicMaterial({
-          color: core ? '#efffff' : '#1ccaff',
-          transparent: true,
-          opacity: core ? 0.94 : 0.6,
-          depthWrite: false,
-          blending: T.AdditiveBlending,
-        }),
+        core ? '#d6f6ff' : '#1599da',
+        side * 0.56,
+        0,
+        core ? -0.29 : -0.5,
+        1,
+        core ? 0.58 : 1,
+        1,
+        0,
+        -Math.PI / 2,
       );
-      flame.rotation.x = -Math.PI / 2;
-      flame.position.z = core ? -0.29 : -0.5;
-      flame.scale.y = core ? 0.58 : 1;
-      nozzle.add(flame);
     }
-    nozzle.position.set(side * 0.56, 0.49, -1.803);
-    model.add(nozzle);
-    return nozzle;
-  });
+  const jet = exhaust.bake();
+  jet.material.dispose();
+  const trail = new T.Mesh(
+    jet.geometry,
+    new T.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.73,
+      depthWrite: false,
+      blending: T.AdditiveBlending,
+    }),
+  );
+  trail.position.set(0, 0.49, -1.803);
+  model.add(trail);
   const sparkGeo = new T.BufferGeometry();
   const sparks = new T.Points(
     sparkGeo,
@@ -282,9 +318,9 @@ export function buildKart(c: Race['cars'][number]) {
       wheel.rotation.x = c.d / 0.466;
       if (wheel.position.z > 0) wheel.rotation.y = c.steer * 0.035 + c.drift * 0.17;
     }
-    for (const jet of jets) {
-      jet.visible = c.v > 1;
-      jet.scale.set(1, 1, (boost ? 3.9 : hit ? 0.13 : 0.39) * (1 + 0.17 * Math.sin(53 * time + c.id)));
+    {
+      trail.visible = c.v > 1;
+      trail.scale.set(1, 1, (boost ? 3.9 : hit ? 0.13 : 0.39) * (1 + 0.17 * Math.sin(53 * time + c.id)));
     }
     sparks.visible = !!c.drift || boost || hit;
     if (sparks.visible) {

@@ -103,3 +103,40 @@ it.each([0, 1, 2, 3])('최대 도로 폭의 코너에서도 안쪽 경계가 역
   }
   expect(min).toBeGreaterThan(0.05);
 });
+
+it.each([0, 1, 2, 3])('지름길 %i · 양쪽 진입, 매끄러운 합류, 랩별 횟수와 완주', (map) => {
+  for (const n of [2, 6, 11]) {
+    const race = createRace(
+      Array.from({ length: n }, (_, i) => i),
+      map,
+      2,
+      711,
+    );
+    const { cut, frame } = race.route;
+    expect(cut.length).toBeLessThan(cut.span);
+    for (const d of [cut.start, cut.end]) {
+      const a = frame(d - 0.001, 2, 0, true),
+        b = frame(d + 0.001, 2, 0, true);
+      expect(a.p.distanceTo(b.p)).toBeLessThan(0.01);
+    }
+    const passes = [new Set<number>(), new Set<number>()];
+    const prev = race.cars.map((c) => c.d);
+    for (let i = 0; i < 7200 && race.cars.some((c) => !c.finish); i++) {
+      race.step();
+      race.cars.forEach((c, j) => {
+        if (c.d < prev[j] || c.d - prev[j] > 1.5 || Math.abs(c.x) > c.bound + 0.001) throw Error('경로 이탈');
+        prev[j] = c.d;
+        if (c.shortcut) passes[Math.floor(c.d / lap)].add(c.id);
+      });
+    }
+    for (const set of passes) {
+      expect(set.size).toBeGreaterThan(0);
+      expect(set.size).toBeLessThan(n);
+    }
+    for (const c of race.cars) {
+      expect(c.finish).toBeGreaterThan(0);
+      expect(c.shortcut).toBe(false);
+      expect(c.shortcuts).toBe(passes.filter((s) => s.has(c.id)).length);
+    }
+  }
+});
