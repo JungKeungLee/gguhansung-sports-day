@@ -44,7 +44,26 @@ export const courses = [
     road: '#303846',
     hazard: '전력 차단',
   },
+  {
+    name: '꾸한성 급행 철로',
+    theme: '8자 고가 철교',
+    neon: '#ffd23f',
+    sky: '#2d2350',
+    road: '#3a3346',
+    hazard: '급행 열차 돌풍',
+  },
+  {
+    name: '흙빛 병사 고분',
+    theme: '지하 계단 고분',
+    neon: '#ff8a3d',
+    sky: '#3a1f14',
+    road: '#5a3f2c',
+    hazard: '돌기둥 붕괴',
+  },
 ];
+// 급행 철로: 가운데 레일 위에서 가속 · 고분: 모래 늪 가장자리에서 감속
+export const railBoost = [1730, 1830],
+  quicksand = [1800, 1900];
 export const powers = [
   '탄산 로켓',
   '달빛 실드',
@@ -202,7 +221,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         if (!trick) {
           if (map === 4) c.boost = 0;
           if (map === 2) c.charge = 0;
-          if (map === 1 || map === 3) c.steer = -Math.sign(c.x || 1) * 17;
+          if (map === 1 || map === 3 || map === 5) c.steer = -Math.sign(c.x || 1) * 17;
+          if (map === 5) c.boost = 0;
+          if (map === 6) {
+            c.charge = 0;
+            c.boost = 0;
+            c.slow = Math.max(c.slow, t + 0.4);
+          }
         }
         if (trick === 3) {
           c.boost = 0;
@@ -307,7 +332,16 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (draft && ahead.d - c.d < 5) c.target = ahead.x > 0 ? ahead.x - 3 : ahead.x + 3;
       const section = c.d % lap;
       const ice = map === 3 && section >= 150 && section < 360 && c.grip <= t;
-      const belt = map === 4 && section >= 210 && section < 336 && Math.abs(c.x) < 3;
+      const belt =
+        Math.abs(c.x) < 3 &&
+        ((map === 4 && section >= 210 && section < 336) ||
+          (map === 5 && section >= railBoost[0] && section < railBoost[1]));
+      const sand =
+        map === 6 &&
+        section >= quicksand[0] &&
+        section < quicksand[1] &&
+        Math.abs(c.x) > limit * 0.5 &&
+        c.grip <= t;
       c.steer += (clamp((c.target - c.x) * 2, 5) - c.steer) * (ice ? 0.032 : 0.12);
       if (c.hit >= attack && c.hit > 0 && t - c.hit < 0.9 && c.shield <= t) {
         if (trick === 1) c.steer = -c.x * 4;
@@ -318,7 +352,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       const speed =
         ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 7)) *
         (c.boost > t ? 1.4 : 1) *
-        (c.slow > t ? 0.55 : 1);
+        (c.slow > t ? 0.55 : 1) *
+        (sand ? 0.8 : 1);
       c.v += (speed - c.v) * dt * 3;
       const before = c.d;
       const base = Math.floor(before / lap) * lap;

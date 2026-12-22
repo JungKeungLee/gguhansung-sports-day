@@ -2,7 +2,63 @@ import { CubicBezierCurve3, CatmullRomCurve3, Vector3 } from 'three';
 
 export const lap = 1200;
 // Sample the same arc-length centre line for tyre physics and road geometry.
-const routes = [
+const ROUTE5 = [
+  [0, 0, 0],
+  [180, 0, 0],
+  [290, 50, 2],
+  [300, 160, 8],
+  [210, 230, 20],
+  [90, 250, 32],
+  [-40, 260, 32],
+  [-170, 300, 20],
+  [-250, 390, 8],
+  [-200, 490, 6],
+  [-130, 470, 4],
+  [-80, 530, 2],
+  [0, 500, 0],
+  [40, 450, 0],
+  [90, 370, 0],
+  [90, 250, 0],
+  [80, 130, 0],
+  [-60, 110, 0],
+  [-120, 40, 0],
+  [-90, -10, 0],
+];
+const ROUTE6 = [
+  [0, 0, 0],
+  [90, 0, 0],
+  [170, 0, 0],
+  [250, 0, 0],
+  [281, 9, -1.8],
+  [290, 32, -3.5],
+  [281, 55, -5.2],
+  [250, 64, -7],
+  [170, 54, -7],
+  [90, 74, -7],
+  [-30, 64, -7],
+  [-61, 73, -8.8],
+  [-70, 96, -10.5],
+  [-61, 119, -12.2],
+  [-30, 128, -14],
+  [90, 138, -14],
+  [170, 118, -14],
+  [250, 128, -14],
+  [281, 137, -15.8],
+  [290, 160, -17.5],
+  [281, 183, -19.2],
+  [250, 192, -21],
+  [170, 182, -21],
+  [90, 202, -21],
+  [-30, 192, -21],
+  [-100, 200, -18],
+  [-160, 160, -14],
+  [-185, 96, -9],
+  [-165, 30, -4],
+  [-110, -8, -1],
+  [-50, -6, 0],
+];
+// [x, z] 또는 [x, z, 높이(m)] — 높이를 지정한 코스는 고가·교차로를 직접 설계한다.
+const routes: number[][][] = [
   [
     [0, 0],
     [100, 0],
@@ -80,6 +136,10 @@ const routes = [
     [-265, 64],
     [-202, 0],
   ],
+  // 꾸한성 급행 철로: 8자 고가 교차, 철교와 역 터널
+  ROUTE5,
+  // 흙빛 병사 고분: 연속 헤어핀, 내리막 갱도와 붕괴 구간
+  ROUTE6,
 ];
 interface Layout {
   lap: number;
@@ -180,18 +240,66 @@ export const layouts: Layout[] = [
     jump: 1998,
     traps: [186, 795, 1101, 1674, 1968],
   },
+  {
+    lap: 2400,
+    width: -1,
+    rise: 0,
+    forks: [
+      [1190, 250],
+      [2110, 190],
+    ],
+    zones: [120, 600, 1120, 1640, 2040],
+    danger: [
+      [540, 680],
+      [780, 980],
+      [1560, 1620],
+    ],
+    tunnel: [
+      [1470, 1550],
+      [1990, 2080],
+    ],
+    jump: 1010,
+    traps: [230, 720, 1180, 1700, 1960, 2350],
+  },
+  {
+    lap: 2250,
+    width: -2,
+    rise: 0,
+    forks: [
+      [320, 150],
+      [770, 140],
+      [1240, 140],
+    ],
+    zones: [100, 560, 1000, 1450, 1850],
+    danger: [
+      [170, 250],
+      [600, 700],
+      [1040, 1130],
+      [1460, 1560],
+      [1700, 1790],
+    ],
+    tunnel: [
+      [1580, 1690],
+      [2020, 2110],
+    ],
+    jump: 1930,
+    traps: [150, 640, 960, 1100, 1520, 1740, 2160],
+  },
 ];
 export function track(map: number) {
   const route = routes[map];
   const layout = layouts[map],
     { lap } = layout;
+  const lift = route[0].length > 2;
   const raw = new CatmullRomCurve3(
-    route.map(([x, z], i) => new Vector3(x, Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z)),
+    route.map(([x, z, y], i) =>
+      new Vector3(x, lift ? y : Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z),
+    ),
     true,
   );
   // Round off hairpins before offsetting by the widest road's half-width.
   const knots = raw.getSpacedPoints(240).slice(0, 240);
-  const radius = [14, 12, 11, 9, 7][map];
+  const radius = [14, 12, 11, 9, 7, 3, 3][map];
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();
@@ -204,7 +312,11 @@ export function track(map: number) {
   spline.arcLengthDivisions = 2400;
   spline.updateArcLengths();
   const scale = lap / spline.getLength();
-  const line = Array.from({ length: lap }, (_, i) => spline.getPointAt(i / lap).multiplyScalar(scale));
+  const line = Array.from({ length: lap }, (_, i) => {
+    const p = spline.getPointAt(i / lap).multiplyScalar(scale);
+    if (lift) p.y /= scale; // 설계한 높이(교차로 간격)를 그대로 유지
+    return p;
+  });
   const index = (i: number) => ((i % lap) + lap) % lap;
   for (const [start, span] of layout.forks) {
     const end = start + span;

@@ -1,6 +1,6 @@
 import { gridSlot, subject } from '../src/kart/broadcast';
 import { expect, it } from 'vitest';
-import { courses, createRace, lap, inTunnel } from '../src/kart/race';
+import { courses, createRace, lap, inTunnel, quicksand, railBoost } from '../src/kart/race';
 import { CHARACTERS } from '../src/game/characters';
 
 function run(n: number, map: number, laps: number, seed: number) {
@@ -180,7 +180,7 @@ it('cycles the camera and respects manual follow and the final straight', () => 
   expect(subject(cars, lap, 7, -1).car).toBe(cars[0]);
 });
 
-it.each([1, 2, 3, 4])('피격 추락, 실드 방어와 12m 후방 복귀 · %i', (map) => {
+it.each([1, 2, 3, 4, 5, 6])('피격 추락, 실드 방어와 12m 후방 복귀 · %i', (map) => {
   const r = createRace([0, 1, 2], map, 1, 33);
   while (r.attack < 0.93) r.step();
   const [a, b, c] = r.cars;
@@ -206,7 +206,7 @@ it.each([1, 2, 3, 4])('피격 추락, 실드 방어와 12m 후방 복귀 · %i',
   expect(a.v).toBeGreaterThan(0);
 });
 
-it.each([1, 2, 3, 4])('터널 구간을 벗어나면 가속이 남지 않음 · %i', (map) => {
+it.each([1, 2, 3, 4, 5, 6])('터널 구간을 벗어나면 가속이 남지 않음 · %i', (map) => {
   const r = createRace([0, 1], map, 2, 71),
     c = r.cars[0];
   for (const [start, end] of r.route.layout.tunnel) {
@@ -238,4 +238,38 @@ it.each([0, 1, 2, 3])('꾸로의 추가 방해 발동과 실드 방어 · %i', (
   expect(a.hit).toBeGreaterThan(20);
   expect(b.hit).toBe(-10);
   if (seed === 2) expect(a.boost).toBe(0);
+});
+
+it('급행 철로 8자 교차로는 위아래 도로 간격을 충분히 둔다', () => {
+  const {
+    frame,
+    layout: { lap },
+  } = createRace([0, 1], 5, 1, 1).route;
+  const points = Array.from({ length: lap / 2 }, (_, i) => frame(i * 2).p);
+  let crossings = 0;
+  points.forEach((a, i) =>
+    points.forEach((b, j) => {
+      const apart = Math.min(Math.abs(i - j), points.length - Math.abs(i - j));
+      if (j <= i || apart < 40 || Math.hypot(a.x - b.x, a.z - b.z) > 24) return;
+      crossings++;
+      expect(Math.abs(a.y - b.y)).toBeGreaterThan(26);
+    }),
+  );
+  expect(crossings).toBeGreaterThan(0);
+});
+
+it('레일 가속과 모래 늪은 해당 구간에서만 속도에 영향을 준다', () => {
+  function cruise(map: number, d: number, x: number) {
+    const r = createRace([0, 1], map, 1, 3);
+    const [c, other] = r.cars;
+    other.d = 0;
+    for (let i = 0; i < 90; i++) {
+      Object.assign(c, { d, x, target: x, steer: 0, next: 99, cast: 99, pace: 1, boost: 0, slow: 0, shortcut: false });
+      r.step();
+    }
+    return c.v;
+  }
+  expect(cruise(5, railBoost[0] + 20, 0)).toBeGreaterThan(cruise(5, railBoost[0] - 40, 0) + 4);
+  expect(cruise(6, quicksand[0] + 20, 7)).toBeLessThan(cruise(6, quicksand[0] + 20, 0) - 3);
+  expect(cruise(6, quicksand[0] - 40, 7)).toBeCloseTo(cruise(6, quicksand[0] - 40, 0), 0);
 });
