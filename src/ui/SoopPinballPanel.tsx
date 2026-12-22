@@ -6,8 +6,9 @@ import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopB
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
 
-export function SoopPinballPanel({ saveFailed, entries, setEntries, manualBalls, slot }: {
+export function SoopPinballPanel({ saveFailed, readOnly = false, entries, setEntries, manualBalls, slot }: {
   saveFailed: boolean;
+  readOnly?: boolean;
   slot: HTMLElement | null;
   entries: SoopEntries;
   setEntries: Dispatch<SetStateAction<SoopEntries>>;
@@ -167,7 +168,7 @@ export function SoopPinballPanel({ saveFailed, entries, setEntries, manualBalls,
 
           <button type="button" className="btn small ghost" onClick={reset}>목록 초기화</button>
         </div>
-        <p role="status">{saveFailed ? '브라우저 저장 실패 · 명단을 따로 복사하세요.' : connectionError || '이 브라우저에 자동 저장 · 재접속 후 같은 방송에서 수집을 시작하세요.'}</p>
+        <p role="status">{saveFailed ? '브라우저 저장 실패 · 명단을 따로 복사하세요.' : readOnly ? '다른 탭에서 명단이 변경됐어요 · 새로고침 후 이어서 진행하세요.' : connectionError || '이 브라우저에 자동 저장 · 재접속 후 같은 방송에서 수집을 시작하세요.'}</p>
         {pending > 0 && <p role="status">공 이름 입력 대기 {pending}건 · 수집을 종료하면 대기 중인 건은 취소돼요.</p>}
 
         <div className="pb-soop-summary">

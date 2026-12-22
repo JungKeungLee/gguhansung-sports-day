@@ -11,7 +11,7 @@ import { SoundPanel } from './SoundPanel';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
 import { parseLines, type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
 import { captureSources, removeBall, adjustCollected, type Sources } from '../pinball/reroll';
-import { ROSTER_SLOTS, clearRosterBackups, emptySoopEntries, findRosterBackup, rosterHasData, saveRoster, type Roster, type RosterBackup, type SoopEntries } from '../pinball/soopEntries';
+import { ROSTER_DRAFT, ROSTER_MAIN, clearRosterBackups, emptySoopEntries, findRosterBackup, rosterHasData, rosterStamp, sameStamp, saveRoster, type Roster, type RosterBackup, type SoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
 
@@ -66,8 +66,19 @@ export function App() {
   const [soundOpen, setSoundOpen] = useState(false);
   // 재접속 시 자동 복구하지 않음: 빈 상태로 시작하고, 저장된 이전 데이터는 '이전 데이터 복구하기'로만 적용
   const [backup, setBackup] = useState<RosterBackup | null>(findRosterBackup);
-  // 이번 접속의 자동 저장 칸: 이전 백업이 있는 칸이 아닌 다른 칸 → 복구/새로 시작 전에도 백업이 덮어써지지 않음
-  const [saveKey] = useState(() => ROSTER_SLOTS[backup ? 1 - backup.slot : 0]);
+  // 자동 저장 칸: 백업이 있고 아직 복구·새로 시작을 고르지 않았으면 임시 칸 → 백업은 그대로 보존
+  const [saveKey, setSaveKey] = useState(() => (backup ? ROSTER_DRAFT : ROSTER_MAIN));
+  // 여러 탭: 백업 칸은 마지막으로 확인한 버전일 때만 기록. 다른 탭이 그 사이 저장했으면 이 탭은 저장 중단(새로고침 안내)
+  const [tabId] = useState(() => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`);
+  const seenMain = useRef(rosterStamp(ROSTER_MAIN));
+  const [readOnly, setReadOnly] = useState(false);
+  const blocked = useRef(false);
+  const writeMain = (roster: Roster): boolean => {
+    if (blocked.current || !sameStamp(rosterStamp(ROSTER_MAIN), seenMain.current)) { blocked.current = true; setReadOnly(true); return false; }
+    saveRoster(roster, ROSTER_MAIN, tabId);
+    seenMain.current = rosterStamp(ROSTER_MAIN);
+    return true;
+  };
   const [initial] = useState<Roster>(() => ({ entries: emptySoopEntries, text: '', picks: {} }));
   const [pbText, setPbText] = useState(initial.text);
   const [soopEntries, setSoopEntries] = useState(initial.entries);
@@ -87,11 +98,13 @@ export function App() {
     const last = previous.current;
     if (pbText === last.text && pbPicks === last.picks && soopEntries === last.entries) return;
     previous.current = { entries: soopEntries, text: pbText, picks: pbPicks };
+    if (blocked.current) return; // 다른 탭에서 변경됨 → 이 탭은 저장하지 않음
     try {
-      saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks }, saveKey);
+      const now = { entries: soopEntries, text: pbText, picks: pbPicks };
+      if (saveKey === ROSTER_MAIN) writeMain(now); else saveRoster(now, saveKey, tabId);
       setSaveFailed(false);
     } catch { setSaveFailed(true); }
-  }, [pbText, pbPicks, soopEntries, saveKey]);
+  }, [pbText, pbPicks, soopEntries, saveKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // 이전 데이터 복구: 참가자·수정/추가 명단·공 개수·대기 후원만 적용 (SOOP 연결·타이머는 건드리지 않음)
   const restoreBackup = () => {
     if (!backup) return;
@@ -101,12 +114,24 @@ export function App() {
     setPbText(backup.roster.text);
     setPbPicks(backup.roster.picks);
     setBackup(null);
+    // 복구 후부터는 백업 칸에 저장 → 다시 종료·재접속하면 최신 데이터가 복구 대상
+    try { if (writeMain(backup.roster)) clearRosterBackups([ROSTER_DRAFT]); } catch { setSaveFailed(true); }
+    previous.current = backup.roster;
+    setSaveKey(ROSTER_MAIN);
   };
   // 새로 시작하기: 이전 백업 삭제 여부 확인 (취소하면 백업·복구 버튼 유지)
   const startFresh = () => {
+    if (blocked.current || !sameStamp(rosterStamp(ROSTER_MAIN), seenMain.current)) {
+      blocked.current = true; setReadOnly(true);
+      window.alert('다른 탭에서 명단이 변경돼 이 탭에서는 이전 데이터를 삭제할 수 없어요. 새로고침 후 다시 확인하세요.');
+      return;
+    }
     if (!window.confirm('저장된 이전 데이터를 삭제하고 새로 시작할까요?\n삭제한 데이터는 복구할 수 없어요.')) return;
     clearRosterBackups();
-    try { saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks }, saveKey); } catch { setSaveFailed(true); }
+    seenMain.current = null;
+    const now = { entries: soopEntries, text: pbText, picks: pbPicks };
+    if (rosterHasData(now)) try { writeMain(now); } catch { setSaveFailed(true); }
+    setSaveKey(ROSTER_MAIN);
     setBackup(null);
   };
   const backupInfo = useMemo(() => {
@@ -175,7 +200,7 @@ export function App() {
   return (
     <>
       <Suspense fallback={null}>
-        {showSoopPanel && <SoopPanel saveFailed={saveFailed} entries={soopEntries} setEntries={setSoopEntries} manualBalls={reserved} slot={soopSlot} />}
+        {showSoopPanel && <SoopPanel saveFailed={saveFailed} readOnly={readOnly} entries={soopEntries} setEntries={setSoopEntries} manualBalls={reserved} slot={soopSlot} />}
       </Suspense>
       {screen.kind === 'draw' ? (
         <Suspense fallback={loading}>
@@ -191,7 +216,7 @@ export function App() {
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
-          <PinballSetup saveFailed={saveFailed} backup={backupInfo} onRestore={restoreBackup} onFreshStart={startFresh} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
+          <PinballSetup saveFailed={saveFailed} readOnly={readOnly} backup={backupInfo} onRestore={restoreBackup} onFreshStart={startFresh} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
             onStart={(balls) => {
               setPbUndo(null);
               setScreen({ kind: 'pinball', balls, sources:captureSources(balls, pbPicks, soopEntries, pbText),

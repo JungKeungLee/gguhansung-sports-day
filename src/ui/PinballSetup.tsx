@@ -23,8 +23,8 @@ const mapIcons: Record<MapId, string> = {
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
 export interface BackupInfo { savedAt: number | null; people: number; balls: number; pending: number }
 
-export function PinballSetup({ saveFailed, backup, onRestore, onFreshStart, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
-  saveFailed: boolean; backup: BackupInfo | null; onRestore: () => void; onFreshStart: () => void; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
+export function PinballSetup({ saveFailed, readOnly, backup, onRestore, onFreshStart, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
+  saveFailed: boolean; readOnly: boolean; backup: BackupInfo | null; onRestore: () => void; onFreshStart: () => void; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
@@ -123,6 +123,7 @@ export function PinballSetup({ saveFailed, backup, onRestore, onFreshStart, soop
           <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
             placeholder={'예) 야뿌, 난워니*3, 꾸티뉴'} />
           <p className="pb-example">{saveFailed ? <b role="alert">저장 실패 · 닫기 전에 명단을 복사하세요.</b>
+            : readOnly ? <b role="alert">다른 탭에서 명단이 변경됐어요 · 새로고침 후 이어서 진행하세요.</b>
             : visibleText !== text ? '자동 저장 · 수집 행 편집 시 전체 수동 전환' : '이 브라우저에 명단 자동 저장'}</p>
           <div className="pb-skins">
             <div className="pb-label">구독 퍼스나콘 <small>{skin.length?skin.length+'개 선택':'전체 '+badges.length+'종'}</small></div>
