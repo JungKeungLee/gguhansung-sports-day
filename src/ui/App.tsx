@@ -1,17 +1,17 @@
 import type { Entry } from './roster';
 import type { FinishPhoto } from '../game/finish';
 import { isGuest } from '../game/guests';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useMemo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
 import type { Race } from '../game/sim/race';
 import { type BgmName, initAudio, installAudioUnlock, playBgm } from './sound';
 import { HomeScreen } from './HomeScreen';
 import { SoundPanel } from './SoundPanel';
-import type { MemberPick } from '../pinball/memberEntries';
-import { type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
+import { memberLines, type MemberPick } from '../pinball/memberEntries';
+import { parseLines, type BallRecord, type BallSpec, type WinMode } from '../pinball/entries';
 import { captureSources, removeBall, adjustCollected, type Sources } from '../pinball/reroll';
-import { restoreSoopEntries } from '../pinball/soopEntries';
+import { restoreRoster, saveRoster, type SoopEntries } from '../pinball/soopEntries';
 import type { MapId } from '../pinball/maps';
 import type { StadiumTheme } from '../game/images';
 
@@ -35,8 +35,8 @@ type Screen =
   | { kind: 'ladder' }
   | { kind: 'draw'; mode: DrawMode }
   | { kind: 'pbSetup' }
-  | { kind: 'pinball'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; key: number; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
-  | { kind: 'pbResult'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: ReturnType<typeof restoreSoopEntries>['participants'] }
+  | { kind: 'pinball'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; key: number; collectedAtStart: SoopEntries['participants'] }
+  | { kind: 'pbResult'; balls: BallSpec[]; sources: Sources; mode: WinMode; mapId: MapId; records: BallRecord[]; collectedAtStart: SoopEntries['participants'] }
   | { kind: 'survivalSelect' }
   | { kind: 'survival'; seed: number }
   | { kind: 'select' }
@@ -64,8 +64,10 @@ export function App() {
   const scale = useStageScale();
   const [screen, setScreen] = useState<Screen>({ kind: 'home' });
   const [soundOpen, setSoundOpen] = useState(false);
-  const [pbText, setPbText] = useState(''); // 자유 입력 기본값은 빈 칸 (예시는 placeholder로 안내)
-  const [soopEntries, setSoopEntries] = useState(restoreSoopEntries);
+  const [initial] = useState(restoreRoster);
+  const [pbText, setPbText] = useState(initial.text);
+  const [soopEntries, setSoopEntries] = useState(initial.entries);
+  const [saveFailed, setSaveFailed] = useState(false);
   const [soopSlot, setSoopSlot] = useState<HTMLDivElement | null>(null);
   const [manualCount, setManualCount] = useState(0);
   const [showSoopPanel, setShowSoopPanel] = useState(false);
@@ -75,7 +77,17 @@ export function App() {
   }, []);
   const [pbUndo, setPbUndo] = useState<(() => void) | null>(null);
   const [pbMode, setPbMode] = useState<WinMode>('first');
-  const [pbPicks, setPbPicks] = useState<MemberPick>({});
+  const [pbPicks, setPbPicks] = useState<MemberPick>(initial.picks);
+  const previous = useRef(initial);
+  useLayoutEffect(() => {
+    const last = previous.current;
+    if (pbText === last.text && pbPicks === last.picks && soopEntries === last.entries) return;
+    previous.current = { entries: soopEntries, text: pbText, picks: pbPicks };
+    try {
+      saveRoster({ entries: soopEntries, text: pbText, picks: pbPicks });
+      setSaveFailed(false);
+    } catch { setSaveFailed(true); }
+  }, [pbText, pbPicks, soopEntries]);
   const [pbMap, setPbMap] = useState<MapId>('basic'); // 기본: 기본 핀볼
   useEffect(installAudioUnlock, []);
   // 화면별 BGM: 메인·선택=main(유지), 경기=race, 시상식=victory
@@ -119,12 +131,18 @@ export function App() {
       collectedAtStart:screen.collectedAtStart === soopEntries.participants ? updated.participants : screen.collectedAtStart});
   }
 
+  // The setup component unmounts during a race, but collection keeps running.
+  const reserved = useMemo(() => {
+    if (screen.kind !== 'pinball' && screen.kind !== 'pbResult') return manualCount;
+    return [...memberLines(pbPicks).lines, ...parseLines(pbText).lines]
+      .reduce((sum, row) => sum + row.count, 0);
+  }, [screen.kind, manualCount, pbPicks, pbText]);
   const soopInput = { soopEntries, setSoopEntries, onSoopSlot: connectSoopSlot, onManualCount: setManualCount };
   const loading = <div className="draw-loading" role="status">화면 준비 중…</div>;
   return (
     <>
       <Suspense fallback={null}>
-        {showSoopPanel && <SoopPanel entries={soopEntries} setEntries={setSoopEntries} manualBalls={manualCount} slot={soopSlot} />}
+        {showSoopPanel && <SoopPanel saveFailed={saveFailed} entries={soopEntries} setEntries={setSoopEntries} manualBalls={reserved} slot={soopSlot} />}
       </Suspense>
       {screen.kind === 'draw' ? (
         <Suspense fallback={loading}>
@@ -140,7 +158,7 @@ export function App() {
         <Suspense fallback={<div className="draw-loading" role="status">화면 준비 중…</div>}>
         {screen.kind === 'ladder' && <LadderScreen onHome={() => setScreen({ kind: 'home' })} />}
         {screen.kind === 'pbSetup' && (
-          <PinballSetup {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
+          <PinballSetup saveFailed={saveFailed} {...soopInput} text={pbText} onText={setPbText} picks={pbPicks} onPicks={setPbPicks} mapId={pbMap} onMap={setPbMap} mode={pbMode} onMode={setPbMode} onHome={() => setScreen({ kind: 'home' })}
             onStart={(balls) => {
               setPbUndo(null);
               setScreen({ kind: 'pinball', balls, sources:captureSources(balls, pbPicks, soopEntries, pbText),

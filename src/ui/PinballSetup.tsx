@@ -21,8 +21,8 @@ const mapIcons: Record<MapId, string> = {
 };
 
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
-export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
-  text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
+export function PinballSetup({ saveFailed, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
+  saveFailed: boolean; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
@@ -100,11 +100,12 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
         </section>
 
         <section className="pb-input">
-          <label htmlFor="pb-names" className="pb-label">자유 참가자</label>
-          <p>쉼표나 줄바꿈으로 닉네임을 구분해 주세요.</p>
+          <label htmlFor="pb-names" className="pb-label">참가자 메모장</label>
+          <p>쉼표 또는 줄바꿈으로 구분 · 난워니*3 = 공 3개</p>
           <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
             placeholder={'예) 야뿌, 난워니*3, 꾸티뉴'} />
-          <p className="pb-example"><b>난워니*3</b> 이렇게 쓰면 공 3개로 참가해요.</p>
+          <p className="pb-example">{saveFailed ? <b role="alert">저장 실패 · 닫기 전에 명단을 복사하세요.</b>
+            : visibleText !== text ? '자동 저장 · 수집 행 편집 시 전체 수동 전환' : '이 브라우저에 명단 자동 저장'}</p>
           <div className="pb-skins">
             <div className="pb-label">구독 퍼스나콘 <small>{skin.length?skin.length+'개 선택':'전체 '+badges.length+'종'}</small></div>
             <div className="pb-choices">
@@ -121,7 +122,6 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
                 </button>;
               })}
             </div>
-            <p>{skin.length?'선택한 그림만 골고루 섞어요.':'멤버를 눌러 구독 기간별 그림을 골라보세요.'}</p>
           </div>
           {parsed.errors.length > 0 && (
             <ul className="pb-errors">{parsed.errors.map((e) => <li key={e}>⚠️ {e}</li>)}</ul>

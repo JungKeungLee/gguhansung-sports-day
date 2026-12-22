@@ -1,3 +1,4 @@
+import type { MemberPick } from './memberEntries';
 import { MAX_BALLS, MAX_NAME_LEN } from './entries';
 
 export interface SoopRules {
@@ -23,6 +24,7 @@ export type SoopEvent = { userId: string; channelId: string } &
   ({ type: 'donation'; count: number } | { type: 'chat'; message: string });
 
 export interface SoopEntries {
+  rules?: SoopRules;
   participants: Record<string, SoopParticipant>;
   donors: Record<string, SoopDonor>;
   overflow: boolean;
@@ -49,7 +51,7 @@ function collectDonation(state: SoopEntries, donorId: string, count: number, rul
   const available = MAX_BALLS - before.pendingBalls;
   const pendingBalls = before.pendingBalls + Math.min(available, gained);
   return {
-    ...state,
+    ...state, rules,
     donors: { ...state.donors, [donorId]: { pendingBalls, remainder } },
     overflow: state.overflow || gained > available,
   };
@@ -80,7 +82,7 @@ export function collectSoopEvent(state: SoopEntries, event: SoopEvent, rules: So
     ? { ...state.participants, [id]: { id, userId, name: before?.name ?? name, count: (before?.count ?? 0) + gained } }
     : state.participants;
   return {
-    participants,
+    ...state, participants,
     donors: { ...state.donors, [donorId]: { ...donor, pendingBalls: 0 } },
     overflow: state.overflow || donor.pendingBalls > available,
   };
@@ -115,28 +117,57 @@ export function editSoopParticipant(state: SoopEntries, id: string, change: Part
 // Older lists included rows that were not paired with a donation and a name.
 const STORAGE_KEY = 'pinball-soop-entries-v3';
 
-export function restoreSoopEntries(): SoopEntries {
+interface Roster { entries: SoopEntries; text: string; picks: MemberPick }
+
+export function restoreRoster(): Roster {
+  const fallback = { entries: emptySoopEntries, text: '', picks: {} };
   try {
-    const rows: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
-    if (!Array.isArray(rows)) return emptySoopEntries;
+    const data = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    const legacy = Array.isArray(data);
+    const rows = legacy ? data : data.rows;
+    if (!Array.isArray(rows)) return fallback;
     const participants: SoopEntries['participants'] = {};
     let total = 0;
     for (const row of rows) {
       if (!row || typeof row.id !== 'string' || !row.id.startsWith('[') || participants[row.id] ||
           typeof row.userId !== 'string' || !row.userId || typeof row.name !== 'string' ||
-          !isValidSoopName(row.name) ||
+          (legacy ? !isValidSoopName(row.name) : row.name.length > MAX_NAME_LEN) ||
           !Number.isInteger(row.count) || row.count < 1 || total + row.count > MAX_BALLS) continue;
       participants[row.id] = { id: row.id, userId: row.userId, name: row.name, count: row.count };
       total += row.count;
     }
-    return { ...emptySoopEntries, participants };
+    const entries: SoopEntries = { participants, donors: {}, overflow: data.overflow === true };
+    const rules = data.rules;
+    if (Number.isSafeInteger(rules?.balloonsPerBall) && rules.balloonsPerBall > 0 &&
+        ['individual','cumulative'].includes(rules.balloonMode)) entries.rules = rules;
+    for (const item of Array.isArray(data.donors) ? data.donors : []) {
+      if (!Array.isArray(item)) continue;
+      const [id, pendingBalls, remainder] = item;
+      if (typeof id === 'string' && id.startsWith('[') && Number.isInteger(pendingBalls) &&
+          pendingBalls >= 0 && pendingBalls <= MAX_BALLS && Number.isSafeInteger(remainder) &&
+          remainder >= 0 && remainder < (entries.rules?.balloonsPerBall ?? 1)) {
+        entries.donors[id] = { pendingBalls, remainder };
+      }
+    }
+    const picks: MemberPick = {};
+    for (const [id, pick] of Object.entries(data.picks ?? {})) {
+      if (pick && typeof pick === 'object' && 'on' in pick && pick.on === true &&
+          'count' in pick && typeof pick.count === 'string' && /^[a-z0-9_]+$/i.test(id)) {
+        Object.assign(picks, { [id]: {on:true, count:pick.count} });
+      }
+    }
+    return { entries, text: typeof data.text === 'string' ? data.text : '', picks };
   } catch {
-    return emptySoopEntries;
+    return fallback;
   }
 }
 
-export function saveSoopEntries(state: SoopEntries) {
-  const rows = Object.values(state.participants).filter(row => row.count > 0)
-    .map(row => ({ ...row, name: row.name.trim() }));
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(rows));
+// One synchronous write keeps manual transfers and winner deductions atomic.
+export function saveRoster({ entries, text, picks }: Roster) {
+  const rows = Object.values(entries.participants).filter(row => row.count > 0);
+  const donors = Object.entries(entries.donors).flatMap(([id, d]) =>
+    d.pendingBalls || d.remainder ? [[id, d.pendingBalls, d.remainder]] : []);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    rows, donors, rules: entries.rules, overflow: entries.overflow, text, picks,
+  }));
 }
