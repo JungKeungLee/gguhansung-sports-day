@@ -1,3 +1,4 @@
+import { effects, icon, type Cast } from '../pinball/memberPowers';
 import { assetUrl, uiUrl } from '../game/images';
 import { ballNo } from '../pinball/result';
 import { liveOrder, type LiveBall } from '../pinball/live';
@@ -22,6 +23,8 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
   const sceneRef = useRef<PinballScene | null>(null);
   const [round, setRound] = useState(1);              // 재시작마다 증가 → 새 맵·새 출발 배치
   // ?pbseed=숫자 로 같은 경기 재현 (QA용, 100m의 ?seed 와 동일한 방식)
+  const members = useMemo(()=>new Map(balls.map(b=>[b.id,b.member])),[balls]);
+  const [cast,setCast] = useState<Cast|null>(null);
   const seed = useMemo(() => {
     const v = new URLSearchParams(location.search).get('pbseed');
     return v && /^\d+$/.test(v) ? Number(v) >>> 0 : (Math.random() * 2 ** 32) >>> 0;
@@ -56,6 +59,8 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     let resultTimer: number | undefined;
     let lastFlush = -Infinity, lastSfx = 0, lastChange = -Infinity;
     let previous: LiveBall | undefined;
+    let castTimer: number | undefined;
+    setCast(null);
     let changeTimer: number | undefined;
     const refresh = (time: number, complete = false) => {
       const rows = scene.liveBalls();
@@ -75,6 +80,12 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     };
     const scene = new PinballScene(balls, seed, {
       onCue: pinballCue,
+      onCast: value => {
+        sfx.skill();
+        window.clearTimeout(castTimer);
+        setCast(value);
+        castTimer=window.setTimeout(()=>setCast(null),1850);
+      },
       onSlowMotion: active => { setSlow(active); if (active) sfx.heartbeat(); },
       onFinish: (rec) => {
         if (rec.finishOrder === (mode === 'first' ? 1 : balls.length)) {
@@ -108,6 +119,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
       window.clearTimeout(celebrationTimer);
       window.clearTimeout(resultTimer);
       window.clearTimeout(changeTimer);
+      window.clearTimeout(castTimer);
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
       game.destroy(true);
       sceneRef.current = null;
@@ -204,7 +216,6 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
           <progress max={balls.length} value={tick.finished} aria-label="완주율" />
           <small>도착 {tick.finished.toLocaleString()} / {balls.length.toLocaleString()}개</small>
         </div>
-        {(mapId === 'portal' || mapId === 'chaos') && <div className="pb-stat"><span>포털 이동</span><b>{tick.portals}회</b></div>}
         {balls.length > LARGE_FIELD_BALL_COUNT && speed > 1 && phase !== "done" && <small style={{color: "#d0d9ee", fontSize: 17}}>공이 많으면 실제 배속이 낮아질 수 있어요.</small>}
         {phase === "running" && balls.length > 3 && balls.length - tick.finished <= 3 && tick.finished < balls.length && (
           <div className="pb-stat"><span>결승 집중 중계</span><b>남은 공 {balls.length - tick.finished}개</b></div>
@@ -243,6 +254,13 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
           <b key={count}>{count || 'GO'}</b>
           <span>{count ? '출발 준비' : '레이스 시작'}</span>
         </div>}
+        {cast && !slow && !champion && <div key={cast.time} className="pb-cast" style={{
+          position:'absolute',top:22,display:'flex',alignItems:'center',gap:15,border:'2px solid #ffc76c',
+          background:'linear-gradient(110deg,#1b1034f7,#471739f5)',padding:'12px 25px',borderRadius:22,
+          boxShadow:'0 6px 24px #08051c99',textAlign:'left',color:'#ffdf89',fontSize:26}}>
+          <img width="60" height="60" style={{objectFit:'contain'}} alt="" src={cast.power==='kkuro'?assetUrl('kkuro/quake.webp'):icon(cast.power)}/>
+          <div><b>{cast.title}</b><div style={{fontSize:20,color:'white'}}>{cast.label} · {effects[cast.power]}</div></div>
+        </div>}
         {slow && <strong className="pb-slow">결승 순간 · 슬로모션</strong>}
         {champion && <div className="pb-champion">
           <small>🏆　{mode === 'first' ? '첫 번째 도착' : '마지막 도착'}　·　우승</small>
@@ -263,7 +281,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
               <button disabled={r.finishOrder !== null} aria-pressed={watch === r.id}
                 onClick={() => follow(watch === r.id ? null : r.id)}>
                 <span className="pa-no">{phase === 'ready' ? '·' : rank}</span>
-                <i style={{ backgroundColor: hex(r.color) }} />
+                {members.get(r.id) ? <img width="32" height="32" alt="" src={icon(members.get(r.id)!)}/> : <i style={{ backgroundColor: hex(r.color) }} />}
                 <span className="pa-name">{r.label}</span>
                 <small>{r.finishOrder ? '완주' : phase === 'ready' ? '대기' : r.progress + '%'}</small>
                 {phase !== 'ready' && <span className="pb-distance" style={{width: r.progress + '%', background: hex(r.color)}} />}

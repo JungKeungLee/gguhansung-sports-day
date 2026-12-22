@@ -1,5 +1,7 @@
+import { dress, effects, icon, power, type Skin } from '../pinball/memberPowers';
+import { Rng, randomSeed } from '../game/rng';
 import "./pinballSetup.css";
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CHARACTERS } from '../game/characters';
 import type { CharId } from '../game/types';
 import { type BallSpec, MAX_BALLS, type WinMode, WIN_MODE_LABEL } from '../pinball/entries';
@@ -23,6 +25,15 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
+  const [skin,setSkin] = useState<Skin>(() => {
+    try { return CHARACTERS.find(c=>c.id===sessionStorage.getItem('pb-skin'))?.id ?? 'mix'; }
+    catch { return 'mix'; }
+  });
+  const selected = CHARACTERS.find(c=>c.id===skin);
+  const choose = (value:Skin) => {
+    setSkin(value);
+    try { sessionStorage.setItem('pb-skin',value); } catch { /* private browser */ }
+  };
   const members = useMemo(() => memberLines(picks), [picks]);
   const { parsed, manualBalls, visibleText, editNames } = useSoopBallInput(members, text, onText, soopEntries, setSoopEntries);
   useEffect(() => { onManualCount(manualBalls); }, [manualBalls, onManualCount]);
@@ -73,6 +84,21 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
           <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
             placeholder={'예) 야뿌, 난워니*3, 꾸티뉴'} />
           <p className="pb-example"><b>난워니*3</b> 이렇게 쓰면 공 3개로 참가해요.</p>
+          <div className="pb-skins">
+            <div className="pb-label">구독 퍼스나콘 <small>베이직</small></div>
+            <div className="pb-choices">
+              <button aria-pressed={!selected} onClick={()=>choose('mix')}>랜덤 섞기</button>
+              <button aria-pressed={!!selected} onClick={()=>choose(selected?.id ?? CHARACTERS[0].id)}>직접 선택</button>
+            </div>
+            <div className="pb-icons">
+              {CHARACTERS.map(c=><button key={c.id} aria-pressed={skin===c.id} onClick={()=>choose(c.id)}
+                title={c.ult.name+' · '+effects[power(c.id)]}>
+                <img width="36" height="36" src={icon(c.id)} alt=""/>{c.name}
+              </button>)}
+            </div>
+            {selected ? <p><b>{selected.ult.name}</b> · {effects[power(selected.id)]}<br/>모든 공에 {selected.name} 퍼스나콘을 적용해요.</p>
+              : <p>공마다 11명의 퍼스나콘을 골고루 섞어요.<br/>멤버 고유 스킬과 꾸로의 장난이 발동해요.</p>}
+          </div>
           {parsed.errors.length > 0 && (
             <ul className="pb-errors">{parsed.errors.map((e) => <li key={e}>⚠️ {e}</li>)}</ul>
           )}
@@ -107,7 +133,7 @@ export function PinballSetup({ soopEntries, setSoopEntries, onSoopSlot, onManual
       <footer className="select-footer pb-foot">
         <button className="btn ghost" onClick={onHome}>← 메인</button>
         <strong>{mapInfo(mapId).name}　·　{WIN_MODE_LABEL[mode]}</strong>
-        <button className="btn primary big" disabled={!ok} onClick={() => onStart(parsed.balls)}>핀볼 경기장으로 ▶</button>
+        <button className="btn primary big" disabled={!ok} onClick={() => onStart(dress(parsed.balls,skin,new Rng(randomSeed())))}>핀볼 경기장으로 ▶</button>
       </footer>
     </div>
   );

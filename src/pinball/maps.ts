@@ -19,20 +19,20 @@ const MARBLE: MapTheme = {
 };
 
 export const PINBALL_MAPS: MapInfo[] = [
-  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '굽이치는 경사로와 갈림길을 지나 결승까지 달리는 코스', theme: { ...MARBLE } },
+  { id: 'basic', name: '기본 핀볼', icon: '🎱', desc: '바깥 지름길과 중앙 풍차를 지나 두 갈래로 갈리는 코스', theme: { ...MARBLE } },
   { id: 'maze', name: '미로 핀볼', icon: '🌀', desc: '갈림길·지그재그 통로, 길마다 도착 시간이 달라요', theme: { ...MARBLE, accent: 0x9c9be0 } },
   { id: 'rotor', name: '회전 장애물 핀볼', icon: '🌪️', desc: '돌아가는 막대·풍차에 공이 이리저리 튕겨요', theme: { ...MARBLE, accent: 0x16b8b4 } },
-  { id: 'portal', name: '순간이동 핀볼', icon: '🌌', desc: '포털에 빠진 공은 다른 곳으로 순간이동!', theme: { ...MARBLE, accent: 0x79acdf } },
-  { id: 'chaos', name: '대환장 랜덤 핀볼', icon: '🎲', desc: '미로·회전체·범퍼·포털이 매 판 새로 섞여요', theme: { ...MARBLE, accent: 0xe3b674 } },
+  { id: 'portal', name: '범퍼 핀볼', icon: '🌌', desc: '연속 범퍼와 경사로를 타고 내려가는 코스', theme: { ...MARBLE, accent: 0x79acdf } },
+  { id: 'chaos', name: '대환장 랜덤 핀볼', icon: '🎲', desc: '미로·회전체·범퍼·갈림길이 매 판 새로 섞여요', theme: { ...MARBLE, accent: 0xe3b674 } },
 ];
 export const mapInfo = (id: MapId) => PINBALL_MAPS.find((m) => m.id === id)!;
 
-// 결승 병목: 왼쪽 경사판 고정축에서 360도 연속 회전. 안전 구간에만 물리 충돌을 활성화한다.
+// 결승 병목: 왼쪽 경사판 고정축에서 360도 연속 회전. 회전 전 구간을 검사한다.
 export const FIN_ROTOR = {
   len: 144, thick: 14,
   height: 55, plateHalf: 9, mountInset: 2,
   start: -25 * Math.PI / 180,
-  minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 충돌 허용 구간
+  minAngle: -Math.PI / 3, maxAngle: -25 * Math.PI / 180, // 양쪽 경사판 사이 여유 구간
   omega: 1.6, // 기존 회전 속도의 절반
 };
 
@@ -50,12 +50,6 @@ export function finishFlipperAngle(tMs: number): number {
   return F.start - F.omega * tMs / 1000; // 반시계 방향 연속 회전: 안전 구간에서 공을 위로 밀어냄
 }
 
-/** 벽 바깥 및 입구를 가로막는 각도에서는 통과형으로 표시만 회전한다. */
-export function finishFlipperSolid(angle: number): boolean {
-  const a = Math.atan2(Math.sin(angle), Math.cos(angle));
-  return a >= FIN_ROTOR.minAngle - 1e-9 && a <= FIN_ROTOR.maxAngle + 1e-9;
-}
-
 /** 결승 경사판 바깥으로 완전히 빠진 공만 감지 (정상 통로는 유지). */
 export function outsideFinishFunnel(x: number, y: number, w: number, gap: number, gateY: number, topY: number): boolean {
   if (y < topY) return false;
@@ -64,29 +58,27 @@ export function outsideFinishFunnel(x: number, y: number, w: number, gap: number
   return Math.abs(x - w / 2) > half + 5;
 }
 
-/** 날개의 상승 방향 전체에서 접촉한 공을 들어 올린다.
- * 물리 센서는 벽 관통 방지용이며, 접촉은 실제 막대의 이전~현재 각도에서 계산한다.
- * 공을 아래/벽 밖으로 밀지 않으며, 끝부분일수록 강하게 들어 올린다.
- */
-export function finishFlipVelocity(x: number, y: number, px: number, py: number, len: number, angle: number, previousAngle = angle): {x:number;y:number} | null {
-  const dx = x - px, dy = y - py;
-  const contactDistance = 22;
-  if (dx * dx + dy * dy > (len + contactDistance) ** 2) return null;
-  const steps = Math.max(1, Math.ceil(Math.abs(angle - previousAngle) / 0.025));
-  let best = -1;
-  for (let i = 0; i <= steps; i++) {
-    const a = previousAngle + (angle - previousAngle) * i / steps;
-    const c = Math.cos(a), sn = Math.sin(a);
-    // 반시계 회전의 위쪽으로 움직이는 반원만 힘을 전달한다.
-    if (c <= 0.08) continue;
-    const along = dx*c + dy*sn, across = -dx*sn + dy*c;
-    const nearest = Math.max(0, Math.min(len, along));
-    if (along < 8 || Math.hypot(along-nearest, across) > contactDistance) continue;
-    best = Math.max(best, nearest);
+/** 한 물리 스텝에서 구슬과 막대가 함께 이동한 궤적을 검사한다.
+ * 양쪽 면과 둥근 끝의 접촉 위치 및 회전 표면 기준 반사 속도. */
+export function paddleHit(x0:number,y0:number,x:number,y:number,vx:number,vy:number,
+  px:number,py:number,len:number,from:number,to:number,radius:number) {
+  const reach = radius + FIN_ROTOR.thick/2;
+  const steps = Math.max(1,Math.ceil((Math.hypot(x-x0,y-y0)+len*Math.abs(to-from))/4));
+  for(let i=0;i<=steps;i++){
+    const t=i/steps, a=from+(to-from)*t, c=Math.cos(a), s=Math.sin(a);
+    const dx=x0+(x-x0)*t-px, dy=y0+(y-y0)*t-py;
+    const d=Math.min(len,Math.max(0,dx*c+dy*s));
+    const u=dx-c*d,v=dy-s*d, dist=Math.hypot(u,v);
+    if(dist>reach) continue;
+    const nx=dist>1e-6?u/dist:s, ny=dist>1e-6?v/dist:-c;
+    const approach=(vx+s*d*(to-from))*nx+(vy-c*d*(to-from))*ny;
+    if(i===0 && approach>=0 && dist>=reach-0.1) continue;
+    const impulse=Math.max(0,-1.55*approach);
+    const speed=Math.max(1,Math.hypot(vx+nx*impulse,vy+ny*impulse)/16);
+    return {x:px+Math.cos(to)*d+(reach+.1)*nx,y:py+Math.sin(to)*d+(reach+.1)*ny,
+      vx:(vx+nx*impulse)/speed,vy:(vy+ny*impulse)/speed};
   }
-  if (best < 0) return null;
-  const ratio = best / len;
-  return {x: 1.8 + ratio * 2.2, y: -(7.5 + ratio * 5.5)};
+  return null;
 }
 
 /** 반발계수: 기본 맵은 유지하고 나머지 맵의 과도한 튕김만 완화 */
@@ -170,8 +162,8 @@ function buildBasic(api: MapApi): MapBuildResult {
     // 출발한 공이 가운데로 모인 다음 좌우로 방향을 바꾸는 구간
     shelf(api, WALL, W * 0.36, 460, 24),
     shelf(api, W - WALL, W * 0.64, 460, -24),
-    shelf(api, WALL, W * 0.61, 820, 24),
-    shelf(api, W - WALL, W * 0.39, 1200, -24),
+    shelf(api, WALL, W * 0.57, 820, 28),
+    shelf(api, W - WALL, W * 0.43, 1200, -28),
     // 중앙 산등성이에서 두 갈래로 분산, 아래에서 재합류
     shelf(api, W / 2, W * 0.23, 2100, -32),
     shelf(api, W / 2, W * 0.77, 2100, 32),
@@ -181,9 +173,12 @@ function buildBasic(api: MapApi): MapBuildResult {
     shelf(api, W - WALL, W * 0.38, 2850, -24),
     shelf(api, WALL, W * 0.62, 3250, 24),
   ];
+  // 중앙 풍차를 통과하거나 두 바깥 경사에서 짧게 우회한다.
+  rects.push(shelf(api,WALL,W*.19,1580,30),shelf(api,W-WALL,W*.81,1580,-30));
   const rotors = [
-    { x: W * 0.27, y: 1660, len: 176, omega: 1.35 },
-    { x: W * 0.73, y: 1660, len: 176, omega: -1.35 },
+    { x: W / 2, y: 1660, len: 140, omega: -1.7 },
+    { x: W * 0.27, y: 1760, len: 100, omega: 1.35 },
+    { x: W * 0.73, y: 1760, len: 100, omega: -1.35 },
     { x: W / 2, y: 3700, len: 200, omega: 1.45 },
   ];
   rotors.forEach(r => api.rotor(r.x, r.y, r.len, r.omega, 2, 12));
@@ -306,41 +301,23 @@ function buildRotor(api: MapApi): MapBuildResult {
   return { speedCap: 15 };
 }
 
-// ───────────── 4. 순간이동 핀볼 ─────────────
-function buildPortal(api: MapApi): MapBuildResult {
-  const portals = [
-    { a: [170, 950], b: [610, 1960], c: 0x7ff3ff },  // 아래로 크게 이동
-    { a: [630, 1380], b: [190, 720], c: 0xff7ff3 },  // 위로 되돌아감 (출구 아래에 1번 입구 → 이어 타기 가능, 무한 반복은 쿨타임으로 차단)
-    { a: [400, 2330], b: [400, 2760], c: 0xffd166 }, // 결승 직전 지름길
-  ];
-  portals.forEach((p) => api.portal(p.a[0], p.a[1], p.b[0], p.b[1], p.c));
-  const bumpers = [[400, 1150], [250, 1650], [560, 2550]];
-  bumpers.forEach(([x, y]) => api.bumper(x, y, 18));
-  const zones: Zone[] = [
-    ...portals.flatMap((p) => [{ x: p.a[0], y: p.a[1], r: 70 }, { x: p.b[0], y: p.b[1], r: 70 }]),
-    ...bumpers.map(([x, y]) => ({ x, y, r: 48 })),
-  ];
+// ───────────── 4. 범퍼 핀볼 ─────────────
+function buildBumpers(api: MapApi): MapBuildResult {
+  const bumpers = [[180,790],[620,930],[400,1150],[250,1650],[550,1860],[200,2280],[560,2550]];
+  bumpers.forEach(([x,y])=>api.bumper(x,y,18));
+  const zones: Zone[] = bumpers.map(([x,y])=>({x,y,r:60}));
   const rects = [shelf(api, 760, 480, 1080, -14), shelf(api, 40, 330, 1740, 14), shelf(api, 760, 470, 2140, -14)];
   pinField(api, 400, 2860, { step: 92, zones, rects, deflect: true });
-  // ── 확장 구간: 아래로 건너뛰는 포털 + 위로 되돌리는 포털 한 쌍 추가 ──
-  const xp = [
-    { a: [200, 3250], b: [600, 3900], c: 0x9dff7f },
-    { a: [620, 3600], b: [190, 3020], c: 0xff9f7f },
-  ];
-  xp.forEach((p) => api.portal(p.a[0], p.a[1], p.b[0], p.b[1], p.c));
-  const xb = [[400, 3420], [250, 4050]];
-  xb.forEach(([x, y]) => api.bumper(x, y, 18));
-  const xz: Zone[] = [
-    ...xp.flatMap((p) => [{ x: p.a[0], y: p.a[1], r: 70 }, { x: p.b[0], y: p.b[1], r: 70 }]),
-    ...xb.map(([x, y]) => ({ x, y, r: 48 })),
-  ];
+  const xb = [[400,3420],[250,4050],[570,3950]];
+  xb.forEach(([x,y])=>api.bumper(x,y,18));
+  const xz: Zone[] = xb.map(([x,y])=>({x,y,r:60}));
   const xrect = [shelf(api, 760, 480, 3150, -14), shelf(api, 40, 330, 3780, 14), shelf(api, 760, 470, 4150, -14)];
   pinField(api, 2884, 4360, { step: 92, zones: xz, rects: xrect, deflect: true });
   return { speedCap: 16 };
 }
 
 // ───────────── 5. 대환장 랜덤 핀볼: 검증된 패턴 4개를 구간별로 조합 ─────────────
-// 모든 패턴은 구간 상단 60px을 비워 둠(포털 출구 안전 지대) + 벽에서 통로 확보 → 어떤 조합이어도 경로 유지
+// 모든 패턴은 구간 상단 60px을 비워 둠(구간 사이 여유 공간) + 벽에서 통로 확보 → 어떤 조합이어도 경로 유지
 const SLOTS: [number, number][] = [[420, 1000], [1060, 1640], [1700, 2280], [2340, 2860], [2920, 3500], [3560, 4140]]; // 5·6번은 확장 구간
 type Pattern = (api: MapApi, y0: number, y1: number, slot: number) => void;
 
@@ -389,25 +366,16 @@ const P_VSPLIT: Pattern = (api, y0, y1) => { // 갈라졌다가 다시 합쳐짐
 const P_ZIGZAG3: Pattern = (api, y0) => { // 짧은 3단 지그재그
   shelf(api, 40, 470, y0 + 100, 12); shelf(api, 760, 330, y0 + 260, -12); shelf(api, 40, 470, y0 + 420, 12);
 };
-const portalPattern = (exitSlot: number): Pattern => (api, y0, y1) => {
-  const ax = api.rng.range(180, 620), ay = y0 + 300;
-  const [ey0] = SLOTS[exitSlot];
-  const bx = api.rng.range(160, 640), by = ey0 + 30;
-  api.portal(ax, ay, bx, by, 0x7ff3ff);
-  pinField(api, y0 + 90, y1 - 40, { zones: [{ x: ax, y: ay, r: 70 }], deflect: true });
-};
-
-// 회전과 미로는 각각 다른 패턴을 두 번, 포털과 분산 구간은 한 번씩 배치한다.
 export function chaosOrder(rng: Rng) {
-  const kinds = ['rotor', 'portal', 'maze', 'fill', 'maze', 'rotor'];
+  const kinds = ['rotor', 'bumps', 'maze', 'fill', 'maze', 'rotor'];
   for (let attempt=0; attempt<24; attempt++) {
     for (let i=kinds.length-1; i>0; i--) {
       const j=rng.int(i+1);
       [kinds[i], kinds[j]]=[kinds[j], kinds[i]];
     }
-    if (kinds.at(-1)!=='portal' && kinds.every((k,i)=>k!==kinds[i-1])) return kinds;
+    if (kinds.at(-1)!=='bumps' && kinds.every((k,i)=>k!==kinds[i-1])) return kinds;
   }
-  return ['maze','rotor','portal','maze','fill','rotor'];
+  return ['maze','rotor','bumps','maze','fill','rotor'];
 }
 
 function buildChaos(api: MapApi): MapBuildResult {
@@ -419,8 +387,8 @@ function buildChaos(api: MapApi): MapBuildResult {
     const [y0, y1] = SLOTS[i];
     const p = k === 'rotor' ? take(rotors)
       : k === 'maze' ? take(mazes)
-        : k === 'fill' ? rng.pick([P_PINS, P_BUMPERS])
-          : portalPattern(Math.min(SLOTS.length-1, i + 1 + rng.int(2)));
+        : k === 'fill' ? P_PINS
+          : P_BUMPERS;
     p(api, y0, y1, i);
   });
   pinField(api, 4230, 4390, { deflect: true }); // 결승 직전 두 줄
@@ -431,7 +399,7 @@ export function buildPinballMap(id: MapId, api: MapApi): MapBuildResult {
   switch (id) {
     case 'maze': return buildMaze(api);
     case 'rotor': return buildRotor(api);
-    case 'portal': return buildPortal(api);
+    case 'portal': return buildBumpers(api);
     case 'chaos': return buildChaos(api);
     default: return buildBasic(api);
   }

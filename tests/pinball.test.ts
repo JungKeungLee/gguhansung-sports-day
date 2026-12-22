@@ -143,8 +143,8 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
       expect(map.theme.accent).toBeGreaterThan(0);
     }
   });
-  it('결승 입구 왼쪽에 고정, 두 배 길이로 360도 회전하고 안전 구간에서만 충돌', async () => {
-    const { finishFlipperMount, finishFlipperAngle, finishFlipperSolid, FIN_ROTOR } = await import('../src/pinball/maps');
+  it('결승 입구 왼쪽에 고정, 두 배 길이로 360도 회전하고 경사판 사이 여유 공간 확보', async () => {
+    const { finishFlipperMount, finishFlipperAngle, FIN_ROTOR } = await import('../src/pinball/maps');
     const width = 800, gap = 46, gateY = 5287;
     const f = finishFlipperMount(width, gap, gateY, 45);
     expect(gateY - f.y).toBe(55);
@@ -154,11 +154,6 @@ describe('핀볼 결승 한쪽 끝 고정형 회전 날개와 공통 스타일',
     const period = 2 * Math.PI / FIN_ROTOR.omega * 1000;
     expect(finishFlipperAngle(period / 2)).toBeCloseTo(FIN_ROTOR.start - Math.PI);
     expect(finishFlipperAngle(period)).toBeCloseTo(FIN_ROTOR.start - 2 * Math.PI);
-    expect(finishFlipperSolid(FIN_ROTOR.start)).toBe(true);
-    expect(finishFlipperSolid(FIN_ROTOR.start - 2 * Math.PI)).toBe(true);
-    expect(finishFlipperSolid(0)).toBe(false);
-    expect(finishFlipperSolid(Math.PI)).toBe(false);
-    expect(finishFlipperSolid(-Math.PI / 2)).toBe(false);
     for (let a = FIN_ROTOR.minAngle; a <= FIN_ROTOR.maxAngle; a += 0.01) {
       for (const along of [0, f.len]) for (const side of [-1, 1]) {
         const x = f.x + Math.cos(a) * along - Math.sin(a) * side * f.thick / 2;
@@ -187,10 +182,10 @@ describe('기본 핀볼 경사로 코스', () => {
       bumper: (x,y,r=18) => bumpers.push({x,y,r}), portal: () => {},
     });
     expect(result.speedCap).toBe(16);
-    expect(plates).toHaveLength(10);
+    expect(plates).toHaveLength(12);
     expect(plates.filter(p => p.w > 400)).toHaveLength(4);
     expect(plates.every(p => Math.abs(p.deg) >= 24 && Math.abs(p.deg) <= 32)).toBe(true);
-    expect(rotors).toHaveLength(3);
+    expect(rotors).toHaveLength(4);
     expect(bumpers).toHaveLength(5);
     // 9개 줄의 핀 밀도 상한 및 최소 좌우 간격(다수 공 동시 통과).
     expect(pins.length).toBeGreaterThan(45);
@@ -230,25 +225,28 @@ describe('결승 회전막대 안전 복귀', () => {
     expect(outsideFinishFunnel(200,5000,800,46,5287,4950)).toBe(false);
     expect(outsideFinishFunnel(200,5232,800,46,5287,4950)).toBe(true);
   });
-  it('안전 구간 접촉은 위로만 제한된 속도 부여', async () => {
-    const { finishFlipVelocity } = await import('../src/pinball/maps');
-    const a = -Math.PI/4;
-    const v = finishFlipVelocity(335+80*Math.cos(a),5232+80*Math.sin(a),335,5232,144,a);
-    expect(v?.y).toBeLessThan(0);
-    expect(v?.y).toBeLessThan(-7);
-    expect(v?.y).toBeGreaterThanOrEqual(-13);
-    expect(finishFlipVelocity(415,5232,335,5232,144,0)).not.toBeNull();
-    expect(finishFlipVelocity(255,5232,335,5232,144,Math.PI)).toBeNull();
-    expect(finishFlipVelocity(335+140*Math.cos(-0.5),5232+140*Math.sin(-0.5),335,5232,144,-0.7,-0.3)).not.toBeNull();
+  it('모든 각도에서 고속 공의 양면 관통과 끝점 접촉을 검사한다', async () => {
+    const {paddleHit}=await import('../src/pinball/maps');
+    for(let deg=0;deg<360;deg++){
+      const a=-deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a);
+      for(const side of [-1,1]){
+        const dx=-s*side*45,dy=c*side*45;
+        const hit=paddleHit(80*c+dx,80*s+dy,80*c-dx,80*s-dy,-2*dx,-2*dy,0,0,144,a,a-.027,13);
+        expect(hit).not.toBeNull();
+        expect(hit!.vx*dx+hit!.vy*dy).toBeGreaterThan(0);
+      }
+    }
+    expect(paddleHit(159,0,158,0,-1,0,0,0,144,0,0,13)).toBeTruthy();
+    expect(paddleHit(169,0,168,0,-1,0,0,0,144,0,0,13)).toBeNull();
   });
 });
 
-it('랜덤 맵은 같은 유형을 연달아 놓지 않고 포털 뒤에 출구 구간을 남긴다', () => {
+it('랜덤 맵은 같은 유형을 연달아 놓지 않고 범퍼 구간을 분리한다', () => {
   for (let seed = 0; seed < 1000; seed++) {
     const order = chaosOrder(new Rng(seed));
     expect(order).toEqual(chaosOrder(new Rng(seed)));
-    expect([...order].sort()).toEqual(['fill', 'maze', 'maze', 'portal', 'rotor', 'rotor']);
-    expect(order.at(-1)).not.toBe('portal');
+    expect([...order].sort()).toEqual(['bumps','fill', 'maze', 'maze', 'rotor', 'rotor']);
+    expect(order.at(-1)).not.toBe('bumps');
     expect(order.some((kind, i) => kind === order[i - 1])).toBe(false);
   }
 });
@@ -295,5 +293,40 @@ describe('핀볼 대규모 결과', () => {
     expect(liveOrder(all, 'last').map(b => b.id)).toEqual(result.rows.map(b => b.id));
     expect(new Set(result.rows.map(r => r.id)).size).toBe(1500);
     expect(formatPinballCopy(result, 'last', 1500)).toContain('1500등: 시청자 1번');
+  });
+});
+
+describe('핀볼 퍼스나콘과 반전',()=>{
+  it('최대 인원도 이름, 순서, 수량 유지 · 직접 선택과 고른 섞기',async()=>{
+    const {dress}=await import('../src/pinball/memberPowers');
+    const {CHARACTERS}=await import('../src/game/characters');
+    const balls=parseEntries('참가자*'+MAX_BALLS).balls;
+    const mixed=dress(balls,'mix',new Rng(3));
+    expect(mixed.length).toBe(MAX_BALLS);
+    expect(mixed.map(({member,...b})=>b)).toEqual(balls);
+    expect(dress(balls,'nanwony',new Rng(3)).every(b=>b.member==='nanwony')).toBe(true);
+    const counts=CHARACTERS.map(c=>mixed.filter(b=>b.member===c.id).length);
+    expect(Math.max(...counts)-Math.min(...counts)).toBeLessThanOrEqual(1);
+    expect(new Set(mixed.slice(0,11).map(b=>b.member)).size).toBe(11);
+  });
+  it('11명 고유 스킬과 꾸로의 장난은 실제 공의 속도만 변경한다',async()=>{
+    const {power,title,impulse}=await import('../src/pinball/memberPowers');
+    const {CHARACTERS}=await import('../src/game/characters');
+    const ball={x:240,y:1200,vx:3,vy:4};
+    for(const c of CHARACTERS){
+      const kind=power(c.id);
+      expect(title(kind)).toContain(c.ult.name);
+      const v=impulse(kind,ball,ball,2,new Rng(5));
+      expect(v).not.toBeNull();
+      expect(Math.hypot(...v!)).toBeLessThanOrEqual(16);
+    }
+    expect(impulse('kkuro',ball,ball,0,new Rng(5))![0]).toBeLessThan(0);
+  });
+  it('5개 맵 모두 워프를 생성하지 않는다',async()=>{
+    const {buildPinballMap,PINBALL_MAPS}=await import('../src/pinball/maps');
+    for(const map of PINBALL_MAPS)for(let seed=0;seed<20;seed++){
+      buildPinballMap(map.id,{W:800,H:5500,WALL:40,FINISH_Y:4480,rng:new Rng(seed),
+        pin(){},rect(){},rotor(){},wallRotor(){},bumper(){},portal(){throw Error(map.id)}});
+    }
   });
 });
