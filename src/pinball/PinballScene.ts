@@ -554,6 +554,11 @@ export class PinballScene extends Phaser.Scene {
       graphics.destroy();
     }
     this.pinLayers.clear();
+    // Phaser 전역 TargetCamera는 generateTexture 때마다 renderList에 쌓고 장면 참조도 계속 들고 있어,
+    // 그대로 두면 끝난 경기의 Game 전체가 남는다(다음 경기 도중 한꺼번에 해제되며 끊김). 굽기 직후 참조를 끊는다.
+    const bakeCam = Phaser.GameObjects.Graphics.TargetCamera as unknown as Record<'scene' | 'sceneManager' | 'scaleManager' | 'cameraManager', unknown> & { renderList: unknown[] };
+    bakeCam.renderList.length = 0;
+    bakeCam.scene = bakeCam.sceneManager = bakeCam.scaleManager = bakeCam.cameraManager = null;
   }
 
   /** 벽을 향해 공을 끼우는 고체 판 대신, 닿을 때 안쪽으로만 미는 회전체. */
