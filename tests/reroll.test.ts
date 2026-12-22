@@ -94,6 +94,8 @@ it('수동 복구: 재접속·종료 반복과 복구 전 신규 입력에도 �
     expect(store.has(ROSTER_DRAFT)).toBe(false);
     // 이전 버전에서 임시 칸에만 남은 데이터 → 백업 칸으로 옮겨 보호
     store.clear(); store.set(ROSTER_DRAFT, JSON.stringify({ rows: [], donors: [], text: '임시만*1', picks: {} }));
+    expect(findRosterBackup(false)!.roster.text).toBe('임시만*1');      // 저장 탭이 아니면(다른 탭 사용 중) 읽기만
+    expect(store.has(ROSTER_MAIN) || !store.has(ROSTER_DRAFT)).toBe(false);
     expect(findRosterBackup()!.roster.text).toBe('임시만*1');
     expect(store.has(ROSTER_MAIN) && !store.has(ROSTER_DRAFT)).toBe(true);
     expect(rosterHasData({ entries: emptySoopEntries, text: ' ', picks: {} })).toBe(false);

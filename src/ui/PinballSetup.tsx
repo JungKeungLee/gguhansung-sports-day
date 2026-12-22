@@ -23,8 +23,8 @@ const mapIcons: Record<MapId, string> = {
 /** 핀볼 참가자 설정: 닉네임(닉네임*개수) 입력 + 우승 방식 선택 */
 export interface BackupInfo { savedAt: number | null; people: number; balls: number; pending: number }
 
-export function PinballSetup({ saveFailed, readOnly, backup, onRestore, onFreshStart, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
-  saveFailed: boolean; readOnly: boolean; backup: BackupInfo | null; onRestore: () => void; onFreshStart: () => void; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
+export function PinballSetup({ saveFailed, readOnly, locked, backup, onRestore, onFreshStart, soopEntries, setSoopEntries, onSoopSlot, onManualCount, text, onText, picks, onPicks, mapId, onMap, mode, onMode, onStart, onHome }: SoopInputProps & {
+  saveFailed: boolean; readOnly: boolean; locked: boolean; backup: BackupInfo | null; onRestore: () => void; onFreshStart: () => void; text: string; onText: (t: string) => void; picks: MemberPick; onPicks: (p: MemberPick) => void;
   mapId: MapId; onMap: (m: MapId) => void;
   mode: WinMode; onMode: (m: WinMode) => void; onStart: (balls: BallSpec[]) => void; onHome: () => void;
 }) {
@@ -90,7 +90,8 @@ export function PinballSetup({ saveFailed, readOnly, backup, onRestore, onFreshS
       )}
 
       <div className="pb-body">
-        <section className="pb-members">
+        {/* 잠금: 이전 데이터 복구/새로 시작 선택 전, 또는 다른 탭이 명단 사용 중 → 참가자 수정·추가·SOOP 수집 제한 */}
+        <section className="pb-members" inert={locked}>
           <div className="pb-label">꾸한성 멤버 <small>{CHARACTERS.filter(c => picks[c.id]?.on).length} / {CHARACTERS.length}</small></div>
           <div className="pb-member-grid">
             {CHARACTERS.map((c) => {
@@ -117,13 +118,13 @@ export function PinballSetup({ saveFailed, readOnly, backup, onRestore, onFreshS
           <div ref={onSoopSlot} />
         </section>
 
-        <section className="pb-input">
+        <section className="pb-input" inert={locked}>
           <label htmlFor="pb-names" className="pb-label">참가자 메모장</label>
           <p>쉼표 또는 줄바꿈으로 구분 · 난워니*3 = 공 3개</p>
           <textarea id="pb-names" value={visibleText} onChange={(e) => editNames(e.target.value)} spellCheck={false}
             placeholder={'예) 야뿌, 난워니*3, 꾸티뉴'} />
           <p className="pb-example">{saveFailed ? <b role="alert">저장 실패 · 닫기 전에 명단을 복사하세요.</b>
-            : readOnly ? <b role="alert">다른 탭에서 명단이 변경됐어요 · 새로고침 후 이어서 진행하세요.</b>
+            : readOnly ? <b role="alert">다른 탭에서 명단을 사용 중이에요 · 그 탭을 닫으면 이어서 진행할 수 있어요.</b>
             : visibleText !== text ? '자동 저장 · 수집 행 편집 시 전체 수동 전환' : '이 브라우저에 명단 자동 저장'}</p>
           <div className="pb-skins">
             <div className="pb-label">구독 퍼스나콘 <small>{skin.length?skin.length+'개 선택':'전체 '+badges.length+'종'}</small></div>
@@ -216,7 +217,7 @@ export function PinballSetup({ saveFailed, readOnly, backup, onRestore, onFreshS
       <footer className="select-footer pb-foot">
         <button className="btn ghost" onClick={onHome}>← 메인</button>
         <strong>{mapInfo(mapId).name}　·　{WIN_MODE_LABEL[mode]}</strong>
-        <button className="btn primary big" disabled={!ok} onClick={() => onStart(dress(parsed.balls,skin,new Rng(randomSeed())))}>핀볼 경기장으로 ▶</button>
+        <button className="btn primary big" disabled={!ok || locked} onClick={() => onStart(dress(parsed.balls,skin,new Rng(randomSeed())))}>핀볼 경기장으로 ▶</button>
       </footer>
     </div>
   );

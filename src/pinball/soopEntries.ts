@@ -144,16 +144,18 @@ function savedAtOf(key: string): number | null {
  * 복구할 수 있는 이전 데이터 (없으면 null, 화면에 적용하지 않음). 백업 칸이 비었는데 임시 칸에만 데이터가 남아 있으면
  * (예: 이전 버전 미리보기) 백업 칸으로 옮겨 보호한다. 손상된 데이터·저장 시간 없음은 빈 값/null 처리
  */
-export function findRosterBackup(): RosterBackup | null {
+export function findRosterBackup(promote = true): RosterBackup | null {
   const main = restoreRoster(ROSTER_MAIN);
   if (rosterHasData(main)) return { roster: main, savedAt: savedAtOf(ROSTER_MAIN) };
   const draft = restoreRoster(ROSTER_DRAFT);
   if (!rosterHasData(draft)) return null;
   const savedAt = savedAtOf(ROSTER_DRAFT);
-  try {
-    localStorage.setItem(ROSTER_MAIN, localStorage.getItem(ROSTER_DRAFT)!);
-    localStorage.removeItem(ROSTER_DRAFT);
-  } catch { /* 저장소를 쓸 수 없는 환경: 읽기만 */ }
+  if (promote) {
+    try {
+      localStorage.setItem(ROSTER_MAIN, localStorage.getItem(ROSTER_DRAFT)!);
+      localStorage.removeItem(ROSTER_DRAFT);
+    } catch { /* 저장소를 쓸 수 없는 환경: 읽기만 */ }
+  }
   return { roster: draft, savedAt };
 }
 
@@ -165,7 +167,9 @@ export function clearRosterBackups(keys: string[] = [ROSTER_MAIN, ROSTER_DRAFT])
 }
 
 // ───── 여러 탭: 저장 버전(저장 시각 + 저장한 탭) 확인으로 덮어쓰기 방지 ─────
-// 백업 칸에 쓰기 전, 마지막으로 확인한 버전과 지금 저장된 버전이 같을 때만 기록. 다른 탭이 그 사이 저장했으면 이 탭은 저장 중단
+// 명단 저장은 브라우저 탭 잠금(ROSTER_WRITER, Web Locks)을 가진 한 탭만 수행. 잠금이 없는 브라우저를 위한 보조 장치로
+// 백업 칸에 쓰기 전, 마지막으로 확인한 버전과 지금 저장된 버전이 같을 때만 기록 (다른 탭이 그 사이 저장했으면 이 탭은 저장 중단)
+export const ROSTER_WRITER = 'pinball-roster-writer';
 export interface RosterStamp { at: number | null; by: string | null }
 export function rosterStamp(key: string): RosterStamp | null {
   try {

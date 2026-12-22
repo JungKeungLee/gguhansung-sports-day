@@ -89,6 +89,7 @@ div.pb-setup {
 .pb-restore-info { display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; font-size:18px; }
 .pb-restore-info b { color:var(--gold); }
 .pb-restore-actions { display:flex; gap:8px; }
+.pb-setup [inert] { opacity:.45; } /* 복구·새로 시작 선택 전 잠긴 영역 */
 @media(max-width:700px){
   .pb-restore { flex-direction:column; align-items:stretch; }
   .pb-restore-info { font-size:14px; }
