@@ -58,21 +58,80 @@ const routes = [
     [-163, 96],
     [-107, 15],
   ],
+
+  [
+    [0, 0],
+    [105, 0],
+    [182, 73],
+    [91, 152],
+    [108, 244],
+    [12, 305],
+    [-120, 262],
+    [-182, 175],
+    [-90, 139],
+    [-128, 48],
+  ],
+  [
+    [0, 0],
+    [154, 0],
+    [191, 98],
+    [49, 105],
+    [66, 194],
+    [170, 254],
+    [74, 330],
+    [-95, 300],
+    [-166, 204],
+    [-55, 153],
+    [-169, 67],
+    [-95, 0],
+  ],
+  [
+    [0, 0],
+    [120, 0],
+    [181, 96],
+    [142, 202],
+    [42, 160],
+    [13, 246],
+    [101, 319],
+    [-51, 359],
+    [-151, 275],
+    [-98, 174],
+    [-179, 90],
+    [-114, 0],
+  ],
+  [
+    [0, 0],
+    [159, 0],
+    [178, 100],
+    [74, 136],
+    [185, 201],
+    [170, 311],
+    [29, 308],
+    [-8, 213],
+    [-117, 302],
+    [-186, 211],
+    [-119, 121],
+    [-149, 36],
+    [-91, -12],
+  ],
 ];
 export function track(map: number) {
   const route = routes[map];
   const raw = new CatmullRomCurve3(
     route.map(
-      ([x, z], i) => new Vector3(x, Math.sin((i * Math.PI * 4) / route.length) * [5, 15, 9, 12][map], z),
+      ([x, z], i) =>
+        new Vector3(x, Math.sin((i * Math.PI * 4) / route.length) * [5, 15, 9, 12, 6, 14, 17, 10][map], z),
     ),
     true,
   );
   // Round off hairpins before offsetting by the widest road's half-width.
   const knots = raw.getSpacedPoints(240).slice(0, 240);
+  const radius = map === 7 ? 23 : 14;
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();
-      for (let k = -14; k <= 14; k++) p.addScaledVector(knots[(i + k + 240) % 240], (15 - Math.abs(k)) / 225);
+      for (let k = -radius; k <= radius; k++)
+        p.addScaledVector(knots[(i + k + 240) % 240], (radius + 1 - Math.abs(k)) / (radius + 1) ** 2);
       return p;
     }),
     true,
@@ -82,7 +141,7 @@ export function track(map: number) {
   const scale = lap / spline.getLength();
   const line = Array.from({ length: lap }, (_, i) => spline.getPointAt(i / lap).multiplyScalar(scale));
   const index = (i: number) => ((i % lap) + lap) % lap;
-  const start = [165, 435, 720, 423][map],
+  const start = [165, 435, 720, 423, 762, 412, 472, 677][map],
     span = 175,
     end = start + span;
   // Keep both road surfaces coplanar wherever their widths overlap.

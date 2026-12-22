@@ -65,7 +65,7 @@ it('같은 상자는 먼저 닿은 카트만 획득하고 3초 뒤 다시 획득
   expect(miss.item).toBe(1);
 });
 
-it.each([0, 1, 2, 3])('꾸로 예고, 실제 감속, 실드 방어, 퇴장까지 확인 · 코스 %i', (map) => {
+it.each(courses.map((_, i) => i))('꾸로 예고, 실제 감속, 실드 방어, 퇴장까지 확인 · 코스 %i', (map) => {
   const r = createRace([0, 9], map, 1, 10);
   while (r.attack < 0) r.step();
   const [a, b] = r.cars;
@@ -92,20 +92,23 @@ it.each([0, 1, 2, 3])('꾸로 예고, 실제 감속, 실드 방어, 퇴장까지
   expect(r.attack).toBe(-1);
 });
 
-it.each([0, 1, 2, 3])('최대 도로 폭의 코너에서도 안쪽 경계가 역행하지 않는다 · 코스 %i', (map) => {
-  const { frame } = createRace([0, 1], map, 1, 30).route;
-  let min = Infinity;
-  for (let i = 0; i < lap; i++) {
-    const dir = frame(i + 1).p.sub(frame(i).p);
-    for (const side of [-12.5, 12.5]) {
-      const edge = frame(i + 1, side).p.sub(frame(i, side).p);
-      min = Math.min(min, edge.dot(dir));
+it.each(courses.map((_, i) => i))(
+  '최대 도로 폭의 코너에서도 안쪽 경계가 역행하지 않는다 · 코스 %i',
+  (map) => {
+    const { frame } = createRace([0, 1], map, 1, 30).route;
+    let min = Infinity;
+    for (let i = 0; i < lap; i++) {
+      const dir = frame(i + 1).p.sub(frame(i).p);
+      for (const side of [-12.5, 12.5]) {
+        const edge = frame(i + 1, side).p.sub(frame(i, side).p);
+        min = Math.min(min, edge.dot(dir));
+      }
     }
-  }
-  expect(min).toBeGreaterThan(0.05);
-});
+    expect(min).toBeGreaterThan(0.05);
+  },
+);
 
-it.each([0, 1, 2, 3])('지름길 %i · 양쪽 진입, 매끄러운 합류, 랩별 횟수와 완주', (map) => {
+it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 합류, 랩별 횟수와 완주', (map) => {
   for (const n of [2, 6, 11]) {
     const race = createRace(
       Array.from({ length: n }, (_, i) => i),
@@ -125,7 +128,12 @@ it.each([0, 1, 2, 3])('지름길 %i · 양쪽 진입, 매끄러운 합류, 랩�
     for (let i = 0; i < 7200 && race.cars.some((c) => !c.finish); i++) {
       race.step();
       race.cars.forEach((c, j) => {
-        if (c.d < prev[j] || c.d - prev[j] > 1.5 || Math.abs(c.x) > c.bound + 0.001) throw Error('경로 이탈');
+        if (
+          (c.d < prev[j] && (c.returned !== race.time || prev[j] - c.d > 12.00001)) ||
+          c.d - prev[j] > 1.5 ||
+          Math.abs(c.x) > c.bound + 0.001
+        )
+          throw Error('경로 이탈');
         prev[j] = c.d;
         if (c.shortcut) passes[Math.floor(c.d / lap)].add(c.id);
       });
@@ -157,4 +165,29 @@ it('cycles the camera and respects manual follow and the final straight', () => 
   expect(subject(cars, lap, 7, 1).car).toBe(cars[1]);
   cars[0].d = lap - 149;
   expect(subject(cars, lap, 7, -1).car).toBe(cars[0]);
+});
+
+it.each([1, 4, 5, 6, 7])('피격 추락, 실드 방어와 12m 후방 복귀 · %i', (map) => {
+  const r = createRace([0, 1, 2], map, 1, 33);
+  while (r.attack < 0.93) r.step();
+  const [a, b, c] = r.cars;
+  for (const car of r.cars) {
+    car.d = 300;
+    car.shield = 0;
+    car.cast = 99;
+    car.x = car.target = r.limit;
+    car.steer = 0;
+  }
+  b.shield = r.time + 4;
+  b.x = -r.limit;
+  c.x = 0;
+  while (r.attack < 1) r.step();
+  expect(a.falling).toBe(true);
+  expect(b.falling || c.falling).toBe(false);
+  const d = a.d;
+  for (let i = 0; i < 100 && a.falling; i++) r.step();
+  expect(a.falling).toBe(false);
+  expect(a.d).toBeCloseTo(d - 12);
+  expect(a.shield).toBeGreaterThan(r.time);
+  expect(a.v).toBeGreaterThan(0);
 });

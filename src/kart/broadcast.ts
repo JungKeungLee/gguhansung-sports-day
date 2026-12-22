@@ -17,6 +17,8 @@ export function subject(order: Race['cars'], goal: number, seconds: number, foll
   const first = moving[0] ?? order[0];
   if (chosen) return { car: chosen, zone: '선수 추적' };
   if (first.d >= goal - 150 || moving.length < 2) return { car: first, zone: '결승 중계' };
+  const falling = moving.find((c) => c.falling);
+  if (falling) return { car: falling, zone: '추락 중계' };
   const turn = Math.floor(seconds / 3.25) % 4;
   if (moving.length === 2 ? turn % 2 === 1 : turn === 2)
     return { car: moving[moving.length - 1], zone: '후미' };

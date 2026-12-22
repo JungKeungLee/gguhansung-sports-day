@@ -17,7 +17,11 @@ const stamp = (t: number) => {
 };
 const backdrop = (index: number) =>
   'url("' +
-  assetUrl('backgrounds/grandstand_' + ['night', 'space', 'winter', 'volcano'][index] + '.webp') +
+  assetUrl(
+    'backgrounds/grandstand_' +
+      ['night', 'space', 'winter', 'volcano', 'day', 'night', 'winter', 'space'][index] +
+      '.webp',
+  ) +
   '")';
 
 function Circuit({
@@ -257,13 +261,17 @@ function Circuit({
             <div className="kg-speed">
               <small>{zone}</small>　{focus.shortcut ? '↗ 지름길　' : ''}
               {focus.def.name}　<b>{Math.round(focus.v * 3.6)}</b> km/h　
-              {focus.slow > race.time
-                ? '감속'
-                : focus.boost > race.time
-                  ? 'BOOST'
-                  : focus.drift
-                    ? 'DRIFT'
-                    : ''}
+              {focus.falling
+                ? '추락 중'
+                : race.time - focus.returned < 1.5
+                  ? '코스 복귀'
+                  : focus.slow > race.time
+                    ? '감속'
+                    : focus.boost > race.time
+                      ? 'BOOST'
+                      : focus.drift
+                        ? 'DRIFT'
+                        : ''}
             </div>
             <progress max={race.goal} value={Math.max(0, focus.d)} />
           </>
@@ -298,15 +306,19 @@ function Circuit({
                   : '대기'
                 : c.finish
                   ? '완주'
-                  : c.shortcut
-                    ? '지름길'
-                    : c.shield > race.time
-                      ? '실드'
-                      : c.slow > race.time
-                        ? '감속'
-                        : c.boost > race.time
-                          ? '부스트'
-                          : Math.round(Math.max(0, c.d)) + 'm'}
+                  : c.falling
+                    ? '추락'
+                    : race.time - c.returned < 1.5
+                      ? '복귀'
+                      : c.shortcut
+                        ? '지름길'
+                        : c.shield > race.time
+                          ? '실드'
+                          : c.slow > race.time
+                            ? '감속'
+                            : c.boost > race.time
+                              ? '부스트'
+                              : Math.round(Math.max(0, c.d)) + 'm'}
             </small>
           </button>
         ))}
@@ -334,7 +346,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
     return () => controller.abort();
   }, [fabrics]);
   const [ids, select] = useState(all);
-  const [map, choose] = useState(0);
+  const [map, choose] = useState(4);
   const [laps, setLaps] = useState(1);
   const [race, setRace] = useState<Race | null>(null);
   const [photo, setPhoto] = useState('');
@@ -394,20 +406,31 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
             </div>
           </section>
           <section className="kg-options">
-            <h2>서킷 선택</h2>
-            {courses.map((c, i) => (
-              <button
-                key={c.name}
-                aria-pressed={map === i}
-                onClick={() => choose(i)}
-                style={{ backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i) }}
-              >
-                <b>{c.name}</b>
-                <small>
-                  {c.theme}　·　{c.hazard}
-                </small>
+            <div className="kg-bar">
+              <h2>서킷 선택</h2>
+              <button aria-pressed={map >= 4} onClick={() => choose(4)}>
+                신규 코스
               </button>
-            ))}
+              <button aria-pressed={map < 4} onClick={() => choose(0)}>
+                기존 코스
+              </button>
+            </div>
+            {courses.map(
+              (c, i) =>
+                i >= 4 === map >= 4 && (
+                  <button
+                    key={c.name}
+                    aria-pressed={map === i}
+                    onClick={() => choose(i)}
+                    style={{ backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i) }}
+                  >
+                    <b>{c.name}</b>
+                    <small>
+                      {c.theme}　·　{c.hazard}
+                    </small>
+                  </button>
+                ),
+            )}
             <div className="kg-bar">
               <h2>한 바퀴 1.2 km</h2>
               {[1, 2].map((n) => (
@@ -416,7 +439,11 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                 </button>
               ))}
             </div>
-            <p>민트색 지름길은 자동으로 선택해요. 뒤처진 카트일수록 진입 확률이 높아요.</p>
+            <p>
+              {map >= 4 || map === 1
+                ? '빨간 경계에서 피격되면 추락해요. 최대 12m 뒤에서 실드를 받고 복귀합니다.'
+                : '민트색 지름길은 뒤처진 카트일수록 진입 확률이 높아요.'}
+            </p>
             <button className="kg-start" disabled={ids.length < 2} onClick={start}>
               {ids.length < 2 ? '2명 이상 선택하세요' : ids.length + '명으로 경기 시작　▶'}
             </button>
