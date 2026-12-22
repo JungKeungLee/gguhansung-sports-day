@@ -1,6 +1,9 @@
 import type { Race } from './race';
 
 export const introSeconds = 4;
+// 출발 전 개인 소개 한 명당 시간 → 전체 라인업 introSeconds
+export const spotSeconds = 0.9;
+export const introLength = (count: number) => count * spotSeconds + introSeconds;
 export function gridSlot(index: number, count: number) {
   const cols = count > 6 ? Math.ceil(count / 2) : count;
   const row = index >= cols ? 1 : 0;

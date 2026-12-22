@@ -1,10 +1,12 @@
-import { gridSlot, introSeconds, liveFabric, subject } from './broadcast';
+import { gridSlot, introLength, liveFabric, spotSeconds, subject } from './broadcast';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { CHARACTERS } from '../game/characters';
 import { assetUrl } from '../game/images';
 import { randomSeed } from '../game/rng';
 import { Avatar } from '../ui/Avatar';
-import { initAudio, sfx } from '../ui/sound';
+import { kartSound } from './audio';
+import { LapBanner, SoundPanel, Status } from './hud';
+import { boosts, kartNames } from './karts';
 import { courses, createRace, descriptions, dt, tunnelFactor, powers, type Race } from './race';
 import { makeView } from './view';
 import './kart.css';
@@ -72,7 +74,9 @@ function Circuit({
   const [fallback, setFallback] = useState(false);
   const [count, setCount] = useState(3);
   const [intro, setIntro] = useState(true);
+  const [spot, setSpot] = useState(0);
   const opt = options.current;
+  const [banner, setBanner] = useState({ text: '', final: false, stamp: 0 });
   const order = race.sorted();
   const { car: focus, zone } = subject(order, race.goal, opt.seconds, opt.follow);
   useEffect(() => {
@@ -83,9 +87,17 @@ function Circuit({
     const diagram = diagrams[race.map];
     const paths = ctx ? [new Path2D(diagram.main), new Path2D(diagram.bridges)] : null;
     setFallback(!view);
+    const laps = race.goal / lap;
+    kartSound.music(race.map);
+    // 바퀴 연출 상태: 선두가 완주한 바퀴 수, 예약된 FINAL LAP, 배너 숨김 시각
+    let shownLap = 0,
+      finalAt = 0,
+      hideAt = 0;
+    // 중계 중인 카트의 직전 상태 (효과음 트리거)
+    const heard = { id: -1, pickup: 0, boost: false, falling: false, struck: 0 };
     let handle = 0,
       last = performance.now(),
-      timer = -3 - introSeconds,
+      timer = -3 - introLength(race.cars.length),
       remaining = 0,
       message = '',
       photo = '',
@@ -96,6 +108,7 @@ function Circuit({
       const delta = Math.min(0.25, Math.max(0, (now - last) / 1000));
       last = now;
       if (opt.paused || document.hidden) {
+        kartSound.silence();
         handle = requestAnimationFrame(frame);
         return;
       }
@@ -103,18 +116,22 @@ function Circuit({
       if (timer < -3) {
         timer = opt.skip ? -3 : timer + delta;
         if (timer < -3) {
-          view?.introduce(timer + 3 + introSeconds);
+          const shown = timer + 3 + introLength(race.cars.length);
+          setSpot(Math.floor(shown / spotSeconds));
+          view?.introduce(shown);
           handle = requestAnimationFrame(frame);
           return;
         }
         timer = -3;
         setIntro(false);
-        sfx.countdown();
+        kartSound.cue('countdown');
       }
       if (timer < 0) {
         timer += delta;
+        const before = Math.ceil(-(timer - delta));
         setCount(Math.max(0, Math.ceil(-timer)));
-        if (timer >= 0) sfx.go();
+        if (timer >= 0) kartSound.cue('go');
+        else if (Math.ceil(-timer) < before) kartSound.cue('countdown');
       } else {
         opt.seconds += delta;
         remaining += delta * opt.speed;
@@ -127,6 +144,38 @@ function Circuit({
       }
       const ranked = race.sorted();
       const { car, zone } = subject(ranked, race.goal, opt.seconds, opt.follow);
+      // 바퀴 완료·마지막 바퀴 연출 (1바퀴 경기는 기존 결승 연출만)
+      const leaderLap = Math.floor(Math.max(0, ranked[0].d) / lap);
+      if (laps > 1 && leaderLap > shownLap && leaderLap < laps) {
+        shownLap = leaderLap;
+        setBanner({ text: leaderLap + ' LAP 완료!', final: false, stamp: now });
+        kartSound.cue('lap');
+        hideAt = now + 1500;
+        if (leaderLap === laps - 1) finalAt = now + 1150;
+      }
+      if (finalAt && now >= finalAt) {
+        finalAt = 0;
+        setBanner({ text: 'FINAL LAP', final: true, stamp: now });
+        kartSound.cue('final');
+        kartSound.music(race.map, true);
+        hideAt = now + 1900;
+      }
+      if (hideAt && now >= hideAt) {
+        hideAt = 0;
+        setBanner((b) => ({ ...b, text: '' }));
+      }
+      // 엔진·드리프트 루프와 중계 카트 효과음
+      const racing = timer >= 0 && !finishAt && !car.finish;
+      kartSound.drive(car.v, !!car.drift, car.boost > race.time, racing);
+      if (heard.id !== car.id) Object.assign(heard, { id: car.id, pickup: car.pickup, boost: car.boost > race.time, falling: car.falling, struck: car.struck });
+      else if (racing) {
+        if (car.pickup !== heard.pickup) kartSound.cue('item');
+        const boosting = car.boost > race.time;
+        if (boosting && !heard.boost) kartSound.cue('boost');
+        if (car.falling && !heard.falling) kartSound.cue('fall');
+        else if (car.struck !== heard.struck) kartSound.cue('hit');
+        Object.assign(heard, { pickup: car.pickup, boost: boosting, falling: car.falling, struck: car.struck });
+      }
       const capture = !photo && ranked[0].finish > 0;
       if (view)
         view.draw(
@@ -164,19 +213,21 @@ function Circuit({
       }
       if (capture) {
         photo = screen.toDataURL('image/png');
-        sfx.shutter();
+        kartSound.cue('shutter');
       }
       if (message !== race.message) {
         message = race.message;
-        if (message.startsWith('꾸로')) sfx.kkuro();
-        else if (message) sfx.skill();
+        if (message.startsWith('꾸로')) kartSound.cue('kkuro');
+        else if (message) kartSound.cue('skill');
       }
       if (now - lastUI > 80) {
         render((n) => n + 1);
         lastUI = now;
       }
       if (finishAt && now - finishAt > 850) {
-        sfx.winner();
+        kartSound.silence();
+        kartSound.cue('winner');
+        kartSound.music(7);
         done(photo);
         return;
       }
@@ -185,9 +236,10 @@ function Circuit({
     handle = requestAnimationFrame(frame);
     return () => {
       cancelAnimationFrame(handle);
+      kartSound.silence();
       view?.dispose();
     };
-  }, [race, done, opt, fabrics]);
+  }, [race, done, opt, fabrics, lap]);
   const lapNo = Math.min(race.goal / lap, Math.floor(Math.max(0, focus.d) / lap) + 1);
   return (
     <div className="kg-live">
@@ -211,7 +263,20 @@ function Circuit({
             >
               소개 건너뛰기 ▶
             </button>
-            {race.cars.map((c, i) => {
+            {spot < race.cars.length && (
+              <div className="kg-spot" key={spot} style={{ '--tone': race.cars[spot].def.color } as CSSProperties}>
+                <small>
+                  DRIVER {String(spot + 1).padStart(2, '0')} / {race.cars.length}
+                </small>
+                <b>{race.cars[spot].def.name}</b>
+                <span>{kartNames[race.cars[spot].id]}</span>
+                <em>
+                  <i style={{ background: `linear-gradient(90deg, ${boosts[race.cars[spot].id][0]}, ${boosts[race.cars[spot].id][1]})` }} />
+                  {powers[race.cars[spot].id]}
+                </em>
+              </div>
+            )}
+            {spot >= race.cars.length && race.cars.map((c, i) => {
               const { x, y } = gridSlot(i, race.cars.length);
               return (
                 <div
@@ -278,6 +343,7 @@ function Circuit({
                 {opt.paused ? '일시정지' : count || 'GO!'}
               </strong>
             )}
+            <LapBanner {...banner} />
             {race.message && (
               <div className="kg-event">
                 {fallback && race.message.startsWith('꾸로') && (
@@ -331,30 +397,10 @@ function Circuit({
           >
             <b>{i + 1}</b>
             <Avatar def={c.def} size={48} art="profile" />
-            {c.def.name}
-            <small>
-              {intro
-                ? fabrics.has(c.id)
-                  ? 'LIVE'
-                  : '대기'
-                : c.finish
-                  ? '완주'
-                  : c.falling
-                    ? '추락'
-                    : race.time - c.returned < 1.5
-                      ? '복귀'
-                      : c.tunnel
-                        ? '가속 터널'
-                        : c.shortcut
-                          ? '지름길'
-                          : c.shield > race.time
-                            ? '실드'
-                            : c.slow > race.time
-                              ? '감속'
-                              : c.boost > race.time
-                                ? '부스트'
-                                : Math.round(Math.max(0, c.d)) + 'm'}
-            </small>
+            <span className="kg-who">
+              {c.def.name}
+              {intro ? <small>{fabrics.has(c.id) ? 'LIVE' : '대기'}</small> : <Status c={c} time={race.time} />}
+            </span>
           </button>
         ))}
       </aside>
@@ -362,8 +408,45 @@ function Circuit({
   );
 }
 
-export default function Kart({ home, sound }: { home: () => void; sound: () => void }) {
+const podium3d = typeof document !== 'undefined' && !!document.createElement('canvas').getContext('webgl2');
+// 시상식 3D 단상 (WebGL 미지원 환경은 기존 일러스트로 대체)
+function Podium({ cars }: { cars: Race['cars'] }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const latest = useRef(cars);
+  latest.current = cars;
+  const ids = cars.map((c) => c.id).join();
+  useEffect(() => {
+    const cars = latest.current;
+    if (!ref.current || !podium3d) return;
+    let stop: (() => void) | undefined,
+      alive = true;
+    void import('./podium').then(({ mountPodium }) => {
+      if (alive && ref.current) stop = mountPodium(ref.current, cars);
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [ids]);
+  return podium3d ? <canvas ref={ref} className="kg-stage3d" width={1080} height={430} /> : null;
+}
+
+export default function Kart({ home }: { home: () => void; sound?: () => void }) {
   const [fabrics] = useState(() => new Map<number, HTMLCanvasElement>());
+  const [panel, setPanel] = useState(false);
+  // 카트 전용 사운드: 화면에 들어오면 로비 음악, 나가면 정지
+  useEffect(() => {
+    const wake = () => {
+      kartSound.unlock();
+      if (!document.querySelector('.kg-live')) kartSound.music(7);
+    };
+    window.addEventListener('pointerdown', wake, true);
+    return () => {
+      window.removeEventListener('pointerdown', wake, true);
+      kartSound.stopMusic();
+      kartSound.silence();
+    };
+  }, []);
   const [, refresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
@@ -386,7 +469,7 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
   const [race, setRace] = useState<Race | null>(null);
   const [photo, setPhoto] = useState('');
   const start = () => {
-    initAudio();
+    kartSound.unlock();
     setPhoto('');
     setRace(createRace(ids, map, laps, randomSeed()));
   };
@@ -399,7 +482,8 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
           <h1>꾸한성 카트 레이싱</h1>
         </div>
         <h2>{race ? course.name + '　 ·　' + laps + ' LAP' : '드라이버 선택　' + ids.length + ' / 11'}</h2>
-        <button onClick={sound}>사운드 설정</button>
+        <button onClick={() => setPanel((v) => !v)}>사운드 설정</button>
+        {panel && <SoundPanel close={() => setPanel(false)} />}
         <button onClick={home}>메인으로</button>
       </header>
       {!race ? (
@@ -435,7 +519,8 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
                     }}
                   />
                   <b>{c.name}</b>
-                  <small>{powers[i]}</small>
+                  <small>{kartNames[i]}</small>
+                  <small className="kg-power">{powers[i]}</small>
                 </button>
               ))}
             </div>
@@ -501,13 +586,14 @@ export default function Kart({ home, sound }: { home: () => void; sound: () => v
         <div className="kg-results">
           <section>
             <h2>우승　{race.sorted()[0].def.name}</h2>
+            <Podium cars={race.sorted().slice(0, 3)} />
             <div className="kg-podium">
               {[1, 0, 2].map((i) => {
                 const c = race.sorted()[i];
                 return (
                   c && (
                     <div key={i}>
-                      <Avatar def={c.def} art="win" size={i === 0 ? 230 : 164} />
+                      {!podium3d && <Avatar def={c.def} art="win" size={i === 0 ? 230 : 164} />}
                       <b>
                         {i + 1}위　{c.def.name}
                       </b>

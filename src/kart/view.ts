@@ -1,4 +1,4 @@
-import { gridSlot } from './broadcast';
+import { gridSlot, spotSeconds } from './broadcast';
 import * as T from 'three';
 import { buildKart, buildKkuro } from './models';
 import { Rng } from '../game/rng';
@@ -82,6 +82,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   floor.position.y = ground;
   scene.add(floor);
   const parts = new Map<string, T.Matrix4[]>();
+  // 도로 위를 덮을 수 있는 구조물(터널 벽·천장, 갱도 지붕, 게이트)은 따로 모아
+  // 카메라와 캐릭터 사이를 가리면 투명하게 만든다.
+  const veilParts = new Map<string, T.Matrix4[]>();
+  let veiling = false;
   function block(
     d: number,
     x: number,
@@ -98,8 +102,9 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       .makeRotationFromEuler(new T.Euler(h < 1 ? pitch : 0, angle, roll, 'YXZ'))
       .scale(new T.Vector3(w, h, l))
       .setPosition(p);
-    if (!parts.has(color)) parts.set(color, []);
-    parts.get(color)!.push(m);
+    const bucket = veiling ? veilParts : parts;
+    if (!bucket.has(color)) bucket.set(color, []);
+    bucket.get(color)!.push(m);
   }
   // Continuous road strips follow both the elevation and the inside of tight bends.
   function strip(x: number, w: number, h: number, color: string) {
@@ -230,6 +235,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     }
   }
   if (race.map === 2) {
+    veiling = true;
     for (const cut of cuts)
       for (let d = cut.start + 58; d <= cut.end - 58; d += 7) {
         for (const side of [-1, 1]) {
@@ -240,14 +246,17 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         block(d, 0, 11, 16, 1.5, 8, '#372642', true);
         block(d, 0, 9.4, 4, 0.18, 0.5, white, true);
       }
+    veiling = false;
     for (const x of [-2, 2]) strip(x, 0.18, 0.034, '#c4b4ab');
   }
   if (race.map === 3) {
     for (let d = 150; d < 360; d += 3) block(d, 0, 0.024, edge * 2 - 2, 0.027, 3.3, '#89ddfb');
+    veiling = true;
     for (let d = 160; d < 216; d += 16) {
       for (const side of [-1, 1]) block(d, side * (edge + 1), 5, 2, 14, 3, '#bcfaff', false, side * 0.17);
       block(d, 0, 12, edge * 2, 2, 3, white);
     }
+    veiling = false;
   }
   if (race.map === 4) {
     for (let d = 210; d < 336; d += 3) {
@@ -257,6 +266,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     }
   }
   // High clearance for the overhead camera. Lights trace the full acceleration zone.
+  veiling = true;
   for (const [entry, exit] of tunnel) {
     for (let d = entry; d < exit; d += 3) {
       for (const side of [-1, 1]) {
@@ -271,6 +281,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       }
     }
   }
+  veiling = false;
   const obstacles = traps.map((d) => {
     let m: T.Mesh;
     if (race.map === 5) {
@@ -379,9 +390,11 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         block(d, 0, -1.3, edge * 2 + 1, 0.9, 2.8, '#5e5778');
       }
       if (d % 36 === 0 && quiet(d) && !exposed(race.map, d) && !forked(d)) {
+        veiling = true;
         for (const side of [-1, 1]) block(d, side * (edge + 1.3), 4.6, 0.4, 9.2, 0.4, '#2a2436');
         block(d, 0, 9.1, edge * 2 + 3.4, 0.5, 0.5, '#6d6584');
         block(d, 0, 8.3, edge * 2, 0.12, 0.12, neon);
+        veiling = false;
       }
     }
     for (const x of [-2.2, 2.2]) strip(x, 0.22, 0.04, '#cfc8dd');
@@ -411,6 +424,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     }
     for (let d = 30; d < lap; d += 60) {
       if (!quiet(d) || exposed(race.map, d) || forked(d)) continue;
+      veiling = true;
       for (const side of [-1, 1]) {
         block(d, side * (edge + 1.1), 4.6, 1.3, 9.2, 1.3, '#7a2a1c');
         block(d, side * (edge + 1.1), 0.4, 1.9, 0.8, 1.9, '#3b2318');
@@ -418,6 +432,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       block(d, 0, 9.6, edge * 2 + 5, 0.8, 1.8, '#7a2a1c');
       block(d, 0, 10.4, edge * 2 + 7, 0.6, 2.6, '#2f201a');
       block(d, 0, 8.9, edge * 2, 0.35, 0.4, neon);
+      veiling = false;
     }
     for (let d = quicksand[0]; d < quicksand[1]; d += 3)
       for (const side of [-1, 1]) block(d, side * (edge * 0.75), 0.03, edge * 0.5, 0.03, 3.3, '#b8925a');
@@ -431,6 +446,103 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     const mesh = new T.InstancedMesh(box, paint(color), list.length);
     list.forEach((m, i) => mesh.setMatrixAt(i, m));
     scene.add(mesh);
+  }
+  const veils = [...veilParts].map(([color, list]) => {
+    const material = new T.MeshBasicMaterial({ color, transparent: true });
+    const mesh = new T.InstancedMesh(box, material, list.length);
+    list.forEach((m, i) => mesh.setMatrixAt(i, m));
+    mesh.computeBoundingSphere();
+    scene.add(mesh);
+    return { mesh: mesh as T.Mesh, material, fade: 1, own: true };
+  });
+  // 결승·아이템 존 현수막도 시선을 가리면 투명하게 (보이기 여부는 draw 에서 관리)
+  for (const { banner } of signs)
+    veils.push({ mesh: banner, material: banner.material as T.MeshBasicMaterial, fade: 1, own: false });
+  const bannerMeshes = signs.map((s) => s.banner as T.Object3D);
+  // InstancedMesh.raycast 는 인스턴스 전부를 검사하므로, 구조물을 xz 격자에 미리 나눠 두고
+  // 시선이 지나는 칸의 상자만 각자의 로컬 공간에서 정확히 검사한다.
+  const CELL = 12;
+  type Piece = { veil: number; inv: T.Matrix4; seen: number };
+  const grid = new Map<number, Piece[]>();
+  const cellKey = (x: number, z: number) => (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
+  const corner = new T.Vector3();
+  [...veilParts.values()].forEach((list, veil) =>
+    list.forEach((m) => {
+      const piece = { veil, inv: m.clone().invert(), seen: 0 };
+      let x0 = Infinity,
+        x1 = -Infinity,
+        z0 = Infinity,
+        z1 = -Infinity;
+      for (let k = 0; k < 8; k++) {
+        corner.set(k & 1 ? 0.5 : -0.5, k & 2 ? 0.5 : -0.5, k & 4 ? 0.5 : -0.5).applyMatrix4(m);
+        x0 = Math.min(x0, corner.x);
+        x1 = Math.max(x1, corner.x);
+        z0 = Math.min(z0, corner.z);
+        z1 = Math.max(z1, corner.z);
+      }
+      // 시선은 CELL/2 간격으로 표본을 찍으므로 반 칸만큼 넓혀 등록해 모서리를 스치는 경우도 잡는다.
+      const pad = CELL / 2;
+      for (let cx = Math.floor((x0 - pad) / CELL); cx <= Math.floor((x1 + pad) / CELL); cx++)
+        for (let cz = Math.floor((z0 - pad) / CELL); cz <= Math.floor((z1 + pad) / CELL); cz++) {
+          const key = cellKey(cx * CELL, cz * CELL);
+          if (!grid.has(key)) grid.set(key, []);
+          grid.get(key)!.push(piece);
+        }
+    }),
+  );
+  const unit = new T.Box3(new T.Vector3(-0.5, -0.5, -0.5), new T.Vector3(0.5, 0.5, 0.5));
+  const ray = new T.Raycaster(),
+    local = new T.Ray(),
+    from = new T.Vector3(),
+    to = new T.Vector3(),
+    at = new T.Vector3(),
+    probe = new T.Vector3(),
+    goal = new T.Vector3(),
+    sight = new T.Vector3(),
+    hits: T.Intersection[] = [];
+  let stamp = 0;
+  // 선분 eye→target 을 가리는 구조물 인덱스를 blocked 에 추가
+  function sweep(eye: T.Vector3, target: T.Vector3, blocked: Set<number>) {
+    stamp++;
+    const steps = Math.ceil(eye.distanceTo(target) / (CELL / 2));
+    let lastKey = -1;
+    for (let s = 0; s <= steps; s++) {
+      probe.lerpVectors(eye, target, s / steps);
+      const key = cellKey(probe.x, probe.z);
+      if (key === lastKey) continue;
+      lastKey = key;
+      for (const piece of grid.get(key) ?? []) {
+        if (piece.seen === stamp || blocked.has(piece.veil)) continue;
+        piece.seen = stamp;
+        from.copy(eye).applyMatrix4(piece.inv);
+        to.copy(target).applyMatrix4(piece.inv);
+        const span = from.distanceTo(to);
+        local.set(from, to.sub(from).divideScalar(span));
+        if (local.intersectBox(unit, at) && at.distanceTo(from) <= span) blocked.add(piece.veil);
+      }
+    }
+  }
+  // 카메라 → 캐릭터(머리·카트) 시선을 가리는 구조물을 서서히 투명하게
+  function unveil(eye: T.Vector3, subject: T.Object3D, mix: number) {
+    const blocked = new Set<number>();
+    for (const h of [2.4, 0.9]) {
+      sight.copy(subject.position).setY(subject.position.y + h).sub(eye);
+      const far = sight.length() - 1.2;
+      if (far <= 0) continue;
+      sight.normalize();
+      sweep(eye, goal.copy(eye).addScaledVector(sight, far), blocked);
+      ray.set(eye, sight);
+      ray.far = far;
+      hits.length = 0;
+      ray.intersectObjects(bannerMeshes, false, hits);
+      for (const hit of hits) blocked.add(veils.findIndex((v) => v.mesh === hit.object));
+    }
+    veils.forEach((v, i) => {
+      v.fade += ((blocked.has(i) ? 0.14 : 1) - v.fade) * Math.max(mix, 0.35);
+      v.material.opacity = v.fade;
+      v.material.depthWrite = v.fade > 0.97;
+      if (v.own) v.mesh.visible = v.fade > 0.03;
+    });
   }
 
   const sparks = new T.BufferGeometry();
@@ -590,10 +702,42 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       }
     }
   }
+  // 출발 전 소개: 한 명씩 회전대 위에서 소개한 뒤 전체 라인업
+  const stage = new T.Group();
+  {
+    const disc = new T.Mesh(new T.CylinderGeometry(4.6, 5, 0.5, 48), new T.MeshStandardMaterial({ color: '#2a2446', roughness: 0.5 }));
+    const rim = new T.Mesh(new T.TorusGeometry(4.75, 0.12, 8, 64), new T.MeshBasicMaterial({ color: white }));
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.26;
+    stage.add(disc, rim);
+    stage.visible = false;
+    parade.add(stage);
+  }
   function introduce(t: number) {
+    const spot = Math.floor(t / spotSeconds);
+    const solo = spot < cars.length;
+    stage.visible = solo;
+    if (solo) {
+      const rim = stage.children[1] as T.Mesh;
+      (rim.material as T.MeshBasicMaterial).color.set(cars[spot].c.def.color);
+      stage.position.set(3.2, -5.6, -2);
+      stage.rotation.set(0.32, 0, 0);
+    }
     cars.forEach(({ model, animate, name, shield, burst, hazard }, i) => {
       if (model.parent !== parade) parade.add(model);
       name.visible = shield.visible = burst.visible = hazard.visible = false;
+      if (solo) {
+        model.visible = i === spot;
+        if (i !== spot) return;
+        const k = (t % spotSeconds) / spotSeconds;
+        model.scale.setScalar(2.05 * Math.min(1, 0.75 + k * 2));
+        model.position.set(3.2, -5.2, 0);
+        model.rotation.set(0.3, -0.9 + k * 1.5, 0);
+        animate(t, k < 0.55 ? 2 : 4);
+        return;
+      }
+      model.visible = true;
+      model.scale.setScalar(1);
       const slot = gridSlot(i, cars.length);
       model.position.set(slot.x, slot.y - 1.16, 0);
       model.rotation.set(0.26, -0.33 + 0.42 * Math.sin(t * 0.96 + i * 0.11), 0);
@@ -602,9 +746,50 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     renderer.render(parade, lens);
   }
   function restoreGrid() {
-    if (parade.children.length > 2) for (const { model } of cars) scene.add(model);
+    if (cars[0].model.parent === parade)
+      for (const { model } of cars) {
+        model.scale.setScalar(1);
+        scene.add(model);
+      }
   }
-  let onBridge = 0;
+  // 개발 전용: 카메라→캐릭터 시선을 가리는 불투명 물체 검사 (QA 스크립트용, 배포 빌드에서 제거)
+  let probeTarget: { subject: T.Object3D; target: Race['cars'][number]; mode: string } | null = null;
+  if (import.meta.env.DEV) (window as any).__kr = { renderer, scene };
+  if (import.meta.env.DEV)
+    (window as any).__kartProbe = () => {
+      if (!probeTarget) return null;
+      const { subject, target, mode } = probeTarget;
+      const skip = new Set<T.Object3D>([kkuro, ...halos, ...shock]);
+      for (const e of cars) skip.add(e.model);
+      const solid: T.Object3D[] = [];
+      scene.children.forEach((o) => {
+        if (skip.has(o) || !o.visible || !(o instanceof T.Mesh)) return;
+        const m = o.material as T.Material & { opacity: number };
+        if (m.transparent && m.opacity < 0.5) return;
+        solid.push(o);
+      });
+      const blocked: string[] = [];
+      for (const h of [2.4, 0.9]) {
+        const goal = subject.position.clone().setY(subject.position.y + h);
+        const dir = goal.clone().sub(camera.position);
+        const r = new T.Raycaster(camera.position.clone(), dir.clone().normalize(), 0, dir.length() - 1.2);
+        const hit = r.intersectObjects(solid, false)[0];
+        if (hit) blocked.push(((hit.object as T.Mesh).material as T.MeshBasicMaterial).color?.getHexString?.() ?? hit.object.type);
+      }
+      return { mode, d: +(target.d % lap).toFixed(1), tunnel: target.tunnel, shortcut: target.shortcut, blocked };
+    };
+  let onBridge = 0,
+    cave = 0;
+  // 터널 질주 연출: 캐릭터 앞에서 뒤로 흘러가는 빛 고리
+  const halos = Array.from({ length: 6 }, () => {
+    const m = new T.Mesh(
+      new T.TorusGeometry(1, 0.035, 4, 40),
+      new T.MeshBasicMaterial({ color: cyan, transparent: true, opacity: 0.5, depthWrite: false, blending: T.AdditiveBlending }),
+    );
+    m.visible = false;
+    scene.add(m);
+    return m;
+  });
   let lastTime = -1,
     anchor = 0,
     offset = 0;
@@ -628,15 +813,20 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       const point = frame(d, x, y).p;
       return onBridge < 0.001 ? point : point.lerp(frame(d, x, y, true).p, onBridge);
     }
+    // 터널·갱도 지름길: 카메라를 낮추고 당겨 천장 아래에서 따라간다.
+    const legacy = import.meta.env.DEV && (window as any).__noVeil; // QA 비교용: 수정 전 카메라
+    const covered = !legacy && (target.tunnel || (race.map === 2 && target.shortcut));
+    cave += ((covered ? 1 : 0) - cave) * mix;
     const pos = follow(
-      lead + (front ? 8 : high ? -18 - pad : -11 - pad),
+      // 추적 시점은 캐릭터 상체와 카트 뒷모습이 크게 보이도록 조금 더 가깝고 낮게
+      lead + (front ? 8 : (high ? -18 - pad : auto ? -11 - pad : -9.6 - pad * 0.7) + cave * (high ? 2 : 2.5 + pad * 0.4)),
       front ? target.x + 2 : offset,
-      front ? 3.95 : high ? 18 + pad : auto ? 10 + pad : 6.7,
+      front ? 3.95 : (high ? 18 + pad : auto ? 10 + pad : 6.1) - cave * (high ? 4 : auto ? 3 + pad : 1.0),
     );
     const look = follow(
       lead + (front ? 0 : high ? 1 : 4),
       front ? target.x : offset * 0.72,
-      front ? 1.64 : 1,
+      front ? 1.64 : high || auto ? 1 : 1.45,
     );
     const time = race.time,
       phase = race.attack;
@@ -750,6 +940,20 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       name.scale.set(c.id === id ? 3.1 : 2.45, c.id === id ? 0.76 : 0.6, 1);
       name.position.y = c.id === id ? 4.13 : 3.93;
     }
+    const subject = cars.find((e) => e.c.id === id)!.model;
+    if (!legacy) unveil(pos, subject, mix);
+    if (import.meta.env.DEV) probeTarget = { subject, target, mode: front ? 'front' : high ? 'high' : auto ? 'auto' : 'chase' };
+    const glow = target.tunnel && !front;
+    halos.forEach((m, i) => {
+      m.visible = glow;
+      if (!glow) return;
+      const u = (i + ((time * 5.5) % 1)) / halos.length;
+      const f = frame(target.d + 26 - u * 30, 0, 5.2);
+      m.position.copy(f.p);
+      m.rotation.set(0, f.angle, 0);
+      m.scale.set(edge + 0.6, 6, 1);
+      (m.material as T.MeshBasicMaterial).opacity = 0.55 * Math.sin(u * Math.PI);
+    });
     renderer.render(scene, camera);
   }
   function dispose() {

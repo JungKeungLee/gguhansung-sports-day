@@ -171,6 +171,11 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     item: 0,
     pickup: -10,
     reward: '',
+    // 화면 표시 전용 기록(판정에는 쓰지 않음): 스킬 사용 시각·대상, 마지막 피격 원인
+    used: -10,
+    aim: '',
+    struck: -10,
+    struckBy: '',
     hit: -10,
     tunnel: false,
     trapHit: -10,
@@ -217,6 +222,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           c.steer = 0;
         }
         c.hit = t;
+        c.struck = t;
+        c.struckBy = '꾸로';
         const hit = rng.range(1.1, 2.1);
         if (!trick) {
           if (map === 4) c.boost = 0;
@@ -261,6 +268,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (t >= c.cast) {
         c.cast = t + rng.range(12, 17);
         announce(c.def.name + '  ·  ' + powers[c.id]);
+        c.used = t;
+        c.aim = '';
+        const mark = (v: (typeof cars)[number]) => {
+          c.aim = v.def.name;
+          v.struck = t;
+          v.struckBy = c.def.name;
+        };
         switch (c.id) {
           case 0:
             c.boost = t + 1.65;
@@ -272,6 +286,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             break;
           case 2:
             if (ahead && ahead.shield <= t) {
+              mark(ahead);
               ahead.steer = 12;
               ahead.target = 5;
               ahead.slow = t + 1;
@@ -280,6 +295,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             break;
           case 3:
             if (ahead && ahead.shield <= t) {
+              mark(ahead);
               ahead.slow = t + 1.3;
               ahead.target = -ahead.x;
             }
@@ -301,7 +317,10 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             c.boost = t + 1.2;
             break;
           case 8:
-            if (i && live[0].shield <= t) live[0].slow = t + 1.15;
+            if (i && live[0].shield <= t) {
+              mark(live[0]);
+              live[0].slow = t + 1.15;
+            }
             c.boost = t + (i ? 1 : 1.55);
             break;
           case 9:
@@ -446,6 +465,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             .find((a) => !a.falling && !a.finish && a.shield <= t);
           if (victim && rng.next() < 0.38) {
             victim.slow = Math.max(victim.slow, t + 1.1);
+            victim.struck = t;
+            victim.struckBy = c.def.name + ' 잉크탄';
             c.reward = '잉크탄 ▸ ' + victim.def.name;
           } else if (rng.next() < 0.28) {
             c.shield = t + 3.4;
