@@ -62,6 +62,9 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
     let lastFlush = -Infinity, lastSfx = 0, lastChange = -Infinity;
     let previous: LiveBall | undefined;
     let castTimer: number | undefined;
+    let castHold = 0;
+    let castWait: number | undefined;
+    let castNext: Cast | null = null;
     setCast(null);
     let changeTimer: number | undefined;
     const refresh = (time: number, complete = false) => {
@@ -84,9 +87,21 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
       onCast: value => {
         if(value.trick) pinballCue(value.trick==='quake'?'blast':value.trick==='wave'?'wind':'charge');
         else sfx.skill();
-        window.clearTimeout(castTimer);
-        setCast(value);
-        castTimer=window.setTimeout(()=>setCast(null),1850);
+        // 꾸로의 장난(이름·그림)은 표시 시간(1.85초) 동안 다른 스킬명으로 덮지 않음. 멤버 스킬명은 최소 0.7초 보인 뒤 최신 것으로 교체
+        const show=(v:Cast)=>{
+          window.clearTimeout(castTimer); window.clearTimeout(castWait);
+          castNext=null;
+          setCast(v);
+          castHold=performance.now()+(v.trick?1850:700);
+          castTimer=window.setTimeout(()=>setCast(null),1850);
+        };
+        const now=performance.now();
+        if(value.trick || now>=castHold) show(value);
+        else {
+          castNext=value;
+          window.clearTimeout(castWait);
+          castWait=window.setTimeout(()=>{ if(castNext) show(castNext); },castHold-now);
+        }
       },
       onSlowMotion: active => { setSlow(active); if (active) sfx.heartbeat(); },
       onFinish: (rec) => {
@@ -122,6 +137,7 @@ export function PinballScreen({ onUndo, balls, mode, mapId, stageScale, onHome, 
       window.clearTimeout(resultTimer);
       window.clearTimeout(changeTimer);
       window.clearTimeout(castTimer);
+      window.clearTimeout(castWait);
       const gl = (game.renderer as { gl?: WebGLRenderingContext } | null)?.gl;
       game.destroy(true);
       sceneRef.current = null;
