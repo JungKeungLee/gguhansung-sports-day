@@ -1,3 +1,4 @@
+import { PinballBadge } from './PinballBadge';
 import './rerollTimer.css';
 import { clockText, durationSeconds, secondsLeft } from '../pinball/timer';
 import { initAudio, sfx } from './sound';
@@ -47,9 +48,7 @@ function RerollTimer({ deadline, onChange }: {
     };
   }, [deadline, onChange]);
 
-  if (deadline === 0) return <section className="pbr-timer closed" role="status">
-    <strong>리롤 마감</strong><small>대기 시간이 끝나 우승자가 확정됐어요.</small>
-  </section>;
+  if (deadline === 0) return null;
   if (deadline) return <section className={`pbr-timer ${left <= 5 ? 'urgent' : ''}`}>
     <header>리롤 요청 대기<button onClick={() => {
       if (Date.now() < deadline) onChange(null);
@@ -58,20 +57,26 @@ function RerollTimer({ deadline, onChange }: {
     <progress value={left} max={seconds} aria-label="남은 시간" />
     <small>0초가 되면 우승자가 확정돼요.</small>
   </section>;
-  return <form className="pbr-timer" onSubmit={event => {
-    event.preventDefault();
+  function start(seconds: number) {
     if (!seconds) return;
     initAudio();
     try { sessionStorage.setItem(delayKey, String(seconds)); } catch { /* Storage is optional. */ }
+    setInput(String(seconds));
     setLeft(seconds);
     onChange(Date.now() + seconds * 1000);
+  }
+  return <form className="pbr-timer" onSubmit={event => {
+    event.preventDefault();
+    start(seconds);
   }}>
-    <header>리롤 대기 시간<label><input aria-label="리롤 대기 시간(초)" type="number"
-      min={1} max={5999} step={1} value={input} onChange={event => setInput(event.target.value)} />초</label></header>
-    <div>{[10,30,60].map(value => <button type="button" key={value} onClick={() => setInput(String(value))}>{value}초</button>)}
+    <header>리롤 타이머</header>
+    <div>{[30,60,120,180].map(value => <button type="button" key={value}
+      onClick={() => start(value)}>{value}초</button>)}</div>
+    <div><label>직접 입력<input aria-label="리롤 대기 시간(초)" type="number"
+      min={1} max={5999} step={1} value={input} onChange={event => setInput(event.target.value)} />초</label>
       <button type="submit" disabled={!seconds}>시작</button>
     </div>
-    <small>{seconds ? '시간이 끝나면 우승자가 확정돼요.' : '1~5999초 사이의 정수를 입력해 주세요.'}</small>
+    {!seconds && <small>1~5999초 사이의 정수를 입력해 주세요.</small>}
   </form>;
 }
 
@@ -125,7 +130,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
             const r = podium[i];
             return (
               <div key={r.id} className={`pbr-spot p${i + 1}`}>
-                <div className="pbr-ball" style={{ backgroundColor: hex(r.color) }}>{Array.from(r.name)[0]}</div>
+                <div className="pbr-ball" style={{ backgroundColor: hex(r.color) }}>{r.badge!==undefined?<PinballBadge index={r.badge} size={76}/>:Array.from(r.name)[0]}</div>
                 <div className="pbr-name">{r.name}</div>
                 <div className="pbr-time">{r.ordinal}번 공 · {fmtOrder(r.finishOrder!)}</div>
                 <div className="pbr-block">{MEDAL[r.rank - 1] ?? ''} {r.rank}등</div>
@@ -157,7 +162,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
               {matches.slice(page * pageSize, (page + 1) * pageSize).map((r) => (
                 <tr key={r.id} className={`rank${r.rank}`}>
                   <td className="t-rank">{MEDAL[r.rank - 1] ?? ''} {r.rank}등</td>
-                  <td className="t-name"><span className="dot" style={{ background: hex(r.color) }} />{r.name}</td>
+                  <td className="t-name">{r.badge!==undefined?<PinballBadge index={r.badge} size={24}/>:<span className="dot" style={{ background: hex(r.color) }} />} {r.name}</td>
                   <td>{r.ordinal}번</td>
                   <td>{fmtOrder(r.finishOrder!)}</td>
                 </tr>
@@ -170,7 +175,7 @@ export function PinballResult({ onReroll, onUndo, records, mode, mapId, onReplay
         <div style={{display:'flex',gap:8}}>
           <button className="btn primary" style={{flex:1}} disabled={deadline === 0 || !ranking.winner || records.length <= 1}
             onClick={() => canChange() && ranking.winner && onReroll(ranking.winner.id)}>
-            {deadline === 0 ? '리롤 마감 · 우승 확정' : records.length > 1 ? '우승 공 1개 차감 · 리롤' : '남은 공 1개'}
+            {deadline === 0 ? '리롤 마감' : records.length > 1 ? '우승 공 1개 차감 · 리롤' : '남은 공 1개'}
           </button>
           {onUndo && deadline !== 0 && <button className="btn" onClick={() => canChange() && onUndo()}>리롤 되돌리기</button>}
         </div>

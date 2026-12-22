@@ -1,0 +1,12 @@
+.pb-prank {position:absolute;top:14%;left:50%;width:340px;margin-left:-170px;animation:pb-appear 1.65s both;pointer-events:none}
+.pb-prank img {display:block;width:100%;filter:url(#pb-cutout) drop-shadow(0 9px 18px #1b082d)}
+.pb-prank.quake img {animation:pb-stomp .25s ease-out 3}
+.pb-prank.wave img {animation:pb-surf .64s ease-in-out 2 alternate}
+.pb-prank.swap img {animation:pb-flip .7s ease-in-out 2}
+.pb-prank.clock img {animation:pb-tick .3s steps(2) 4 alternate}
+@keyframes pb-appear {0%{opacity:0;transform:scale(.45)}12%{opacity:1;transform:scale(1.08)}26%{transform:scale(1)}68%{opacity:1;transform:scale(.88)}100%{opacity:0;transform:scale(.7) translateY(-30%)}}
+@keyframes pb-stomp {0%{transform:translateY(-32px)}55%{transform:translateY(10px) scale(1.05,.9)}100%{transform:none}}
+@keyframes pb-surf {from{transform:translateX(-52%) rotate(-8deg)}to{transform:translateX(52%) rotate(8deg)}}
+@keyframes pb-flip {50%{transform:rotateY(180deg)}}
+@keyframes pb-tick {from{transform:rotate(-7deg)}to{transform:rotate(7deg)}}
+@media(prefers-reduced-motion:reduce){.pb-prank,.pb-prank[class] img{animation:none}.pb-prank{width:240px;margin-left:-120px}}

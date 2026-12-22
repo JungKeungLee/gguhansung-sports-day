@@ -19,5 +19,8 @@
 .pbr-timer small {display:block;margin-top:10px;color:#e2d9ef;font-size:18px}
 .pbr-timer progress {width:100%;height:10px;accent-color:#ffd06b}
 .pbr-timer.urgent strong {color:#ff8a94}
-.pbr-timer.closed strong {font-size:34px;color:#ffde8f}
+form.pbr-timer div {gap:6px}
+form.pbr-timer button {flex:1;padding:9px 4px;white-space:nowrap;font-size:19px}
+form.pbr-timer label {font-size:18px}
+form.pbr-timer header {justify-content:center}
 .pbr-head h1 { max-width:1030px; margin-inline:auto; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }

@@ -1,12 +1,15 @@
 import { createPortal } from 'react-dom';
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { MAX_BALLS, MAX_NAME_LEN } from '../pinball/entries';
-import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, isValidSoopName, saveSoopEntries, type SoopEntries } from '../pinball/soopEntries';
+import { clearBalloonRemainders, clearPendingNames, collectSoopEvent, countSoopBalls, defaultRules, editSoopParticipant, emptySoopEntries, type SoopEntries } from '../pinball/soopEntries';
 
 interface Channel { id: string; name: string }
 const validId = /^[a-z0-9_]{2,50}$/i;
 
-export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
+export function SoopPinballPanel({ saveFailed, readOnly = false, locked = false, entries, setEntries, manualBalls, slot }: {
+  saveFailed: boolean;
+  readOnly?: boolean;
+  locked?: boolean;
   slot: HTMLElement | null;
   entries: SoopEntries;
   setEntries: Dispatch<SetStateAction<SoopEntries>>;
@@ -24,20 +27,19 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
   const [keyword, setKeyword] = useState('');
   const [results, setResults] = useState<Channel[]>([]);
   const [searchStatus, setSearchStatus] = useState('');
-  const [saveStatus, setSaveStatus] = useState('');
-  const [rules, setRules] = useState(defaultRules);
-  const [balloonInput, setBalloonInput] = useState(String(defaultRules.balloonsPerBall));
+  const [connectionError, setConnectionError] = useState('');
+  const [rules, setRules] = useState(entries.rules ?? defaultRules);
+  const [balloonInput, setBalloonInput] = useState(String(rules.balloonsPerBall));
   const rows = Object.values(entries.participants).filter(row => row.count > 0);
   const collected = countSoopBalls(entries);
   const pending = Object.values(entries.donors).filter(donor => donor.pendingBalls > 0).length;
-  const invalidName = rows.some(row => !isValidSoopName(row.name));
+
 
   useEffect(() => () => {
     connectionRequest.current?.abort();
     active.current.forEach(stop => stop());
     searchRequest.current?.abort();
-    setEntries(clearPendingNames);
-  }, [setEntries]);
+  }, []);
 
   async function search() {
     searchRequest.current?.abort();
@@ -73,7 +75,7 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
     if (rules.balloonsPerBall !== threshold) setEntries(clearBalloonRemainders);
     const applied = { ...rules, balloonsPerBall: threshold };
     setRules(applied);
-    setSaveStatus('');
+    setConnectionError('');
     setRunning(true);
     try {
       const { startSoopConnection } = await import('../pinball/soopConnection');
@@ -86,54 +88,43 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
         status => setStatuses(current => ({ ...current, [id]: status }))));
     } catch {
       if (request.signal.aborted) return;
-      stop();
-      setSaveStatus('SOOP 연결 모듈을 불러오지 못했어요. 다시 시도해 주세요.');
+      stop(false);
+      setConnectionError('SOOP 연결 모듈을 불러오지 못했어요. 다시 시도해 주세요.');
     } finally {
       if (connectionRequest.current === request) connectionRequest.current = null;
     }
   }
 
-  function stop() {
+  function stop(cancelPending = true) {
     connectionRequest.current?.abort();
     connectionRequest.current = null;
     active.current.forEach(disconnect => disconnect());
     active.current = [];
     setRunning(false);
     setStatuses({});
-    setEntries(clearPendingNames);
-  }
-
-  function save() {
-    try {
-      saveSoopEntries(entries);
-      setSaveStatus('이 브라우저에 저장했어요.');
-    } catch {
-      setSaveStatus('브라우저에 저장하지 못했어요.');
-    }
+    if (cancelPending) setEntries(clearPendingNames);
   }
 
   function reset() {
-    if (!window.confirm('수집 참가자 목록을 초기화할까요?')) return;
+    if (!window.confirm('수집한 공과 대기 중인 후원을 모두 지울까요? 직접 입력한 명단은 유지돼요.')) return;
     setEntries(emptySoopEntries);
-    try {
-      saveSoopEntries(emptySoopEntries);
-      setSaveStatus('수집 목록을 초기화했어요.');
-    } catch {
-      setSaveStatus('현재 목록을 지웠어요. 브라우저 저장에는 실패했어요.');
-    }
+    setConnectionError('');
   }
+
+  // 저장할 수 없는 탭(다른 탭이 명단 사용·변경 중)에서는 수집을 이어가지 않음 → 저장 안 된 후원 누적 방지
+  useEffect(() => { if (locked && running) stop(false); }, [locked, running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return slot && createPortal(
     <>
       <button type="button" className="btn big pb-soop-launch" onClick={() => dialog.current?.showModal()}>
-        SOOP 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}
+        SOOP 자동 수집{running ? ' · 수집 중' : ''}{collected > 0 ? ' · ' + collected + '개' : ''}{pending > 0 ? ' · 대기 ' + pending + '건' : ''}
       </button>
       <dialog className="pb-soop" ref={dialog} aria-labelledby="pb-soop-title">
         <header className="pb-soop-row">
           <h2 id="pb-soop-title">SOOP 자동 수집</h2>
           <button type="button" className="btn small ghost" onClick={() => dialog.current?.close()}>닫기</button>
         </header>
-        <p>별풍선(도전·대결 미션 포함)이나 라이브 애드벌룬을 후원한 뒤 같은 방송에 쓴 첫 유효 채팅을 공 이름으로 등록해요. 행운볼·대포·핀볼이 수집 목록을 함께 사용합니다. 공 이름은 {MAX_NAME_LEN}자 이하로 입력하고 쉼표와 별표는 빼 주세요.</p>
+        <p>후원 후 첫 유효 채팅이 공 이름이 됩니다({MAX_NAME_LEN}자 이내, 쉼표·별표 제외). 핀볼·행운볼·대포 공용 명단입니다.</p>
 
         <fieldset disabled={running}>
           <legend>수집 대상 방송</legend>
@@ -176,12 +167,12 @@ export function SoopPinballPanel({ entries, setEntries, manualBalls, slot }: {
         </fieldset>
 
         <div className="pb-soop-row">
-          {running ? <button type="button" className="btn small" onClick={stop}>수집 종료</button>
+          {running ? <button type="button" className="btn small" onClick={() => stop()}>수집 종료</button>
             : <button type="button" className="btn small primary" disabled={!channels.length || !validThreshold} onClick={() => void start()}>수집 시작</button>}
-          <button type="button" className="btn small ghost" disabled={invalidName} onClick={save}>목록 저장</button>
+
           <button type="button" className="btn small ghost" onClick={reset}>목록 초기화</button>
         </div>
-        {saveStatus && <p role="status">{saveStatus}</p>}
+        <p role="status">{saveFailed ? '브라우저 저장 실패 · 명단을 따로 복사하세요.' : readOnly ? '다른 탭에서 명단을 사용 중이에요 · 그 탭을 닫으면 이어서 진행할 수 있어요.' : connectionError || '이 브라우저에 자동 저장 · 재접속 후 같은 방송에서 수집을 시작하세요.'}</p>
         {pending > 0 && <p role="status">공 이름 입력 대기 {pending}건 · 수집을 종료하면 대기 중인 건은 취소돼요.</p>}
 
         <div className="pb-soop-summary">

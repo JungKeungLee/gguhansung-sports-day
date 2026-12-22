@@ -1,3 +1,4 @@
+import type { CharId } from '../game/types';
 // 핀볼 레이스: 참가자 입력 해석 + 공별 기록 + 우승 방식별 순위 (100m 달리기와 독립)
 
 export const MAX_BALLS = 1500;     // 경기당 최대 공 개수 (변경 시 이 값만 수정)
@@ -8,6 +9,8 @@ export type WinMode = 'first' | 'last'; // first: 먼저 도착한 공 우승 / 
 export const WIN_MODE_LABEL: Record<WinMode, string> = { first: '먼저 도착하면 우승', last: '마지막에 도착하면 우승' };
 
 export interface BallSpec {
+  badge?: number;
+  member?: CharId;
   id: string;        // 공 고유 ID (같은 닉네임이어도 공마다 다름)
   name: string;      // 닉네임
   ordinal: number;   // 같은 닉네임 안에서 몇 번째 공인지 (1부터)
@@ -98,6 +101,7 @@ export function orderSameStep<T extends { id: string }>(xs: T[]): T[] {
 
 // ───────────── 경기 기록 (다음 단계 결과 화면에서 사용) ─────────────
 export interface BallRecord {
+  badge?: number;
   id: string;
   name: string;
   ordinal: number;             // 같은 닉네임 안의 공 번호
