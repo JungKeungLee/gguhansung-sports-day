@@ -503,6 +503,16 @@ export function track(map: number) {
   const curves = tangent.map((_, i) =>
     Math.max(-1, Math.min(1, tangent[index(i - 10)].clone().cross(tangent[index(i + 10)]).y * 2.4)),
   );
+  // Blend curvature across entry, apex and exit. Do this once per course,
+  // keeping opposite bends distinct and the straight sections neutral.
+  const reach = map === factory ? 48 : 20;
+  const slide = curves.map((bend, i) => {
+    const entry = curves[index(i + reach)];
+    const exit = curves[index(i - Math.round(reach * .65))];
+    const arc = .5 * bend + .3 * entry + .2 * exit;
+    const threshold = map === factory ? .16 : .32;
+    return Math.abs(arc) < threshold ? 0 : Math.sign(arc) * Math.min(1, .33 + Math.abs(arc));
+  });
   // One progress coordinate for both roads, with real arc length on the bypass.
   const cuts = layout.forks.map(([start, span], id) => {
     const end = start + span;
@@ -568,6 +578,7 @@ export function track(map: number) {
   }
   return {
     frame,
+    slide: (d: number) => slide[index(Math.floor(d))],
     bend: (d: number) => curves[index(Math.floor(d))],
     cuts,
     layout,

@@ -1036,7 +1036,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       model.rotation.y =
         angle +
         (time - c.trapHit < 0.6 ? ((time - c.trapHit) * Math.PI * 2) / 0.6 : 0) +
-        0.22 * c.drift +
+        (race.mode === "speed" ? 0.49 : 0.22) * c.drift +
         c.steer * 0.025;
       model.rotation.z = c.slow > race.time ? 0.13 * Math.sin(25 * race.time) : -0.052 * c.drift;
       if (c.rampStart >= 0 && c.missAt >= 0) model.rotation.z = (2 * Math.PI * (time - c.missAt)) / 1.25;

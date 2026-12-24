@@ -393,17 +393,24 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (c.shortcut) c.target = clamp(c.target, c.bound);
       const corner = c.shortcut ? 0 : route.bend(c.d + 4);
       const wasDrifting = !!c.drift;
-      c.drift = Math.abs(corner) > (speedMode ? 0.34 : 0.51) && c.v > 17 ? corner : 0;
+      const arc = speedMode && t > launchDuration && !c.shortcut && c.rampStart < 0 ? route.slide(c.d) : 0;
+      c.drift = c.v <= 17 ? 0 : speedMode ? arc : Math.abs(corner) > .51 ? corner : 0;
+      // Set up wide, clip the inside of the bend and unwind on exit.
+      if (speedMode && !c.shortcut && c.rampStart < 0) {
+        const next = route.slide(c.d + 38);
+        const line = arc ? (next * arc > 0 ? .56 * arc : -.23 * arc) : -.58 * next;
+        if (arc || next) c.target = limit * line + (c.id % 3 - 1) * .65;
+      }
       if (speedMode) {
         if (c.drift && c.stock < 2) {
-          c.charge += dt;
+          c.charge += dt * (.26 + .55 * Math.abs(c.drift)) * (map === factory ? .65 : 1);
           if (c.charge >= gaugeSeconds - 1e-9) {
             c.stock++;
             c.charge = 0;
           }
         }
         if (wasDrifting && !c.drift) {
-          c.mini = t + 0.4;
+          c.mini = t + 0.65;
           c.boost = Math.max(c.boost, c.mini);
         }
         const ramp = upperCuts.find((k) => k.start >= c.d && k.start - c.d < c.reserve);
@@ -452,7 +459,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       const catchup =
         Math.min(4, (live[0].d - c.d) * 0.08) * (c.d > goal * (map === factory ? 0.8 : 0.55) ? 0 : 1);
       const speed =
-        ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 7)) *
+        ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * (speedMode ? 5 : 7))) *
         (c.boost > t ? (speedMode ? 1.32 : 1.4) : 1) *
         (c.mini > t && c.full > t ? 1.08 : 1) *
         (c.slow > t ? 0.55 : 1) *

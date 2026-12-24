@@ -24,7 +24,7 @@ import './kart.css';
 
 // Approximate first-place time from 11-driver simulations at the default 2× setting.
 function estimate(id: number, mode: Mode, laps: number) {
-  if (id === 4) return mode === 'speed' ? '3분 50초' : '4분 05초';
+  if (id === 4) return mode === 'speed' ? '4분' : '4분 05초';
   const times = id === 1 ? [20, 38, 17, 33] : [30, 60, 27, 55];
   const s = times[(mode === 'speed' ? 2 : 0) + laps - 1];
   return s === 60 ? '1분' : s + '초';
@@ -37,7 +37,7 @@ function speedLabel(c: Race['cars'][number], time: number) {
   if (c.full > time) return c.drift ? '드리프트 부스트' : '부스터';
   if (c.mini > time) return '순간 가속';
   if (c.upper) return '2층 주행';
-  return c.drift ? '드리프트' : '충전';
+  return c.drift ? (c.drift > 0 ? '◀ 좌 드리프트' : '우 드리프트 ▶') : '직선 주행';
 }
 const backdropKart = 'url("' + assetUrl('lobby/drivers.webp') + '")';
 import { factory, stages, stageAt, layouts, track } from './track';
@@ -61,6 +61,7 @@ const diagrams = layouts.map(({ lap }, i) => {
     return line;
   };
   return {
+    width: w, height: h,
     viewBox: [left - 24, top - 24, w + 48, h + 48].join(' '),
     x: left + w / 2,
     y: top + h / 2,
@@ -288,6 +289,8 @@ function Circuit({
       view?.dispose();
     };
   }, [race, done, opt, fabrics, lap, clock]);
+  const map = diagrams[race.map];
+  const zoom = Math.min(252 / map.width, 162 / map.height);
   const lapNo = Math.min(race.goal / lap, Math.floor(Math.max(0, focus.d) / lap) + 1);
   return (
     <div className="kg-live">
@@ -349,6 +352,24 @@ function Circuit({
           </div>
         ) : (
           <>
+            {!fallback && <div className="kg-radar">
+              <svg viewBox="0 0 286 196" role="img" aria-label="실시간 코스와 선수 위치">
+                <g transform={`translate(143 98) scale(${zoom}) translate(${-map.x} ${-map.y})`}>
+                  <path d={map.main} stroke="#afbcd9" strokeWidth={4 / zoom} fill="none"/>
+                  <path d={map.bridges} stroke="#46f2cd" strokeWidth={3 / zoom} fill="none"/>
+                  {[...order].reverse().sort((a,b)=>Number(a===focus)-Number(b===focus)).map(c=>{
+                    const {p}=race.route.frame(c.d,c.x,0,c.shortcut);
+                    const leader=c===order[0];
+                    return <g key={c.id} transform={`translate(${p.x} ${p.z}) scale(${1/zoom})`}>
+                      {c===focus && <circle r="11" fill="none" stroke="white" strokeWidth="2.5"/>}
+                      <circle r={leader?7:5} fill={leader?'#ffd34a':c.def.color} stroke="#090e22" strokeWidth="1.6"/>
+                      {leader && <text y="4" textAnchor="middle" fontSize="11" fontWeight="900" fill="#151126">1</text>}
+                    </g>
+                  })}
+                </g>
+              </svg>
+              <div><b>● 선두</b>　◎ {focus.def.name}</div>
+            </div>}
             <div className="kg-info">
               LAP {lapNo} / {race.goal / lap}　 ·　{stamp(opt.seconds)}
             </div>
@@ -663,7 +684,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
             </div>
             <p className="kg-rules">
               {mode === 'speed'
-                ? '드리프트로 충전하고, 탈출할 때 순간 가속합니다. 아이템과 꾸로의 장난은 없어요.'
+                ? '코너 바깥에서 안쪽으로 드리프트하고 탈출할 때 순간 가속합니다. 아이템과 꾸로의 장난은 없어요.'
                 : '아이템과 멤버 스킬을 사용합니다. 꾸로의 장난을 조심하세요!'}
             </p>
             {courses.map(

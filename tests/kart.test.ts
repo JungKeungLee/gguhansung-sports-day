@@ -391,3 +391,17 @@ it('팩토리 고가 및 일반 지름길은 모두 본선보다 짧고 터널�
     expect(layout.zones.every((d) => d < c.start || d > c.end)).toBe(true);
   }
 });
+it('팩토리 스피드전은 양쪽 코너에서 길게 미끄러지고 직선에서는 충전하지 않는다', () => {
+  const race = createRace([0, 1], 4, 1, 18, 'speed');
+  const car = race.cars[0];
+  let left = 0, right = 0, idleCharge = 0;
+  for (let i = 0; i < 32000 && !car.finish && !car.retired; i++) {
+    const before = car.charge;
+    race.step();
+    if (car.drift > 0) left++;
+    else if (car.drift < 0) right++;
+    else if (car.charge > before) idleCharge++;
+  }
+  expect(Math.min(left, right)).toBeGreaterThan(1500);
+  expect(idleCharge).toBe(0);
+});

@@ -763,3 +763,18 @@
 .kg meter::-webkit-meter-optimum-value {
   background: linear-gradient(90deg, #39c6ff, #50ffda);
 }
+.kg-radar {
+  right: 22px;
+  top: 100px;
+  width: 286px;
+  background: #080f24d9;
+  border: 1px solid #adc8ff55;
+  border-radius: 18px;
+  pointer-events: none;
+  text-align: center;
+  color: white;
+  font-size: 19px;
+  padding-bottom: 9px;
+}
+.kg-radar svg {display:block;width:100%}
+.kg-radar b {color:#ffd34a}
