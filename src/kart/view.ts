@@ -1,8 +1,10 @@
+import { stageAt } from './track';
 import { gridSlot, spotSeconds } from './broadcast';
 import * as T from 'three';
 import { buildKart, buildKkuro } from './models';
 import { Rng } from '../game/rng';
 import {
+  belts,
   overGap,
   exposed,
   jumpHeight,
@@ -77,6 +79,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   floorTex.repeat.set(24, 24);
   floorTex.colorSpace = T.SRGBColorSpace;
   const floor = new T.Mesh(new T.PlaneGeometry(1150, 1150), new T.MeshBasicMaterial({ map: floorTex }));
+  if (race.map === 4) {
+    floor.scale.setScalar(4);
+    floorTex.repeat.set(96, 96);
+  }
   floor.rotation.x = -Math.PI / 2;
   const ground = race.map === 3 ? -46 : race.map === 6 ? -40 : -25;
   floor.position.y = ground;
@@ -259,11 +265,12 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     veiling = false;
   }
   if (race.map === 4) {
-    for (let d = 210; d < 336; d += 3) {
-      block(d, 0, 0.027, 6, 0.03, 3.32, '#101727');
-      for (const side of [-1, 1]) block(d, side * 2.9, 0.065, 0.14, 0.08, 3.3, neon);
-      block(d, 0, 0.06, 4.8, 0.06, 0.35, neon);
-    }
+    for (const [start, end] of belts)
+      for (let d = start; d < end; d += 3) {
+        block(d, 0, 0.027, 6, 0.03, 3.32, '#101727');
+        for (const side of [-1, 1]) block(d, side * 2.9, 0.065, 0.14, 0.08, 3.3, neon);
+        block(d, 0, 0.06, 4.8, 0.06, 0.35, neon);
+      }
   }
   // High clearance for the overhead camera. Lights trace the full acceleration zone.
   veiling = true;
@@ -312,7 +319,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   });
   const centre = Array.from({ length: lap / 4 }, (_, i) => frame(i * 4).p);
   for (const cut of cuts) for (let d = cut.start; d < cut.end; d += 4) centre.push(frame(d, 0, 0, true).p);
-  for (let i = 0; i < lap; i += 6) {
+  for (let i = 0; i < lap; i += race.map === 4 ? 18 : 6) {
     const height = rng.range(10, 40),
       x = rng.range(27, 60);
     const point = frame(i, x).p;
@@ -349,14 +356,28 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     if (race.map === 6) {
       if (i % 18) continue;
       // 멀리 보이는 계단식 봉분
-      for (let j = 0; j < 4; j++) block(i, x, -30 + j * 4 + 2, 22 - j * 5, 4, 22 - j * 5, j % 2 ? '#6b4430' : '#57361f');
+      for (let j = 0; j < 4; j++)
+        block(i, x, -30 + j * 4 + 2, 22 - j * 5, 4, 22 - j * 5, j % 2 ? '#6b4430' : '#57361f');
       block(i, x, -12.6, 4, 1.2, 4, neon);
       continue;
     }
     if (race.map === 4) {
-      block(i, x, height / 2 - 12, 6, height, 6, '#515c6f');
-      for (let j = 0; j < 4; j++) block(i, x, height - 13 - j * 3, 6.2, 1, 6.2, j % 2 ? dark : neon);
-      if (i % 24 === 0) block(i, x, height - 10, 5, 3, 21, '#ef7523');
+      const sector = stageAt(i / lap);
+      const light = ['#ffe48a', '#f78146', '#ff3914', '#62faff', '#ffce34', '#65ffad', '#ff3358'][sector];
+      if (sector === 2) {
+        block(i, x, -6, 14, 5, 20, light);
+        block(i, x, 1, 4, height * 0.38, 4, '#ff9426');
+      } else if (sector === 4) {
+        for (const z of [-1, 1]) block(i, x + z * 3, height / 2 - 12, 1, height, 1, light);
+        block(i, x, height - 12, 12, 1, 1, light);
+      } else if (sector === 5) {
+        block(i, x, 4, 10, 26, 12, '#102546');
+        for (let j = 0; j < 6; j++) block(i, x - 5.1, 2 * j, 0.2, 0.5, 8, light);
+      } else {
+        block(i, x, height / 2 - 12, 6, height, 6, '#515c6f');
+        for (let j = 0; j < 4; j++) block(i, x, height - 13 - j * 3, 6.2, 1, 6.2, j % 2 ? dark : light);
+        if (i % 24 === 0) block(i, x, height - 10, 5, 3, 21, light);
+      }
       continue;
     }
     block(i, x, height / 2 - 9, 10, height, 10, '#201735');
@@ -367,13 +388,13 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   // 다른 도로(교차로·인접 차선·지름길) 위를 피해 구조물을 세운다.
   const clear = (d: number, x: number, below: number, room: number) => {
     const at = frame(d, x).p;
-    return !centre.some(
-      (p) => (p.x - at.x) ** 2 + (p.z - at.z) ** 2 < room ** 2 && p.y < at.y - below,
-    );
+    return !centre.some((p) => (p.x - at.x) ** 2 + (p.z - at.z) ** 2 < room ** 2 && p.y < at.y - below);
   };
   const quiet = (d: number) => {
     const m = d % lap;
-    return !jumpHeight(race.map, d) && !overGap(race.map, d) && !tunnel.some(([a, b]) => m >= a - 6 && m < b + 6);
+    return (
+      !jumpHeight(race.map, d) && !overGap(race.map, d) && !tunnel.some(([a, b]) => m >= a - 6 && m < b + 6)
+    );
   };
   // 지름길이 갈라지는 쪽에는 기둥·석상을 세우지 않는다.
   const forked = (d: number, side = 0) =>
@@ -442,10 +463,20 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       block(d, 0, 0.06, 4.8, 0.05, 0.35, neon);
       for (const side of [-1, 1]) block(d, side * 2.9, 0.07, 0.14, 0.08, 3.3, neon);
     }
-  for (const [color, list] of parts) {
-    const mesh = new T.InstancedMesh(box, paint(color), list.length);
-    list.forEach((m, i) => mesh.setMatrixAt(i, m));
-    scene.add(mesh);
+  // Local batches let Three.js skip distant sections of the long circuit.
+  for (const [color, matrices] of parts) {
+    const cells = new Map<string, T.Matrix4[]>();
+    for (const m of matrices) {
+      const key =
+        race.map === 4 ? Math.floor(m.elements[12] / 320) + ',' + Math.floor(m.elements[14] / 320) : 'all';
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key)!.push(m);
+    }
+    for (const list of cells.values()) {
+      const mesh = new T.InstancedMesh(box, paint(color), list.length);
+      list.forEach((m, i) => mesh.setMatrixAt(i, m));
+      scene.add(mesh);
+    }
   }
   const veils = [...veilParts].map(([color, list]) => {
     const material = new T.MeshBasicMaterial({ color, transparent: true });
@@ -464,7 +495,8 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const CELL = 12;
   type Piece = { veil: number; inv: T.Matrix4; seen: number };
   const grid = new Map<number, Piece[]>();
-  const cellKey = (x: number, z: number) => (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
+  const cellKey = (x: number, z: number) =>
+    (Math.floor(x / CELL) + 2048) * 4096 + Math.floor(z / CELL) + 2048;
   const corner = new T.Vector3();
   [...veilParts.values()].forEach((list, veil) =>
     list.forEach((m) => {
@@ -526,7 +558,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   function unveil(eye: T.Vector3, subject: T.Object3D, mix: number) {
     const blocked = new Set<number>();
     for (const h of [2.4, 0.9]) {
-      sight.copy(subject.position).setY(subject.position.y + h).sub(eye);
+      sight
+        .copy(subject.position)
+        .setY(subject.position.y + h)
+        .sub(eye);
       const far = sight.length() - 1.2;
       if (far <= 0) continue;
       sight.normalize();
@@ -705,7 +740,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   // 출발 전 소개: 한 명씩 회전대 위에서 소개한 뒤 전체 라인업
   const stage = new T.Group();
   {
-    const disc = new T.Mesh(new T.CylinderGeometry(4.6, 5, 0.5, 48), new T.MeshStandardMaterial({ color: '#2a2446', roughness: 0.5 }));
+    const disc = new T.Mesh(
+      new T.CylinderGeometry(4.6, 5, 0.5, 48),
+      new T.MeshStandardMaterial({ color: '#2a2446', roughness: 0.5 }),
+    );
     const rim = new T.Mesh(new T.TorusGeometry(4.75, 0.12, 8, 64), new T.MeshBasicMaterial({ color: white }));
     rim.rotation.x = Math.PI / 2;
     rim.position.y = 0.26;
@@ -774,9 +812,19 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
         const dir = goal.clone().sub(camera.position);
         const r = new T.Raycaster(camera.position.clone(), dir.clone().normalize(), 0, dir.length() - 1.2);
         const hit = r.intersectObjects(solid, false)[0];
-        if (hit) blocked.push(((hit.object as T.Mesh).material as T.MeshBasicMaterial).color?.getHexString?.() ?? hit.object.type);
+        if (hit)
+          blocked.push(
+            ((hit.object as T.Mesh).material as T.MeshBasicMaterial).color?.getHexString?.() ??
+              hit.object.type,
+          );
       }
-      return { mode, d: +(target.d % lap).toFixed(1), tunnel: target.tunnel, shortcut: target.shortcut, blocked };
+      return {
+        mode,
+        d: +(target.d % lap).toFixed(1),
+        tunnel: target.tunnel,
+        shortcut: target.shortcut,
+        blocked,
+      };
     };
   let onBridge = 0,
     cave = 0;
@@ -784,7 +832,13 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const halos = Array.from({ length: 6 }, () => {
     const m = new T.Mesh(
       new T.TorusGeometry(1, 0.035, 4, 40),
-      new T.MeshBasicMaterial({ color: cyan, transparent: true, opacity: 0.5, depthWrite: false, blending: T.AdditiveBlending }),
+      new T.MeshBasicMaterial({
+        color: cyan,
+        transparent: true,
+        opacity: 0.5,
+        depthWrite: false,
+        blending: T.AdditiveBlending,
+      }),
     );
     m.visible = false;
     scene.add(m);
@@ -819,7 +873,10 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     cave += ((covered ? 1 : 0) - cave) * mix;
     const pos = follow(
       // 추적 시점은 캐릭터 상체와 카트 뒷모습이 크게 보이도록 조금 더 가깝고 낮게
-      lead + (front ? 8 : (high ? -18 - pad : auto ? -11 - pad : -9.6 - pad * 0.7) + cave * (high ? 2 : 2.5 + pad * 0.4)),
+      lead +
+        (front
+          ? 8
+          : (high ? -18 - pad : auto ? -11 - pad : -9.6 - pad * 0.7) + cave * (high ? 2 : 2.5 + pad * 0.4)),
       front ? target.x + 2 : offset,
       front ? 3.95 : (high ? 18 + pad : auto ? 10 + pad : 6.1) - cave * (high ? 4 : auto ? 3 + pad : 1.0),
     );
@@ -942,7 +999,8 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
     }
     const subject = cars.find((e) => e.c.id === id)!.model;
     if (!legacy) unveil(pos, subject, mix);
-    if (import.meta.env.DEV) probeTarget = { subject, target, mode: front ? 'front' : high ? 'high' : auto ? 'auto' : 'chase' };
+    if (import.meta.env.DEV)
+      probeTarget = { subject, target, mode: front ? 'front' : high ? 'high' : auto ? 'auto' : 'chase' };
     const glow = target.tunnel && !front;
     halos.forEach((m, i) => {
       m.visible = glow;

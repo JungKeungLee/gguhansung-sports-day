@@ -7,12 +7,13 @@ import { Avatar } from '../ui/Avatar';
 import { kartSound } from './audio';
 import { LapBanner, SoundPanel, Status } from './hud';
 import { boosts, kartNames } from './karts';
-import { courses, createRace, descriptions, dt, tunnelFactor, powers, type Race } from './race';
+import { courses, createRace, descriptions, raceClock, tunnelFactor, powers, type Race } from './race';
 import { makeView } from './view';
 import './kart.css';
 
 const backdropKart = 'url("' + assetUrl('lobby/drivers.webp') + '")';
-import { layouts, track } from './track';
+import { factory, stages, stageAt, layouts, track } from './track';
+const available = [1, 3, factory];
 const diagrams = layouts.map(({ lap }, i) => {
   const { frame, cuts } = track(i);
   const points = Array.from({ length: lap / 3 }, (_, j) => frame(j * 3).p);
@@ -47,7 +48,11 @@ const stamp = (t: number) => {
 };
 const backdrop = (index: number) =>
   'url("' +
-  assetUrl('backgrounds/grandstand_' + ['night', 'day', 'night', 'winter', 'space', 'blossom', 'volcano'][index] + '.webp') +
+  assetUrl(
+    'backgrounds/grandstand_' +
+      ['night', 'day', 'night', 'winter', 'space', 'blossom', 'volcano'][index] +
+      '.webp',
+  ) +
   '")';
 
 function Circuit({
@@ -77,6 +82,7 @@ function Circuit({
   const [spot, setSpot] = useState(0);
   const opt = options.current;
   const [banner, setBanner] = useState({ text: '', final: false, stamp: 0 });
+  const clock = useRef(raceClock(race)).current;
   const order = race.sorted();
   const { car: focus, zone } = subject(order, race.goal, opt.seconds, opt.follow);
   useEffect(() => {
@@ -98,14 +104,14 @@ function Circuit({
     let handle = 0,
       last = performance.now(),
       timer = -3 - introLength(race.cars.length),
-      remaining = 0,
       message = '',
       photo = '',
       finishAt = 0,
       lastUI = 0;
 
     function frame(now: number) {
-      const delta = Math.min(0.25, Math.max(0, (now - last) / 1000));
+      const elapsed = Math.max(0, (now - last) / 1000);
+      const delta = clock.left !== null ? elapsed : Math.min(0.25, elapsed);
       last = now;
       if (opt.paused || document.hidden) {
         kartSound.silence();
@@ -133,14 +139,9 @@ function Circuit({
         if (timer >= 0) kartSound.cue('go');
         else if (Math.ceil(-timer) < before) kartSound.cue('countdown');
       } else {
-        opt.seconds += delta;
-        remaining += delta * opt.speed;
-        while (remaining >= dt && !finishAt) {
-          race.step();
-          remaining -= dt;
-          if (race.cars.every((c) => c.finish)) finishAt = now;
-          if (!photo && race.cars.some((c) => c.finish)) break;
-        }
+        if (!finishAt) opt.seconds += delta;
+        clock.advance(delta, opt.speed);
+        if (clock.done && !finishAt) finishAt = now;
       }
       const ranked = race.sorted();
       const { car, zone } = subject(ranked, race.goal, opt.seconds, opt.follow);
@@ -167,14 +168,26 @@ function Circuit({
       // 엔진·드리프트 루프와 중계 카트 효과음
       const racing = timer >= 0 && !finishAt && !car.finish;
       kartSound.drive(car.v, !!car.drift, car.boost > race.time, racing);
-      if (heard.id !== car.id) Object.assign(heard, { id: car.id, pickup: car.pickup, boost: car.boost > race.time, falling: car.falling, struck: car.struck });
+      if (heard.id !== car.id)
+        Object.assign(heard, {
+          id: car.id,
+          pickup: car.pickup,
+          boost: car.boost > race.time,
+          falling: car.falling,
+          struck: car.struck,
+        });
       else if (racing) {
         if (car.pickup !== heard.pickup) kartSound.cue('item');
         const boosting = car.boost > race.time;
         if (boosting && !heard.boost) kartSound.cue('boost');
         if (car.falling && !heard.falling) kartSound.cue('fall');
         else if (car.struck !== heard.struck) kartSound.cue('hit');
-        Object.assign(heard, { pickup: car.pickup, boost: boosting, falling: car.falling, struck: car.struck });
+        Object.assign(heard, {
+          pickup: car.pickup,
+          boost: boosting,
+          falling: car.falling,
+          struck: car.struck,
+        });
       }
       const capture = !photo && ranked[0].finish > 0;
       if (view)
@@ -233,13 +246,18 @@ function Circuit({
       }
       handle = requestAnimationFrame(frame);
     }
+    const resetTime = () => {
+      last = performance.now();
+    };
+    document.addEventListener('visibilitychange', resetTime);
     handle = requestAnimationFrame(frame);
     return () => {
+      document.removeEventListener('visibilitychange', resetTime);
       cancelAnimationFrame(handle);
       kartSound.silence();
       view?.dispose();
     };
-  }, [race, done, opt, fabrics, lap]);
+  }, [race, done, opt, fabrics, lap, clock]);
   const lapNo = Math.min(race.goal / lap, Math.floor(Math.max(0, focus.d) / lap) + 1);
   return (
     <div className="kg-live">
@@ -264,37 +282,59 @@ function Circuit({
               소개 건너뛰기 ▶
             </button>
             {spot < race.cars.length && (
-              <div className="kg-spot" key={spot} style={{ '--tone': race.cars[spot].def.color } as CSSProperties}>
+              <div
+                className="kg-spot"
+                key={spot}
+                style={{ '--tone': race.cars[spot].def.color } as CSSProperties}
+              >
                 <small>
                   DRIVER {String(spot + 1).padStart(2, '0')} / {race.cars.length}
                 </small>
                 <b>{race.cars[spot].def.name}</b>
                 <span>{kartNames[race.cars[spot].id]}</span>
                 <em>
-                  <i style={{ background: `linear-gradient(90deg, ${boosts[race.cars[spot].id][0]}, ${boosts[race.cars[spot].id][1]})` }} />
+                  <i
+                    style={{
+                      background: `linear-gradient(90deg, ${boosts[race.cars[spot].id][0]}, ${boosts[race.cars[spot].id][1]})`,
+                    }}
+                  />
                   {powers[race.cars[spot].id]}
                 </em>
               </div>
             )}
-            {spot >= race.cars.length && race.cars.map((c, i) => {
-              const { x, y } = gridSlot(i, race.cars.length);
-              return (
-                <div
-                  key={c.id}
-                  style={{ left: 720 + x * 60, top: 432 - y * 60 + 110, borderColor: c.def.color }}
-                >
-                  {fallback && <Avatar def={c.def} size={142} art="profile" />}
-                  {fabrics.has(c.id) && <em>LIVE </em>}
-                  {c.def.name}
-                </div>
-              );
-            })}
+            {spot >= race.cars.length &&
+              race.cars.map((c, i) => {
+                const { x, y } = gridSlot(i, race.cars.length);
+                return (
+                  <div
+                    key={c.id}
+                    style={{ left: 720 + x * 60, top: 432 - y * 60 + 110, borderColor: c.def.color }}
+                  >
+                    {fallback && <Avatar def={c.def} size={142} art="profile" />}
+                    {fabrics.has(c.id) && <em>LIVE </em>}
+                    {c.def.name}
+                  </div>
+                );
+              })}
           </div>
         ) : (
           <>
             <div className="kg-info">
-              LAP {lapNo} / {race.goal / lap}　 ·　{stamp(race.time)}
+              LAP {lapNo} / {race.goal / lap}　 ·　{stamp(opt.seconds)}
             </div>
+            {clock.left !== null ? (
+              <div className={'kg-deadline' + (clock.left <= 3 ? ' urgent' : '')} role="timer">
+                {clock.done
+                  ? '경기 종료'
+                  : '완주 마감 ' + (Math.ceil(clock.left * 10) / 10).toFixed(1) + '초'}
+              </div>
+            ) : race.map === factory && count === 0 ? (
+              <div className="kg-sector">
+                {stageAt(focus.d / lap) + 1}/7　{stages[stageAt(focus.d / lap)]}　·　
+                {Math.floor((Math.max(0, focus.d) / lap) * 100)}%　·　{Math.ceil(lap - Math.max(0, focus.d))}m
+                남음
+              </div>
+            ) : null}
             <div className="kg-tools">
               <button
                 onClick={() => {
@@ -344,8 +384,8 @@ function Circuit({
               </strong>
             )}
             <LapBanner {...banner} />
-            {race.message && (
-              <div className="kg-event">
+            {clock.left === null && race.message && (
+              <div className="kg-event" style={race.map === factory ? { top: 165 } : undefined}>
                 {fallback && race.message.startsWith('꾸로') && (
                   <img src={assetUrl('kkuro/quake.webp')} alt="" />
                 )}
@@ -389,7 +429,7 @@ function Circuit({
         {order.map((c, i) => (
           <button
             key={c.id}
-            disabled={!!c.finish}
+            disabled={!!c.finish || c.retired}
             aria-pressed={focus.id === c.id}
             onClick={() => {
               opt.follow = c.id;
@@ -399,7 +439,13 @@ function Circuit({
             <Avatar def={c.def} size={48} art="profile" />
             <span className="kg-who">
               {c.def.name}
-              {intro ? <small>{fabrics.has(c.id) ? 'LIVE' : '대기'}</small> : <Status c={c} time={race.time} />}
+              {intro ? (
+                <small>{fabrics.has(c.id) ? 'LIVE' : '대기'}</small>
+              ) : c.retired ? (
+                <small>RETIRE</small>
+              ) : (
+                <Status c={c} time={race.time} />
+              )}
             </span>
           </button>
         ))}
@@ -465,7 +511,8 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
   }, [fabrics]);
   const [ids, select] = useState(all);
   const [map, choose] = useState(1);
-  const [laps, setLaps] = useState(1);
+  const [preferredLaps, setLaps] = useState(2);
+  const laps = map === factory ? 1 : preferredLaps;
   const [race, setRace] = useState<Race | null>(null);
   const [photo, setPhoto] = useState('');
   const start = () => {
@@ -529,51 +576,58 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
             <div className="kg-bar">
               <h2>서킷 선택</h2>
             </div>
-            {courses.map((c, i) => (
-              <button
-                key={c.name}
-                aria-pressed={map === i}
-                onClick={() => choose(i)}
-                style={{
-                  padding: '4px 16px',
-                  backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i),
-                }}
-              >
-                <svg
-                  aria-hidden="true"
-                  style={{
-                    float: 'right',
-                    width: 92,
-                    height: 52,
-                    background: '#081225cf',
-                    borderRadius: 12,
-                  }}
-                  viewBox={diagrams[i].viewBox}
-                  fill="none"
-                  strokeLinecap="round"
-                >
-                  <path d={diagrams[i].main} stroke={c.neon} strokeWidth={15} />
-                  <path d={diagrams[i].bridges} stroke="#7fffd0" strokeWidth={10} />
-                </svg>
-                <b>{c.name}</b>
-                <small>
-                  {layouts[i].lap / 1000} km · {c.theme} ·{' '}
-                  {layouts[i].forks.length ? '지름길 ' + layouts[i].forks.length + '개' : '보물 가속'}
-                </small>
-              </button>
-            ))}
+            {courses.map(
+              (c, i) =>
+                available.includes(i) && (
+                  <button
+                    key={c.name}
+                    aria-pressed={map === i}
+                    onClick={() => choose(i)}
+                    style={{
+                      padding: '4px 16px',
+                      backgroundImage: 'linear-gradient(90deg,#111124 15%,#12112844),' + backdrop(i),
+                    }}
+                  >
+                    <svg
+                      aria-hidden="true"
+                      style={{
+                        float: 'right',
+                        width: 132,
+                        height: 86,
+                        background: '#081225cf',
+                        borderRadius: 12,
+                      }}
+                      viewBox={diagrams[i].viewBox}
+                      fill="none"
+                      strokeLinecap="round"
+                    >
+                      <path d={diagrams[i].main} stroke={c.neon} strokeWidth={i === factory ? 43 : 15} />
+                      <path d={diagrams[i].bridges} stroke="#7fffd0" strokeWidth={i === factory ? 30 : 10} />
+                    </svg>
+                    <b>{c.name}</b>
+                    <small>
+                      {layouts[i].lap / 1000} km · {c.theme}
+                      <br />
+                      {layouts[i].forks.length ? '지름길 ' + layouts[i].forks.length + '개' : '보물 가속'}
+                    </small>
+                  </button>
+                ),
+            )}
             <div className="kg-bar">
               <h2>{layouts[map].lap / 1000} km</h2>
-              {[1, 2].map((n) => (
-                <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
-                  {n}바퀴
-                </button>
-              ))}
+              {map === factory ? (
+                <b>1바퀴 고정 · 약 4분</b>
+              ) : (
+                [1, 2].map((n) => (
+                  <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
+                    {n}바퀴
+                  </button>
+                ))
+              )}
             </div>
             <p>
-              {map > 0
-                ? '터널 안에서만 36% 가속해요. 빨간 경계에서 추락하면 최대 12m 뒤에서 복귀합니다.'
-                : '민트색 지름길은 뒤처진 카트일수록 진입 확률이 높아요.'}
+              {map === factory ? '기본 2배속 기준입니다. ' : ''}1등 도착 후 5초 안에 완주하지 못하면
+              리타이어합니다.
             </p>
             <button className="kg-start" disabled={ids.length < 2} onClick={start}>
               {ids.length < 2 ? '2명 이상 선택하세요' : ids.length + '명으로 경기 시작　▶'}
@@ -586,10 +640,15 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
         <div className="kg-results">
           <section>
             <h2>우승　{race.sorted()[0].def.name}</h2>
-            <Podium cars={race.sorted().slice(0, 3)} />
+            <Podium
+              cars={race
+                .sorted()
+                .filter((c) => c.finish)
+                .slice(0, 3)}
+            />
             <div className="kg-podium">
               {[1, 0, 2].map((i) => {
-                const c = race.sorted()[i];
+                const c = race.sorted().filter((c) => c.finish)[i];
                 return (
                   c && (
                     <div key={i}>
@@ -615,10 +674,14 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
             {race.sorted().map((c, i) => (
               <div key={c.id}>
                 <b>
-                  {i + 1}위　{c.def.name}
+                  {c.retired ? 'RETIRE' : i + 1 + '위'}　{c.def.name}
                 </b>
-                {c.shortcuts > 0 && <small style={{ color: '#76ffdf' }}>지름길 {c.shortcuts}회</small>}
-                <span>{stamp(c.finish)}</span>
+                {!c.retired && c.shortcuts > 0 && (
+                  <small style={{ color: '#76ffdf' }}>지름길 {c.shortcuts}회</small>
+                )}
+                <span style={{ color: c.retired ? '#ff887f' : undefined }}>
+                  {c.retired ? Math.ceil(race.goal - c.d) + 'm 남음' : stamp(c.elapsed)}
+                </span>
               </div>
             ))}
             <footer>

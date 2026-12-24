@@ -15,9 +15,10 @@ export function gridSlot(index: number, count: number) {
 }
 
 export function subject(order: Race['cars'], goal: number, seconds: number, follow: number) {
-  const chosen = order.find((c) => c.id === follow && !c.finish);
-  const moving = order.filter((c) => !c.finish);
+  const chosen = order.find((c) => c.id === follow && !c.finish&&!c.retired);
+  const moving = order.filter((c) => !c.finish&&!c.retired);
   const first = moving[0] ?? order[0];
+  if(order[0].finish&&moving.length)return {car:chosen??first,zone:'완주 도전'};
   if (chosen) return { car: chosen, zone: '선수 추적' };
   if (first.d >= goal - 150 || moving.length < 2) return { car: first, zone: '결승 중계' };
   const falling = moving.find((c) => c.falling);

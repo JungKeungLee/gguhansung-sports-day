@@ -1,6 +1,6 @@
 import { gridSlot, subject } from '../src/kart/broadcast';
 import { expect, it } from 'vitest';
-import { courses, createRace, lap, inTunnel, quicksand, railBoost } from '../src/kart/race';
+import { courses, createRace, raceClock, lap, inTunnel, quicksand, railBoost } from '../src/kart/race';
 import { CHARACTERS } from '../src/game/characters';
 
 function run(n: number, map: number, laps: number, seed: number) {
@@ -11,7 +11,7 @@ function run(n: number, map: number, laps: number, seed: number) {
     seed,
   );
   const events = new Set<string>();
-  for (let i = 0; i < 60 * 200 && race.cars.some((c) => !c.finish); i++) {
+  for (let i = 0; i < 60 * 700 && race.cars.some((c) => !c.finish); i++) {
     race.step();
     events.add(race.message);
     if (race.cars.some((c) => Math.abs(c.x) > race.limit || !isFinite(c.d))) throw Error('track');
@@ -132,9 +132,9 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
         expect(a.p.distanceTo(b.p)).toBeLessThan(0.01);
       }
     }
-    const passes = Array.from({ length: cuts.length * 2 }, () => new Set<number>());
+    const passes = Array.from({ length: cuts.length * (race.goal / lap) }, () => new Set<number>());
     const prev = race.cars.map((c) => c.d);
-    for (let i = 0; i < 12000 && race.cars.some((c) => !c.finish); i++) {
+    for (let i = 0; i < 42000 && race.cars.some((c) => !c.finish); i++) {
       race.step();
       race.cars.forEach((c, j) => {
         if (
@@ -210,7 +210,7 @@ it.each([1, 2, 3, 4, 5, 6])('터널 구간을 벗어나면 가속이 남지 않�
   const r = createRace([0, 1], map, 2, 71),
     c = r.cars[0];
   for (const [start, end] of r.route.layout.tunnel) {
-    for (const offset of [0, r.route.layout.lap]) {
+    for (const offset of map === 4 ? [0] : [0, r.route.layout.lap]) {
       expect(inTunnel(map, offset + start - 0.1)).toBe(false);
       expect(inTunnel(map, offset + start)).toBe(true);
       expect(inTunnel(map, offset + end)).toBe(false);
@@ -264,7 +264,18 @@ it('레일 가속과 모래 늪은 해당 구간에서만 속도에 영향을 �
     const [c, other] = r.cars;
     other.d = 0;
     for (let i = 0; i < 90; i++) {
-      Object.assign(c, { d, x, target: x, steer: 0, next: 99, cast: 99, pace: 1, boost: 0, slow: 0, shortcut: false });
+      Object.assign(c, {
+        d,
+        x,
+        target: x,
+        steer: 0,
+        next: 99,
+        cast: 99,
+        pace: 1,
+        boost: 0,
+        slow: 0,
+        shortcut: false,
+      });
       r.step();
     }
     return c.v;
@@ -272,4 +283,44 @@ it('레일 가속과 모래 늪은 해당 구간에서만 속도에 영향을 �
   expect(cruise(5, railBoost[0] + 20, 0)).toBeGreaterThan(cruise(5, railBoost[0] - 40, 0) + 4);
   expect(cruise(6, quicksand[0] + 20, 7)).toBeLessThan(cruise(6, quicksand[0] + 20, 0) - 3);
   expect(cruise(6, quicksand[0] - 40, 7)).toBeCloseTo(cruise(6, quicksand[0] - 40, 0), 0);
+});
+it.each([1, 2])('완주 제한은 배속에 관계없이 실제 5초 · %i배속', (speed) => {
+  const r = createRace([0, 1], 1, 1, 5),
+    clock = raceClock(r);
+  const [winner, other] = r.cars;
+  winner.d = r.goal - 0.01;
+  winner.v = 30;
+  clock.advance(1 / 60, speed);
+  expect(clock.left).toBe(5);
+  clock.advance(4.99, speed);
+  expect(other.retired).toBe(false);
+  clock.advance(0.01, speed);
+  expect(other.retired).toBe(true);
+  expect(other.finish).toBe(0);
+  expect(clock.done).toBe(true);
+});
+it('전원 완주 시 남은 대기시간 없이 종료', () => {
+  const r = createRace([0, 1], 1, 1, 5),
+    clock = raceClock(r);
+  for (const c of r.cars) {
+    c.d = r.goal - 0.1;
+    c.v = 30;
+  }
+  clock.advance(1 / 60, 2);
+  expect(clock.done).toBe(true);
+  expect(clock.left).toBeNull();
+});
+it('팩토리는 1바퀴 고정, 기본 배속에서 약 4분', () => {
+  const r = createRace(
+    Array.from({ length: 11 }, (_, i) => i),
+    4,
+    2,
+    9,
+  );
+  expect(r.goal).toBe(r.route.layout.lap);
+  const clock = raceClock(r);
+  for (let i = 0; i < 2700 && !clock.done; i++) clock.advance(0.1, 2);
+  expect(clock.done).toBe(true);
+  expect(r.sorted()[0].finish / 2).toBeGreaterThan(225);
+  expect(r.sorted()[0].finish / 2).toBeLessThan(255);
 });

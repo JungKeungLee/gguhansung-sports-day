@@ -58,6 +58,49 @@ const ROUTE6 = [
   [-50, -6, 0],
 ];
 // [x, z] 또는 [x, z, 높이(m)] — 높이를 지정한 코스는 고가·교차로를 직접 설계한다.
+export const factory = 4;
+export const stages = [
+  '조립 공장',
+  '압축 공장',
+  '용광로',
+  '초고속 터널',
+  '미완성 공사장',
+  '지하 연구소',
+  '최종 탈출',
+];
+export const stageEdges = [0, 0.125, 0.27, 0.415, 0.535, 0.7, 0.86, 1];
+export function stageAt(progress: number) {
+  let i = 0;
+  while (i < stages.length - 1 && progress >= stageEdges[i + 1]) i++;
+  return i;
+}
+// Eight offset production lines, linked by alternating hairpins and an outer return road.
+function factoryRoute() {
+  const points: number[][] = [];
+  for (let row = 0; row < 8; row++) {
+    const dir = row % 2 ? -1 : 1;
+    for (let i = 0; i <= 12; i++) {
+      const wave =
+        i > 1 && i < 11 ? Math.sin(((i - 1) * Math.PI * ((row % 3) + 1)) / 4) * [53, 34, 24][row % 3] : 0;
+      points.push([
+        dir * (i - 6) * 104,
+        row * 188 + wave,
+        Math.sin((row * 12 + i) * 0.56) * [7, 12, 18, 4, 24, 14, 9, 5][row],
+      ]);
+    }
+    if (row < 7) points.push([dir * 716, row * 188 + 94, 0]);
+  }
+  points.push(
+    [-849, 1316, 0],
+    [-978, 1180, 0],
+    [-949, 865, 12],
+    [-1120, 643, 16],
+    [-973, 387, -2],
+    [-995, 104, 8],
+    [-854, 0, 0],
+  );
+  return points;
+}
 const routes: number[][][] = [
   [
     [0, 0],
@@ -191,47 +234,7 @@ const routes: number[][][] = [
     [57, -99],
     [55, -72],
   ],
-  [
-    [0, 0],
-    [80, 0],
-    [160, 0],
-    [240, 0],
-    [320, 0],
-    [400, 0],
-    [480, 0],
-    [560, 0],
-    [560, -80],
-    [560, -160],
-    [480, -160],
-    [400, -160],
-    [400, -80],
-    [320, -80],
-    [240, -80],
-    [240, -160],
-    [240, -240],
-    [320, -240],
-    [400, -240],
-    [480, -240],
-    [560, -240],
-    [640, -240],
-    [640, -320],
-    [640, -400],
-    [560, -400],
-    [480, -400],
-    [400, -400],
-    [320, -400],
-    [320, -320],
-    [240, -320],
-    [160, -320],
-    [160, -240],
-    [160, -160],
-    [80, -160],
-    [0, -160],
-    [-80, -160],
-    [-80, -80],
-    [-80, 0],
-  ],
-  // 꾸한성 급행 철로: 8자 고가 교차, 철교와 역 터널
+  factoryRoute(),
   ROUTE5,
   // 흙빛 병사 고분: 연속 헤어핀, 내리막 갱도와 붕괴 구간
   ROUTE6,
@@ -313,27 +316,39 @@ export const layouts: Layout[] = [
     traps: [250, 500, 1240, 1420],
   },
   {
-    lap: 2100,
+    lap: 15600,
     width: 3,
-    rise: 12,
-    forks: [
-      [440, 180],
-      [800, 180],
-      [1180, 180],
-      [1580, 180],
+    rise: 24,
+    forks: [1413, 3132, 4833, 6540, 8265, 9963, 11673].map((start) => [start, 300]),
+    zones: [
+      132, 630, 1120, 1890, 2370, 2880, 3690, 4230, 4650, 5430, 6060, 7020, 7650, 8040, 8830, 9360, 9780,
+      10530, 11070, 11490, 12210, 12930, 13530, 14070, 14610, 15210,
     ],
-    zones: [132, 400, 990, 1270, 1560, 1800],
     danger: [
-      [640, 760],
-      [1380, 1480],
-      [1950, 2030],
+      [300, 540],
+      [2112, 2394],
+      [3834, 4134],
+      [5292, 5664],
+      [8700, 9150],
+      [9450, 9570],
+      [10440, 10890],
+      [12150, 12480],
+      [13620, 13980],
+      [14520, 14910],
     ],
     tunnel: [
-      [1000, 1100],
-      [1820, 1920],
+      [2700, 2865],
+      [5742, 6012],
+      [7065, 7500],
+      [10896, 11040],
+      [12540, 12870],
+      [14100, 14430],
     ],
-    jump: 2040,
-    traps: [186, 770, 1130, 1500, 1935],
+    jump: 9600,
+    traps: [
+      747, 1230, 2055, 2262, 2469, 2940, 3516, 3993, 4476, 4683, 5298, 5520, 6222, 6810, 7782, 8070, 8778,
+      9000, 9450, 10470, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14670, 14850, 15120,
+    ],
   },
   {
     lap: 2400,
@@ -387,24 +402,30 @@ export function track(map: number) {
     { lap } = layout;
   const lift = route[0].length > 2;
   const raw = new CatmullRomCurve3(
-    route.map(([x, z, y], i) =>
-      new Vector3(x, lift ? y : Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z),
+    route.map(
+      ([x, z, y], i) =>
+        new Vector3(x, lift ? y : Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z),
     ),
     true,
   );
   // Round off hairpins before offsetting by the widest road's half-width.
-  const knots = raw.getSpacedPoints(240).slice(0, 240);
+  const samples = map === factory ? 1560 : 240;
+  if (map === factory) {
+    raw.arcLengthDivisions = 6000;
+    raw.updateArcLengths();
+  }
+  const knots = raw.getSpacedPoints(samples).slice(0, samples);
   const radius = [8, 6, 9, 8, 5, 3, 3][map];
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();
       for (let k = -radius; k <= radius; k++)
-        p.addScaledVector(knots[(i + k + 240) % 240], (radius + 1 - Math.abs(k)) / (radius + 1) ** 2);
+        p.addScaledVector(knots[(i + k + samples) % samples], (radius + 1 - Math.abs(k)) / (radius + 1) ** 2);
       return p;
     }),
     true,
   );
-  spline.arcLengthDivisions = 2400;
+  spline.arcLengthDivisions = samples * 10;
   spline.updateArcLengths();
   const scale = lap / spline.getLength();
   const line = Array.from({ length: lap }, (_, i) => {

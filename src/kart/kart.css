@@ -492,7 +492,9 @@
 }
 .kg-lap strong {
   display: block;
-  font: italic 900 96px Arial, sans-serif;
+  font:
+    italic 900 96px Arial,
+    sans-serif;
   letter-spacing: 0.02em;
   color: #fff6d6;
   white-space: nowrap;
@@ -588,14 +590,18 @@
 }
 .kg-spot small {
   color: #ffffffa0;
-  font: 800 20px Arial, sans-serif;
+  font:
+    800 20px Arial,
+    sans-serif;
   letter-spacing: 0.18em;
 }
 .kg-spot b {
   font-size: 92px;
   line-height: 1;
   color: white;
-  text-shadow: 0 6px 0 var(--tone), 0 0 30px #0009;
+  text-shadow:
+    0 6px 0 var(--tone),
+    0 0 30px #0009;
 }
 .kg-spot span {
   font-size: 40px;
@@ -682,4 +688,33 @@
 .kg aside .kg-who small {
   margin-left: 0;
   font-size: 14px;
+}
+.kg-deadline,
+.kg-sector {
+  left: 50%;
+  transform: translateX(-50%);
+  top: 118px;
+  padding: 10px 26px;
+  border-radius: 15px;
+  background: #111326e8;
+  border: 2px solid #ffcb4b;
+  color: #ffdf80;
+  font-size: 36px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  z-index: 4;
+  white-space: nowrap;
+}
+.kg-deadline.urgent {
+  background: #98152bea;
+  color: white;
+  border-color: #ff7969;
+  box-shadow: 0 0 22px #ff503777;
+}
+.kg-sector {
+  font-size: 23px;
+  top: 100px;
+  color: #b7faff;
+  border-color: #65ccef55;
 }

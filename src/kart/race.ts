@@ -1,8 +1,15 @@
 import { CHARACTERS } from '../game/characters';
-import { layouts, track } from './track';
+import { factory, layouts, track } from './track';
 export { lap } from './track';
 import { Rng } from '../game/rng';
 
+export const belts = [
+  [210, 1260],
+  [1950, 2640],
+  [7002, 7752],
+  [13320, 14100],
+  [14610, 15420],
+];
 export const courses = [
   {
     name: '꾸한성 붉은밤',
@@ -37,8 +44,8 @@ export const courses = [
     hazard: '눈보라',
   },
   {
-    name: '꾸로 조립동 05',
-    theme: '가속 벨트',
+    name: '미완성 팩토리',
+    theme: '7구간 장거리',
     neon: '#ffac29',
     sky: '#453549',
     road: '#303846',
@@ -124,6 +131,7 @@ export function jumpHeight(map: number, d: number) {
   return (1 - f) * (3 + 13 * f);
 }
 export function createRace(ids: number[], map: number, laps: number, seed: number) {
+  if (map === factory) laps = 1;
   const rng = new Rng(seed);
   const grid = [...ids];
   for (let i = grid.length - 1; i > 0; i--) {
@@ -165,6 +173,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     grip: 0,
     charge: 0,
     finish: 0,
+    retired: false,
+    elapsed: 0,
     bound: limit,
     shortcut: false,
     shortcuts: 0,
@@ -202,7 +212,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   function step() {
     t += dt;
     live.length = 0;
-    for (const car of cars) if (!car.finish) live.push(car);
+    for (const car of cars) if (!car.finish && !car.retired) live.push(car);
     live.sort((a, b) => b.d - a.d);
     if (!live.length) return;
     if (t >= trouble) {
@@ -334,7 +344,10 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
       if (t >= c.next) {
         c.next = t + rng.range(1.1, 2.2);
-        c.pace = rng.range(0.88, 1.12);
+        if (c.d > goal * (map === factory ? 0.8 : 0.55)) {
+          c.pace = rng.range(0.7, 1.3);
+          c.next += 1.8;
+        } else c.pace = rng.range(0.88, 1.12);
         c.target = rng.range(-limit + 0.4, limit - 0.4);
       }
       if (trick === 4 && t - c.hit < 0.68) c.steer = 0;
@@ -353,7 +366,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       const ice = map === 3 && section >= 150 && section < 360 && c.grip <= t;
       const belt =
         Math.abs(c.x) < 3 &&
-        ((map === 4 && section >= 210 && section < 336) ||
+        ((map === 4 && belts.some(([a, b]) => section >= a && section < b)) ||
           (map === 5 && section >= railBoost[0] && section < railBoost[1]));
       const sand =
         map === 6 &&
@@ -367,7 +380,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         if (trick === 2) c.steer = 10;
       }
       c.x = clamp(c.x + c.steer * dt, limit);
-      const catchup = Math.min(4, (live[0].d - c.d) * 0.08);
+      const catchup =
+        Math.min(4, (live[0].d - c.d) * 0.08) * (c.d > goal * (map === factory ? 0.8 : 0.55) ? 0 : 1);
       const speed =
         ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 7)) *
         (c.boost > t ? 1.4 : 1) *
@@ -552,3 +566,51 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   };
 }
 export type Race = ReturnType<typeof createRace>;
+
+// Advance only during active play. The finish window consumes real seconds,
+// while the fixed physics steps consume simulated seconds at the selected speed.
+export function raceClock(race: Race) {
+  let activeTime = 0,
+    remaining = 0,
+    windowLeft: number | null = null,
+    done = false;
+  return {
+    get left() {
+      return windowLeft;
+    },
+    get done() {
+      return done;
+    },
+    advance(seconds: number, speed: number) {
+      if (done || seconds <= 0) return;
+      const closing = windowLeft !== null;
+      if (windowLeft !== null) {
+        seconds = Math.min(windowLeft, seconds);
+        windowLeft = Math.max(0, windowLeft - seconds);
+      }
+      activeTime += seconds;
+      remaining += seconds * speed;
+      while (remaining + 1e-10 >= dt) {
+        race.step();
+        remaining -= dt;
+        for (const c of race.cars)
+          if (c.finish && !c.elapsed) c.elapsed = activeTime - (remaining + race.time - c.finish) / speed;
+        if (race.cars.every((c) => c.finish)) {
+          done = true;
+          windowLeft = null;
+          return;
+        }
+        if (!closing && race.cars.some((c) => c.finish)) {
+          windowLeft = 5;
+          remaining = 0;
+          return;
+        }
+      }
+      if (windowLeft !== null && windowLeft < 1e-9) {
+        for (const c of race.cars) if (!c.finish) c.retired = true;
+        windowLeft = 0;
+        done = true;
+      }
+    },
+  };
+}
