@@ -7,10 +7,36 @@ import { Avatar } from '../ui/Avatar';
 import { kartSound } from './audio';
 import { LapBanner, SoundPanel, Status } from './hud';
 import { boosts, kartNames } from './karts';
-import { courses, createRace, descriptions, raceClock, tunnelFactor, powers, type Race } from './race';
+import {
+  courses,
+  createRace,
+  descriptions,
+  type Mode,
+  gaugeSeconds,
+  raceClock,
+  tunnelFactor,
+  powers,
+  type Race,
+} from './race';
 import { makeView } from './view';
 import './kart.css';
 
+// Approximate first-place time from 11-driver simulations at the default 2× setting.
+function estimate(id: number, mode: Mode, laps: number) {
+  if (id === 4) return mode === 'speed' ? '3분 50초' : '4분 05초';
+  const times = id === 1 ? [20, 38, 17, 33] : [30, 60, 27, 55];
+  const s = times[(mode === 'speed' ? 2 : 0) + laps - 1];
+  return s === 60 ? '1분' : s + '초';
+}
+function speedLabel(c: Race['cars'][number], time: number) {
+  if (c.finish) return '완주';
+  if (c.rampStart >= 0) return c.missAt >= 0 ? '벽 충돌' : '2층 도전';
+  if (c.slow > time) return '감속';
+  if (c.full > time) return c.drift ? '드리프트 부스트' : '부스터';
+  if (c.mini > time) return '순간 가속';
+  if (c.upper) return '2층 주행';
+  return c.drift ? '드리프트' : '충전';
+}
 const backdropKart = 'url("' + assetUrl('lobby/drivers.webp') + '")';
 import { factory, stages, stageAt, layouts, track } from './track';
 const available = [1, 3, factory];
@@ -298,7 +324,7 @@ function Circuit({
                       background: `linear-gradient(90deg, ${boosts[race.cars[spot].id][0]}, ${boosts[race.cars[spot].id][1]})`,
                     }}
                   />
-                  {powers[race.cars[spot].id]}
+                  {race.mode === 'speed' ? '드리프트 부스터' : powers[race.cars[spot].id]}
                 </em>
               </div>
             )}
@@ -397,8 +423,26 @@ function Circuit({
                 ✦ {focus.reward}
               </div>
             )}
+            {race.mode === 'speed' && !focus.finish && (
+              <div className="kg-meter">
+                <span>{speedLabel(focus, race.time)}</span>
+                <meter max={gaugeSeconds} value={focus.stock === 2 ? gaugeSeconds : focus.charge} />
+                부스터 {focus.stock}/2
+              </div>
+            )}
             <div className="kg-speed">
-              <small>{zone}</small>　{focus.tunnel ? '터널 가속　' : focus.shortcut ? '↗ 지름길　' : ''}
+              <small>{zone}</small>　
+              {focus.rampStart >= 0
+                ? focus.missAt >= 0
+                  ? '벽 충돌 · 1층 복귀　'
+                  : '2층 도전　'
+                : focus.upper
+                  ? '2층 고가도로　'
+                  : focus.tunnel
+                    ? '터널 가속　'
+                    : focus.shortcut
+                      ? '↗ 지름길　'
+                      : ''}
               {focus.def.name}　<b>{Math.round(focus.v * 3.6 * (focus.tunnel ? tunnelFactor : 1))}</b> km/h　
               {focus.falling
                 ? '추락 중'
@@ -443,6 +487,19 @@ function Circuit({
                 <small>{fabrics.has(c.id) ? 'LIVE' : '대기'}</small>
               ) : c.retired ? (
                 <small>RETIRE</small>
+              ) : race.mode === 'speed' ? (
+                <small className="kg-nitro">
+                  {c.finish ? (
+                    '완주'
+                  ) : (
+                    <>
+                      <meter max={gaugeSeconds} value={c.stock === 2 ? gaugeSeconds : c.charge} /> ×{c.stock}
+                      　{speedLabel(c, race.time)}
+                    </>
+                  )}
+                </small>
+              ) : c.upper || c.rampStart >= 0 ? (
+                <small>{c.upper ? '2층 주행' : c.missAt >= 0 ? '벽 충돌 · 1층 복귀' : '2층 도전'}</small>
               ) : (
                 <Status c={c} time={race.time} />
               )}
@@ -510,6 +567,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
     return () => controller.abort();
   }, [fabrics]);
   const [ids, select] = useState(all);
+  const [mode, setMode] = useState<Mode>('item');
   const [map, choose] = useState(1);
   const [preferredLaps, setLaps] = useState(2);
   const laps = map === factory ? 1 : preferredLaps;
@@ -518,7 +576,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
   const start = () => {
     kartSound.unlock();
     setPhoto('');
-    setRace(createRace(ids, map, laps, randomSeed()));
+    setRace(createRace(ids, map, laps, randomSeed(), mode));
   };
   const course = courses[map];
   return (
@@ -528,7 +586,11 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
           <span>GGUHANSUNG　/　GRAND PRIX</span>
           <h1>꾸한성 카트 레이싱</h1>
         </div>
-        <h2>{race ? course.name + '　 ·　' + laps + ' LAP' : '드라이버 선택　' + ids.length + ' / 11'}</h2>
+        <h2>
+          {race
+            ? (mode === 'speed' ? '스피드전 · ' : '아이템전 · ') + course.name + '　 ·　' + laps + ' LAP'
+            : '드라이버 선택　' + ids.length + ' / 11'}
+        </h2>
         <button onClick={() => setPanel((v) => !v)}>사운드 설정</button>
         {panel && <SoundPanel close={() => setPanel(false)} />}
         <button onClick={home}>메인으로</button>
@@ -546,7 +608,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
               {CHARACTERS.map((c, i) => (
                 <button
                   key={c.id}
-                  title={descriptions[i]}
+                  title={mode === 'speed' ? kartNames[i] : descriptions[i]}
                   aria-pressed={ids.includes(i)}
                   onClick={() => select(ids.includes(i) ? ids.filter((v) => v !== i) : [...ids, i])}
                   style={{ '--tone': c.color } as CSSProperties}
@@ -567,15 +629,26 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
                   />
                   <b>{c.name}</b>
                   <small>{kartNames[i]}</small>
-                  <small className="kg-power">{powers[i]}</small>
+                  {mode === 'item' && <small className="kg-power">{powers[i]}</small>}
                 </button>
               ))}
             </div>
           </section>
           <section className="kg-options" style={{ gap: 7 }}>
             <div className="kg-bar">
-              <h2>서킷 선택</h2>
+              <h2>경기 방식</h2>
+              <button aria-pressed={mode === 'item'} onClick={() => setMode('item')}>
+                아이템전
+              </button>
+              <button aria-pressed={mode === 'speed'} onClick={() => setMode('speed')}>
+                스피드전
+              </button>
             </div>
+            <p className="kg-rules">
+              {mode === 'speed'
+                ? '드리프트로 충전하고, 탈출할 때 순간 가속합니다. 아이템과 꾸로의 장난은 없어요.'
+                : '아이템과 멤버 스킬을 사용합니다. 꾸로의 장난을 조심하세요!'}
+            </p>
             {courses.map(
               (c, i) =>
                 available.includes(i) && (
@@ -605,10 +678,20 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
                       <path d={diagrams[i].bridges} stroke="#7fffd0" strokeWidth={i === factory ? 30 : 10} />
                     </svg>
                     <b>{c.name}</b>
+                    <span className="kg-estimate">
+                      <strong>{i === 1 ? '★★☆☆☆' : i === 3 ? '★★★★☆' : '★★★★★'}</strong>　약{' '}
+                      {estimate(i, mode, preferredLaps)}
+                    </span>
                     <small>
                       {layouts[i].lap / 1000} km · {c.theme}
                       <br />
-                      {layouts[i].forks.length ? '지름길 ' + layouts[i].forks.length + '개' : '보물 가속'}
+                      {i === factory
+                        ? '2층 분기 2곳'
+                        : layouts[i].forks.length
+                          ? '지름길 ' + layouts[i].forks.length + '개'
+                          : mode === 'speed'
+                            ? '갑판 질주'
+                            : '보물 가속'}
                     </small>
                   </button>
                 ),
@@ -616,7 +699,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
             <div className="kg-bar">
               <h2>{layouts[map].lap / 1000} km</h2>
               {map === factory ? (
-                <b>1바퀴 고정 · 약 4분</b>
+                <b>1바퀴 고정</b>
               ) : (
                 [1, 2].map((n) => (
                   <button key={n} aria-pressed={laps === n} onClick={() => setLaps(n)}>
@@ -626,8 +709,10 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
               )}
             </div>
             <p>
-              {map === factory ? '기본 2배속 기준입니다. ' : ''}1등 도착 후 5초 안에 완주하지 못하면
-              리타이어합니다.
+              {map === factory
+                ? '2층은 부스터 전용입니다. 속도가 부족하면 벽에 부딪혀 1층으로 떨어져요. '
+                : ''}
+              예상 시간은 2배속 기준이며 1등 도착 5초 뒤 마감합니다.
             </p>
             <button className="kg-start" disabled={ids.length < 2} onClick={start}>
               {ids.length < 2 ? '2명 이상 선택하세요' : ids.length + '명으로 경기 시작　▶'}

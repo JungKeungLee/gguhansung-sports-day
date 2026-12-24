@@ -151,7 +151,8 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
           ].add(c.id);
       });
     }
-    for (const set of passes) {
+    for (const [index, set] of passes.entries()) {
+      if (cuts[index % cuts.length].upper) continue;
       expect(set.size).toBeGreaterThan(0);
       expect(set.size).toBeLessThan(n);
     }
@@ -323,4 +324,44 @@ it('팩토리는 1바퀴 고정, 기본 배속에서 약 4분', () => {
   expect(clock.done).toBe(true);
   expect(r.sorted()[0].finish / 2).toBeGreaterThan(225);
   expect(r.sorted()[0].finish / 2).toBeLessThan(255);
+});
+
+it('스피드전은 드리프트로 충전·사용하며 아이템, 스킬, 꾸로가 없다', () => {
+  const r = createRace([0, 1, 2], 1, 1, 9, 'speed');
+  let mini = false;
+  for (let i = 0; i < 3600 && !r.cars.every((c) => c.finish); i++) {
+    r.step();
+    mini ||= r.cars.some((c) => c.mini > r.time);
+    if (r.attack >= 0 || r.cars.some((c) => c.item || c.used >= 0 || c.stock > 2 || c.stock < 0))
+      throw Error('mode');
+  }
+  expect(r.items).toHaveLength(0);
+  expect(mini).toBe(true);
+  expect(r.cars.some((c) => c.midDrift > 0)).toBe(true);
+  expect(r.cars.every((c) => c.finish)).toBe(true);
+});
+it.each(['item', 'speed'] as const)('부스터 전용 고가, 벽 충돌 및 하단 합류 · %s', (mode) => {
+  const r = createRace([0, 1, 2], 4, 1, 7, mode);
+  const [fast, weak, plain] = r.cars;
+  const gate = r.route.cuts.find((c) => c.upper)!;
+  expect(gate.length).toBeLessThan(gate.span);
+  expect(r.route.frame(gate.start + 120, 0, 0, true).p.y - r.route.frame(gate.start + 120).p.y).toBeCloseTo(
+    12,
+  );
+  for (const c of r.cars)
+    Object.assign(c, { d: gate.start - 0.1, v: 37, cast: 100, next: 100, pace: 1, target: c.x });
+  fast.boost = fast.full = 2;
+  weak.boost = weak.full = 0.15;
+  r.step();
+  expect(fast.upper).toBe(true);
+  expect(weak.upper || plain.upper).toBe(false);
+  expect(plain.rampStart).toBe(-1);
+  for (let i = 0; i < 235; i++) r.step();
+  expect(weak.misses).toBe(1);
+  expect(weak.rampStart).toBe(-1);
+  expect(plain.d).toBeGreaterThan(weak.d);
+  for (let i = 0; i < 440; i++) r.step();
+  expect(fast.shortcut || fast.upper).toBe(false);
+  expect(fast.d).toBeGreaterThan(plain.d);
+  expect(plain.shortcuts + weak.shortcuts).toBe(0);
 });

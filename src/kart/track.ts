@@ -79,25 +79,94 @@ function factoryRoute() {
   const points: number[][] = [];
   for (let row = 0; row < 8; row++) {
     const dir = row % 2 ? -1 : 1;
-    for (let i = 0; i <= 12; i++) {
-      const wave =
-        i > 1 && i < 11 ? Math.sin(((i - 1) * Math.PI * ((row % 3) + 1)) / 4) * [53, 34, 24][row % 3] : 0;
+    // Offset elbows, open rectangles and alternating S bends. Leave the ends straight for merges.
+    const elbows = [
+      [
+        [-325, 0],
+        [-285, 0],
+        [-285, 112],
+        [65, 112],
+        [65, 0],
+        [308, 0],
+      ],
+      [
+        [-400, 0],
+        [-245, -49],
+        [-110, 0],
+        [115, 50],
+        [285, 0],
+      ],
+      [
+        [-340, 0],
+        [-170, 0],
+        [-170, 120],
+        [195, 120],
+        [195, 0],
+        [320, 0],
+      ],
+      [
+        [-395, 0],
+        [-270, 48],
+        [-135, 0],
+        [85, -52],
+        [265, 0],
+      ],
+      [
+        [-390, 0],
+        [-310, 0],
+        [-310, 118],
+        [-70, 118],
+        [-70, 0],
+        [155, 0],
+        [155, 108],
+        [340, 108],
+        [340, 0],
+      ],
+      [
+        [-390, 0],
+        [-250, -38],
+        [-35, 0],
+        [175, 48],
+        [350, 0],
+      ],
+      [
+        [-395, 0],
+        [-225, 0],
+        [-225, 112],
+        [85, 112],
+        [85, 0],
+        [320, 0],
+      ],
+      [
+        [-395, 0],
+        [-242, 60],
+        [-85, 0],
+        [96, -42],
+        [300, 0],
+      ],
+    ][row];
+    const profile = [[-624, 0], [-470, 0], ...elbows, [470, 0], [624, 0]];
+    profile.forEach(([x, z], i) =>
       points.push([
-        dir * (i - 6) * 104,
-        row * 188 + wave,
-        Math.sin((row * 12 + i) * 0.56) * [7, 12, 18, 4, 24, 14, 9, 5][row],
-      ]);
-    }
-    if (row < 7) points.push([dir * 716, row * 188 + 94, 0]);
+        dir * x,
+        row * 210 + z,
+        Math.sin((i * Math.PI * 2) / (profile.length - 1)) * [7, 12, 18, 4, 24, 14, 9, 5][row],
+      ]),
+    );
+    if (row < 7) points.push([dir * 716, row * 210 + 105, 0]);
   }
   points.push(
-    [-849, 1316, 0],
+    [-849, 1470, 0],
     [-978, 1180, 0],
     [-949, 865, 12],
     [-1120, 643, 16],
-    [-973, 387, -2],
-    [-995, 104, 8],
-    [-854, 0, 0],
+    [-953, 490, -2],
+    [-940, 380, 4],
+    [-1080, 265, 9],
+    [-1005, 145, 13],
+    [-856, 112, 6],
+    [-825, 36, 0],
+    [-755, 0, 0],
   );
   return points;
 }
@@ -319,9 +388,9 @@ export const layouts: Layout[] = [
     lap: 15600,
     width: 3,
     rise: 24,
-    forks: [1413, 3132, 4833, 6540, 8265, 9963, 11673].map((start) => [start, 300]),
+    forks: [1440, 3024, 4800, 6384, 8364, 9936, 11700].map((start) => [start, 300]),
     zones: [
-      132, 630, 1120, 1890, 2370, 2880, 3690, 4230, 4650, 5430, 6060, 7020, 7650, 8040, 8830, 9360, 9780,
+      132, 630, 1120, 1890, 2370, 2994, 3690, 4230, 4650, 5430, 6060, 7020, 7650, 8040, 8830, 9360, 9906,
       10530, 11070, 11490, 12210, 12930, 13530, 14070, 14610, 15210,
     ],
     danger: [
@@ -347,7 +416,8 @@ export const layouts: Layout[] = [
     jump: 9600,
     traps: [
       747, 1230, 2055, 2262, 2469, 2940, 3516, 3993, 4476, 4683, 5298, 5520, 6222, 6810, 7782, 8070, 8778,
-      9000, 9450, 10470, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14670, 14850, 15120,
+      9000, 9450, 10470, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14670, 14850, 15120, 15246,
+      15348,
     ],
   },
   {
@@ -462,8 +532,17 @@ export function track(map: number) {
       line[end].clone().addScaledVector(tangent[end], -39),
       line[end],
     );
+    const upper = map === factory && (id === 1 || id === 5);
     const path = curve.getSpacedPoints(span);
-    const length = curve.getLength();
+    if (upper)
+      for (let j = 0; j <= span; j++) {
+        const rise = Math.min(1, j / 68);
+        const descent = Math.min(1, (span - j) / 90);
+        path[j].y += 12 * rise * rise * descent * descent * (3 - 2 * descent);
+      }
+    const length = upper
+      ? path.reduce((v, p, i) => (i ? v + p.distanceTo(path[i - 1]) : 0), 0)
+      : curve.getLength();
     const width = (d: number, limit: number) => {
       const t = Math.min(1, Math.max(0, Math.min(d - start, end - d) / 52));
       return limit - (limit - 4.5) * t * t * (3 - 2 * t);
@@ -487,7 +566,7 @@ export function track(map: number) {
         .sub(line[start + mid])
         .dot(new Vector3(tangent[start + mid].z, 0, -tangent[start + mid].x)),
     );
-    return { id, start, end, span, length, width, away, ratio: span / length, path, direction, side };
+    return { id, upper, start, end, span, length, width, away, ratio: span / length, path, direction, side };
   });
   function frame(d: number, x = 0, y = 0, shortcut = false) {
     const u = index(d);
