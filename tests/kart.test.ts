@@ -365,3 +365,29 @@ it.each(['item', 'speed'] as const)('부스터 전용 고가, 벽 충돌 및 하
   expect(fast.d).toBeGreaterThan(plain.d);
   expect(plain.shortcuts + weak.shortcuts).toBe(0);
 });
+it.each(['item', 'speed'] as const)('GO 신호 전 정지, 전원 동시 출발 가속 및 중복 방지 · %s', (mode) => {
+  for (const map of [1, 3, 4]) {
+    const race = createRace(
+      Array.from({ length: 11 }, (_, i) => i),
+      map,
+      1,
+      7,
+      mode,
+    );
+    expect(race.cars.every((c) => !c.boost && !c.v)).toBe(true);
+    race.launch();
+    expect(race.cars.every((c) => c.boost === 1.6 && c.v === 27 && !c.spent && !c.stock)).toBe(true);
+    for (let i = 0; i < 105; i++) race.step();
+    race.launch();
+    expect(race.cars.every((c) => c.boost <= race.time)).toBe(true);
+  }
+});
+it('팩토리 고가 및 일반 지름길은 모두 본선보다 짧고 터널과 겹치지 않는다', () => {
+  const { cuts, layout } = createRace([0, 1], 4, 1, 1).route;
+  expect(cuts.filter((c) => c.upper)).toHaveLength(2);
+  for (const c of cuts) {
+    expect(c.length).toBeLessThan(c.span - 20);
+    expect(layout.tunnel.every(([a, b]) => a >= c.end || b <= c.start)).toBe(true);
+    expect(layout.zones.every((d) => d < c.start || d > c.end)).toBe(true);
+  }
+});

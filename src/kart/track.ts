@@ -74,99 +74,79 @@ export function stageAt(progress: number) {
   while (i < stages.length - 1 && progress >= stageEdges[i + 1]) i++;
   return i;
 }
-// Eight offset production lines, linked by alternating hairpins and an outer return road.
+// One continuous perimeter. The open ends of the circular and square halls
+// connect to the next sector without at-grade crossings.
 function factoryRoute() {
   const points: number[][] = [];
-  for (let row = 0; row < 8; row++) {
-    const dir = row % 2 ? -1 : 1;
-    // Offset elbows, open rectangles and alternating S bends. Leave the ends straight for merges.
-    const elbows = [
-      [
-        [-325, 0],
-        [-285, 0],
-        [-285, 112],
-        [65, 112],
-        [65, 0],
-        [308, 0],
-      ],
-      [
-        [-400, 0],
-        [-245, -49],
-        [-110, 0],
-        [115, 50],
-        [285, 0],
-      ],
-      [
-        [-340, 0],
-        [-170, 0],
-        [-170, 120],
-        [195, 120],
-        [195, 0],
-        [320, 0],
-      ],
-      [
-        [-395, 0],
-        [-270, 48],
-        [-135, 0],
-        [85, -52],
-        [265, 0],
-      ],
-      [
-        [-390, 0],
-        [-310, 0],
-        [-310, 118],
-        [-70, 118],
-        [-70, 0],
-        [155, 0],
-        [155, 108],
-        [340, 108],
-        [340, 0],
-      ],
-      [
-        [-390, 0],
-        [-250, -38],
-        [-35, 0],
-        [175, 48],
-        [350, 0],
-      ],
-      [
-        [-395, 0],
-        [-225, 0],
-        [-225, 112],
-        [85, 112],
-        [85, 0],
-        [320, 0],
-      ],
-      [
-        [-395, 0],
-        [-242, 60],
-        [-85, 0],
-        [96, -42],
-        [300, 0],
-      ],
-    ][row];
-    const profile = [[-624, 0], [-470, 0], ...elbows, [470, 0], [624, 0]];
-    profile.forEach(([x, z], i) =>
-      points.push([
-        dir * x,
-        row * 210 + z,
-        Math.sin((i * Math.PI * 2) / (profile.length - 1)) * [7, 12, 18, 4, 24, 14, 9, 5][row],
-      ]),
-    );
-    if (row < 7) points.push([dir * 716, row * 210 + 105, 0]);
+  function corner(x: number, z: number, y = 0) {
+    const last = points.at(-1);
+    if (last) {
+      const n = Math.ceil(Math.hypot(last[0] - x, last[1] - z) / 105);
+      for (let j = 1; j < n; j++) points.push(last.map((v, k) => v + (([x, z, y][k] - v) * j) / n));
+    }
+    points.push([x, z, y]);
   }
+  // Assembly: ㄱ and ㄴ, then a wide ㄷ around the loading dock.
+  corner(-620, -940);
+  corner(-120, -940, 8);
+  corner(-120, -565, 12);
+  corner(320, -565);
+  corner(320, -970, -6);
+  corner(865, -970, 6);
+  corner(865, -430, 12);
+  corner(565, -430, 5);
+  corner(565, -170, -6);
+  corner(1125, -170, 0);
+  // Reactor ring: 316 degrees around the furnace.
+  for (let j = 0; j <= 32; j++) {
+    const a = ((202 + (j * 316) / 32) * Math.PI) / 180;
+    points.push([1620 + 396 * Math.cos(a), -22 + 396 * Math.sin(a), 24 * Math.sin((j * Math.PI) / 32)]);
+  }
+  corner(1040, 126, 0);
+  // ㄹ transfer line to the south.
+  corner(810, 126, 6);
+  corner(810, 420, 16);
+  corner(1500, 420, 8);
+  corner(1500, 750, -8);
+  corner(725, 750, -4);
+  corner(725, 1110, 14);
+  corner(1130, 1110, 4);
+  corner(1130, 1450, 0);
+  corner(475, 1450, 0);
+  // Radiused S bends through the construction yard.
   points.push(
-    [-849, 1470, 0],
-    [-978, 1180, 0],
-    [-949, 865, 12],
-    [-1120, 643, 16],
-    [-953, 490, -2],
-    [-940, 380, 4],
-    [-1080, 265, 9],
-    [-1005, 145, 13],
-    [-856, 112, 6],
-    [-825, 36, 0],
-    [-755, 0, 0],
+    [327, 1400, 6],
+    [225, 1210, 20],
+    [100, 1100, 24],
+    [-60, 1110, 18],
+    [-220, 1300, 7],
+    [-350, 1410, 0],
+    [-465, 1390, -3],
+  );
+  // Square testing bay (ㅁ), exit via the gap at its north-east edge.
+  corner(-630, 1290, -6);
+  corner(-630, 1650, 0);
+  corner(-1520, 1650, 4);
+  corner(-1520, 650, 12);
+  corner(-630, 650, 4);
+  corner(-630, 985, 0);
+  corner(-300, 985, 0);
+  // Return through the centre, then a tightening S before the finish.
+  corner(-300, 345, -8);
+  corner(-1070, 345, 4);
+  points.push(
+    [-1260, 248, 8],
+    [-1290, 55, 12],
+    [-1160, -100, 0],
+    [-920, -185, -8],
+    [-860, -325, -4],
+    [-980, -485, 5],
+    [-1230, -570, 14],
+    [-1290, -735, 9],
+    [-1190, -905, 4],
+    [-1000, -940, 0],
+    [-810, -940, 0],
+    [-715, -940, 0],
   );
   return points;
 }
@@ -388,10 +368,10 @@ export const layouts: Layout[] = [
     lap: 15600,
     width: 3,
     rise: 24,
-    forks: [1440, 3024, 4800, 6384, 8364, 9936, 11700].map((start) => [start, 300]),
+    forks: [882, 2364, 5352, 6768, 10284, 11808, 14730].map((start) => [start, 300]),
     zones: [
-      132, 630, 1120, 1890, 2370, 2994, 3690, 4230, 4650, 5430, 6060, 7020, 7650, 8040, 8830, 9360, 9906,
-      10530, 11070, 11490, 12210, 12930, 13530, 14070, 14610, 15210,
+      132, 630, 1272, 1890, 2334, 2994, 3690, 4230, 4650, 5184, 6060, 6702, 7650, 8040, 8830, 9360, 9906,
+      10653, 11070, 11778, 12210, 12930, 13530, 14070, 14610, 15210,
     ],
     danger: [
       [300, 540],
@@ -408,15 +388,15 @@ export const layouts: Layout[] = [
     tunnel: [
       [2700, 2865],
       [5742, 6012],
-      [7065, 7500],
+      [7125, 7500],
       [10896, 11040],
       [12540, 12870],
       [14100, 14430],
     ],
     jump: 9600,
     traps: [
-      747, 1230, 2055, 2262, 2469, 2940, 3516, 3993, 4476, 4683, 5298, 5520, 6222, 6810, 7782, 8070, 8778,
-      9000, 9450, 10470, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14670, 14850, 15120, 15246,
+      747, 1230, 2055, 2262, 2910, 3354, 3516, 3993, 4476, 4683, 5256, 5688, 6222, 6480, 7782, 8070, 8778,
+      9000, 9450, 10140, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14520, 14643, 15120, 15246,
       15348,
     ],
   },
@@ -485,7 +465,7 @@ export function track(map: number) {
     raw.updateArcLengths();
   }
   const knots = raw.getSpacedPoints(samples).slice(0, samples);
-  const radius = [8, 6, 9, 8, 5, 3, 3][map];
+  const radius = [8, 6, 9, 8, 12, 3, 3][map];
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();

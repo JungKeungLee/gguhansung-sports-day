@@ -3,6 +3,7 @@ import { factory, layouts, track } from './track';
 export { lap } from './track';
 import { Rng } from '../game/rng';
 
+export const launchDuration = 1.6;
 export const belts = [
   [210, 1260],
   [1950, 2640],
@@ -229,7 +230,18 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   }
   // Reuse a private order buffer. Public snapshots remain independent.
   const live = cars.slice();
+  let launched = false;
+  function launch() {
+    if (launched || t > 0) return;
+    launched = true;
+    for (const c of cars) {
+      if (c.d >= 0 || c.v > 0) continue;
+      c.boost = launchDuration;
+      c.v = 27;
+    }
+  }
   function step() {
+    if (!launched) launch();
     t += dt;
     live.length = 0;
     for (const car of cars) if (!car.finish && !car.retired) live.push(car);
@@ -614,6 +626,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   }
   return {
     cars,
+    launch,
     mode,
     items,
     limit,

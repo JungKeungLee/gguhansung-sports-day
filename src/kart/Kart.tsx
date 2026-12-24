@@ -13,6 +13,7 @@ import {
   descriptions,
   type Mode,
   gaugeSeconds,
+  launchDuration,
   raceClock,
   tunnelFactor,
   powers,
@@ -29,6 +30,7 @@ function estimate(id: number, mode: Mode, laps: number) {
   return s === 60 ? '1분' : s + '초';
 }
 function speedLabel(c: Race['cars'][number], time: number) {
+  if (time < launchDuration && c.boost > time) return '출발 부스터';
   if (c.finish) return '완주';
   if (c.rampStart >= 0) return c.missAt >= 0 ? '벽 충돌' : '2층 도전';
   if (c.slow > time) return '감속';
@@ -162,8 +164,10 @@ function Circuit({
         timer += delta;
         const before = Math.ceil(-(timer - delta));
         setCount(Math.max(0, Math.ceil(-timer)));
-        if (timer >= 0) kartSound.cue('go');
-        else if (Math.ceil(-timer) < before) kartSound.cue('countdown');
+        if (timer >= 0) {
+          race.launch();
+          kartSound.cue('go');
+        } else if (Math.ceil(-timer) < before) kartSound.cue('countdown');
       } else {
         if (!finishAt) opt.seconds += delta;
         clock.advance(delta, opt.speed);
@@ -401,12 +405,25 @@ function Circuit({
                 </button>
               )}
             </div>
-            {(opt.paused || count > 0 || race.time < 0.65) && (
+            {(opt.paused || count > 0 || race.time < launchDuration) && (
               <strong
                 className="kg-go"
-                style={count > 1 ? { top: '24%', left: '17%', fontSize: 112 } : undefined}
+                style={
+                  count > 1
+                    ? { top: '24%', left: '17%', fontSize: 112 }
+                    : !count && !opt.paused
+                      ? {
+                          top: '22%',
+                          fontSize: 52,
+                          color: '#9dffff',
+                          fontStyle: 'italic',
+                          whiteSpace: 'nowrap',
+                          textShadow: '0 3px 0 #0649ac,0 0 22px #00afff',
+                        }
+                      : undefined
+                }
               >
-                {opt.paused ? '일시정지' : count || 'GO!'}
+                {opt.paused ? '일시정지' : count || 'GO!　출발 부스터 »'}
               </strong>
             )}
             <LapBanner {...banner} />
@@ -665,8 +682,8 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
                       aria-hidden="true"
                       style={{
                         float: 'right',
-                        width: 132,
-                        height: 86,
+                        width: i === factory ? 160 : 132,
+                        height: i === factory ? 118 : 86,
                         background: '#081225cf',
                         borderRadius: 12,
                       }}
