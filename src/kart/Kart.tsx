@@ -24,8 +24,8 @@ import './kart.css';
 
 // Approximate first-place time from 11-driver simulations at the default 2× setting.
 function estimate(id: number, mode: Mode, laps: number) {
-  if (id === 4) return mode === 'speed' ? '3분 50초' : '4분 05초';
-  const times = id === 1 ? [20, 38, 16, 32] : [30, 60, 27, 53];
+  if (id === 4) return mode === 'speed' ? '3분 25초' : '4분 05초';
+  const times = id === 1 ? [20, 38, 13, 26] : [30, 60, 22, 44];
   const s = times[(mode === 'speed' ? 2 : 0) + laps - 1];
   return s === 60 ? '1분' : s + '초';
 }
@@ -684,7 +684,7 @@ export default function Kart({ home }: { home: () => void; sound?: () => void })
             </div>
             <p className="kg-rules">
               {mode === 'speed'
-                ? '코너 바깥에서 안쪽으로 드리프트하고 탈출할 때 순간 가속합니다. 아이템과 꾸로의 장난은 없어요.'
+                ? '드리프트 중에도 부스터를 쓰고, 방향을 바꾸거나 코너를 빠져나올 때 순간 가속합니다. 아이템과 꾸로의 장난은 없어요.'
                 : '아이템과 멤버 스킬을 사용합니다. 꾸로의 장난을 조심하세요!'}
             </p>
             {courses.map(

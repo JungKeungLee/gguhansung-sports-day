@@ -405,3 +405,19 @@ it('팩토리 스피드전은 양쪽 코너에서 길게 미끄러지고 직선�
   expect(Math.min(left, right)).toBeGreaterThan(1500);
   expect(idleCharge).toBe(0);
 });
+it.each([1, 3, 4])('스피드전은 전 코스에서 주행 중 드리프트와 부스터를 연계한다 · %i', (map) => {
+  const race = createRace([0, 1, 2], map, 1, 7, 'speed');
+  let samples = 0, sliding = 0, boosted = 0;
+  while (!race.cars.some(c => c.finish) && race.time < 600) {
+    race.step();
+    for (const c of race.cars) {
+      samples++;
+      if (c.drift) sliding++;
+      if (c.boost > race.time) boosted++;
+    }
+  }
+  expect(race.cars.some(c => c.finish)).toBe(true);
+  expect(sliding / samples).toBeGreaterThan(0.4);
+  expect(boosted / samples).toBeGreaterThan(0.4);
+  expect(race.cars.every(c => c.midDrift >= 3)).toBe(true);
+});

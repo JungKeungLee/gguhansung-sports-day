@@ -505,13 +505,17 @@ export function track(map: number) {
   );
   // Blend curvature across entry, apex and exit. Do this once per course,
   // keeping opposite bends distinct and the straight sections neutral.
-  const reach = map === factory ? 48 : 20;
+  const reach = map === factory ? 64 : 26;
   const slide = curves.map((bend, i) => {
-    const entry = curves[index(i + reach)];
-    const exit = curves[index(i - Math.round(reach * .65))];
-    const arc = .5 * bend + .3 * entry + .2 * exit;
-    const threshold = map === factory ? .16 : .32;
-    return Math.abs(arc) < threshold ? 0 : Math.sign(arc) * Math.min(1, .33 + Math.abs(arc));
+    // Follow broad sweepers too. Adjacent samples prevent a brief loss of
+    // drift between the turn-in and the apex of tight bends.
+    let arc = bend * 2;
+    for (const offset of [-0.75, -0.375, 0.33, 0.67, 1]) {
+      arc += curves[index(i + Math.round(reach * offset))];
+    }
+    arc /= 7;
+    if (Math.abs(arc) < 0.105) return 0;
+    return Math.sign(arc) * Math.min(1, 0.33 + Math.abs(arc));
   });
   // One progress coordinate for both roads, with real arc length on the bypass.
   const cuts = layout.forks.map(([start, span], id) => {

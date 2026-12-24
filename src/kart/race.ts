@@ -392,7 +392,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (trick === 4 && t - c.hit < 0.68) c.steer = 0;
       if (c.shortcut) c.target = clamp(c.target, c.bound);
       const corner = c.shortcut ? 0 : route.bend(c.d + 4);
-      const wasDrifting = !!c.drift;
+      const previousDrift = c.drift;
       const arc = speedMode && t > launchDuration && !c.shortcut && c.rampStart < 0 ? route.slide(c.d) : 0;
       c.drift = c.v <= 17 ? 0 : speedMode ? arc : Math.abs(corner) > .51 ? corner : 0;
       // Set up wide, clip the inside of the bend and unwind on exit.
@@ -403,18 +403,19 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
       if (speedMode) {
         if (c.drift && c.stock < 2) {
-          c.charge += dt * (0.52 + 0.58 * Math.abs(c.drift));
+          // Reward distance carried through the bend, including boosted drifting.
+          c.charge += dt * Math.min(1.28, c.v / 30) * (0.75 + 0.46 * Math.abs(c.drift));
           if (c.charge >= gaugeSeconds - 1e-9) {
             c.stock++;
             c.charge = Math.max(0, c.charge - gaugeSeconds);
           }
         }
-        if (wasDrifting && !c.drift) {
-          c.mini = t + 0.65;
+        if (previousDrift && previousDrift * c.drift <= 0) {
+          c.mini = t + 0.85;
           c.boost = Math.max(c.boost, c.mini);
         }
         const ramp = upperCuts.find((k) => k.start >= c.d && k.start - c.d < c.reserve);
-        const ready = ramp && ramp.start - c.d < 34;
+        const ready = ramp && ramp.start - c.d < 28;
         // Preserve one charge for a nearby ramp. Spend surplus even during a drift.
         if (
           c.stock > 0 &&
@@ -422,12 +423,12 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           c.slow <= t &&
           (ready ||
             c.stock === 2 ||
-            (!ramp && ((c.drift && c.reserve < 1250) || (!c.drift && c.mini <= t) || goal - c.d < 120)))
+            (!ramp && ((c.drift && (c.reserve < 1250 || Math.abs(c.drift) > 0.65)) || (!c.drift && c.mini <= t) || goal - c.d < 120)))
         ) {
           c.stock--;
           c.spent++;
           if (c.drift) c.midDrift++;
-          c.full = t + 1.65;
+          c.full = t + 1.45;
           c.boost = c.full;
         }
       } else if (c.drift) c.charge += dt;
@@ -460,8 +461,9 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         Math.min(4, (live[0].d - c.d) * 0.08) * (c.d > goal * (map === factory ? 0.8 : 0.55) ? 0 : 1);
       const speed =
         ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * (speedMode ? 5 : 7))) *
-        (c.boost > t ? (speedMode ? 1.32 : 1.4) : 1) *
+        (c.boost > t ? (speedMode ? 1.52 : 1.4) : 1) *
         (c.mini > t && c.full > t ? 1.08 : 1) *
+        (speedMode && c.upper ? 1.12 : 1) *
         (c.slow > t ? 0.55 : 1) *
         (sand ? 0.8 : 1);
       c.v += (speed - c.v) * dt * 3;
