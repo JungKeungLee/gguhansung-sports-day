@@ -403,10 +403,10 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
       if (speedMode) {
         if (c.drift && c.stock < 2) {
-          c.charge += dt * (.26 + .55 * Math.abs(c.drift)) * (map === factory ? .65 : 1);
+          c.charge += dt * (0.52 + 0.58 * Math.abs(c.drift));
           if (c.charge >= gaugeSeconds - 1e-9) {
             c.stock++;
-            c.charge = 0;
+            c.charge = Math.max(0, c.charge - gaugeSeconds);
           }
         }
         if (wasDrifting && !c.drift) {
@@ -422,7 +422,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           c.slow <= t &&
           (ready ||
             c.stock === 2 ||
-            (!ramp && ((c.drift && c.reserve < 1000) || (!c.drift && c.mini <= t) || goal - c.d < 120)))
+            (!ramp && ((c.drift && c.reserve < 1250) || (!c.drift && c.mini <= t) || goal - c.d < 120)))
         ) {
           c.stock--;
           c.spent++;

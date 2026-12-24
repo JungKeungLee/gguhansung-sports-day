@@ -24,8 +24,8 @@ import './kart.css';
 
 // Approximate first-place time from 11-driver simulations at the default 2× setting.
 function estimate(id: number, mode: Mode, laps: number) {
-  if (id === 4) return mode === 'speed' ? '4분' : '4분 05초';
-  const times = id === 1 ? [20, 38, 17, 33] : [30, 60, 27, 55];
+  if (id === 4) return mode === 'speed' ? '3분 50초' : '4분 05초';
+  const times = id === 1 ? [20, 38, 16, 32] : [30, 60, 27, 53];
   const s = times[(mode === 'speed' ? 2 : 0) + laps - 1];
   return s === 60 ? '1분' : s + '초';
 }
