@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>꾸한성 대환장 격투왕 - Prototype</title><style>
 *{box-sizing:border-box}body{margin:0;background:#10131e;color:white;font:16px system-ui}header,section{padding:16px;max-width:1100px;margin:auto}h1{margin:0}#arena{height:min(60vh,520px);min-height:260px}canvas{display:block;width:100%;height:100%}.hud{display:flex;gap:16px;align-items:center}.fighter{flex:1}progress{width:100%;height:24px;accent-color:#52df86}button,input,select{font:inherit;padding:8px;margin:4px;background:#242c40;color:white;border:1px solid #65718c;border-radius:6px}#clock{font-size:32px;font-weight:bold}#status{text-align:center;font-size:24px;font-weight:bold;min-height:36px}
-</style></head><body><header><h1>꾸한성 대환장 격투왕</h1><small>1차 프로토타입 · 임시 3D 모델</small></header><section><div class="hud"><div class="fighter"><input id="nameA" value="꾸로" aria-label="왼쪽 참가자"><progress id="hpA" max="1000" value="1000"></progress><span id="scoreA">0</span></div><div id="clock">60</div><div class="fighter"><input id="nameB" value="윤타미" aria-label="오른쪽 참가자"><progress id="hpB" max="1000" value="1000"></progress><span id="scoreB">0</span></div></div><div id="arena"></div><div id="status">READY</div><button id="start">경기 시작 / 재시작</button><button id="pause">일시정지 / 재개</button><select id="speed" aria-label="배속"><option value="1">1배속</option><option value="2" selected>2배속</option><option value="3">3배속</option></select><select id="rounds" aria-label="경기 방식"><option value="1">단판</option><option value="2" selected>3판 2선승</option></select></section><script type="module">
+</style></head><body><header><h1>꾸한성 대환장 격투왕</h1><small>2차 전투 프로토타입 · 임시 3D 모델</small></header><section><div class="hud"><div class="fighter"><input id="nameA" value="꾸로" aria-label="왼쪽 참가자"><progress id="hpA" max="1000" value="1000"></progress><span id="scoreA">0</span></div><div id="clock">60</div><div class="fighter"><input id="nameB" value="윤타미" aria-label="오른쪽 참가자"><progress id="hpB" max="1000" value="1000"></progress><span id="scoreB">0</span></div></div><div id="arena"></div><div id="moves" style="text-align:center;color:#f6cf77;min-height:24px"></div><div id="status">READY</div><button id="start">경기 시작 / 재시작</button><button id="pause">일시정지 / 재개</button><select id="speed" aria-label="배속"><option value="1">1배속</option><option value="2" selected>2배속</option><option value="3">3배속</option></select><select id="rounds" aria-label="경기 방식"><option value="1">단판</option><option value="2" selected>3판 2선승</option></select></section><script type="module">
 import * as THREE from 'three';
 const $=id=>document.getElementById(id), host=$('arena'), scene=new THREE.Scene();
 scene.background=new THREE.Color(0x171d31);
@@ -12,9 +12,50 @@ function mesh(g,c){return new THREE.Mesh(g,new THREE.MeshStandardMaterial({color
 const floor=mesh(new THREE.BoxGeometry(12,.3,6),0x30394e);floor.position.y=-.15;scene.add(floor);const grid=new THREE.GridHelper(12,12,0x60709c,0x46506a);grid.position.y=.01;scene.add(grid);
 function model(color){const root=new THREE.Group();scene.add(root);const body=mesh(new THREE.CapsuleGeometry(.34,.65,4,12),color);body.position.y=1.05;root.add(body);const head=mesh(new THREE.SphereGeometry(.36,16,12),0xffd6b5);head.position.y=1.95;root.add(head);const arms=[],legs=[];for(const side of [-1,1]){const arm=new THREE.Group();arm.position.set(side*.43,1.45,0);const part=mesh(new THREE.CapsuleGeometry(.13,.42,4,8),color);part.position.y=-.28;arm.add(part);root.add(arm);arms.push(arm);const leg=mesh(new THREE.CapsuleGeometry(.15,.38,4,8),0x151b29);leg.position.set(side*.2,.36,0);root.add(leg);legs.push(leg);}return {root,arms,legs,hp:1000,x:0,cool:0,attack:0,hit:0};}
 const a=model(0xe45167),b=model(0x438cff), fighters=[a,b];let running=false,paused=false,time=60,score=[0,0],target=2,wait=0,round=1,acc=0;
-function reset(){time=60;wait=0;for(const [i,f] of fighters.entries()){Object.assign(f,{hp:1000,x:i?2:-2,cool:.2+Math.random()*.4,attack:0,hit:0});}paint();$('status').textContent='ROUND '+round;}
+function reset(){time=60;wait=0;for(const [i,f] of fighters.entries()){Object.assign(f,{hp:1000,x:i?2:-2,cool:.2+Math.random()*.4,attack:0,hit:0,z:0,air:0,vy:0,move:"idle",guard:0,dodge:0,stun:0,combo:0,retreat:0});}paint();$('status').textContent='ROUND '+round;}
 function paint(){$('hpA').value=a.hp;$('hpB').value=b.hp;$('clock').textContent=Math.ceil(time);$('scoreA').textContent=score[0];$('scoreB').textContent=score[1];}
 $('start').onclick=()=>{score=[0,0];round=1;target=Number($('rounds').value);running=true;paused=false;acc=0;reset();};$('pause').onclick=()=>{if(running)paused=!paused;};
-function step(dt){if(wait>0){wait-=dt;if(wait<=0){round++;reset();}return;}time=Math.max(0,time-dt);const gap=b.x-a.x;const damage=[0,0];for(const [i,f] of fighters.entries()){f.cool-=dt;f.attack=Math.max(0,f.attack-dt);f.hit=Math.max(0,f.hit-dt);if(gap>1.55){f.x+=(i?-1:1)*dt*1.3;}else if(f.cool<=0){f.cool=.45+Math.random()*.65;f.attack=.26;if(Math.random()<.8)damage[1-i]=35+Math.floor(Math.random()*46);}}for(const [i,f] of fighters.entries()){if(damage[i]){f.hp=Math.max(0,f.hp-damage[i]);f.hit=.18;}}paint();if(!a.hp||!b.hp||time<=0){const winner=a.hp===b.hp?-1:a.hp>b.hp?0:1;if(winner>=0)score[winner]++;paint();const name=winner===0?$('nameA').value:$('nameB').value;$('status').textContent=winner<0?'DRAW':(time>0?'K.O. · ':'TIME UP · ')+name+' 승리';if(winner>=0&&score[winner]>=target){running=false;$('status').textContent=name+' 최종 우승!';}else wait=1.8;}}
-function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}new ResizeObserver(resize).observe(host);resize();reset();$('status').textContent='READY';let last=performance.now();renderer.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(running&&!paused){acc+=dt*Number($('speed').value);while(acc>=1/60&&running){step(1/60);acc-=1/60;}}for(const [i,f] of fighters.entries()){f.root.position.x=f.x;f.root.rotation.y=i?-Math.PI/2:Math.PI/2;f.root.rotation.z=f.hit?(i?-.12:.12):0;f.arms[0].rotation.x=f.attack?-1.9:-.5;f.arms[1].rotation.x=-.65;f.root.position.y=f.hp?0:-.2;}renderer.render(scene,camera);});
+const moves=[
+{key:"jab",label:"상단 잽",damage:42,range:1.8,delay:.45},
+{key:"kick",label:"중단 킥",damage:72,range:2.2,delay:.8},
+{key:"low",label:"하단 공격",damage:48,range:1.8,delay:.65},
+{key:"grab",label:"잡기",damage:85,range:1.5,delay:1},
+{key:"launch",label:"띄우기",damage:55,range:1.8,delay:.85},
+{key:"combo",label:"공중 콤보",damage:38,range:2.3,delay:.32}];
+function step(dt){
+if(wait>0){wait-=dt;if(wait<=0){round++;reset();}return;}
+time=Math.max(0,time-dt);
+const gap=b.x-a.x, depth=Math.abs(a.z-b.z), intents=[];
+for(const [i,f] of fighters.entries()){
+ const enemy=fighters[1-i], dir=i?-1:1;
+ for(const k of ["cool","attack","hit","guard","dodge","stun","retreat"])f[k]=Math.max(0,f[k]-dt);
+ if(f.air>0||f.vy>0){f.air=Math.max(0,f.air+f.vy*dt);f.vy-=9*dt;if(!f.air&&f.vy<0){f.vy=0;f.combo=0;}}
+ if(f.stun||f.air>0)continue;
+ if(f.dodge){f.z=THREE.MathUtils.clamp(f.z+f.side*dt*3,-1.3,1.3);continue;}
+ if(f.retreat){f.x=THREE.MathUtils.clamp(f.x-dir*dt*1.6,-4,4);continue;}
+ if(f.guard||f.attack)continue;
+ if(gap>2.1){f.x+=dir*dt*1.7;continue;}
+ if(depth>.35){f.z+=Math.sign(enemy.z-f.z)*Math.min(depth,dt*1.6);continue;}
+ if(f.cool>0)continue;
+ const roll=Math.random();
+ if(enemy.air>0&&enemy.combo<3){intents.push({i,m:moves[5]});}
+ else if(roll<.16){f.guard=.55;f.move=Math.random()<.35?"lowGuard":"guard";f.cool=.65;}
+ else if(roll<.25){f.dodge=.32;f.side=Math.random()<.5?-1:1;f.move="dodge";f.cool=.55;}
+ else if(roll<.33){f.retreat=.35;f.move="retreat";f.cool=.55;}
+ else {const available=moves.slice(0,5).filter(m=>gap<=m.range);if(available.length)intents.push({i,m:available[Math.floor(Math.random()*available.length)]});else f.x+=dir*dt*1.7;}
+}
+const hits=[];
+for(const {i,m} of intents){const f=fighters[i],e=fighters[1-i];f.move=m.key;f.attack=.28;f.cool=m.delay;
+ if(e.dodge||Math.abs(f.z-e.z)>.65||Math.abs(f.x-e.x)>m.range)continue;
+ if(m.key==="combo"&&(e.air<=0||e.combo>=3))continue;
+ if(m.key!=="combo"&&e.air>0)continue;
+ const blocked=e.guard>0&&m.key!=="grab"&&(m.key==="low"?e.move==="lowGuard":e.move!=="lowGuard");
+ hits.push({i,m,blocked});
+}
+for(const {i,m,blocked} of hits){const e=fighters[1-i];e.hp=Math.max(0,e.hp-(blocked?Math.round(m.damage*.12):m.damage));e.hit=.18;
+ if(!blocked){e.stun=.24;if(m.key==="launch"){e.air=.05;e.vy=4.8;e.combo=0;e.stun=.8;}if(m.key==="combo"){e.combo++;e.vy=Math.max(e.vy,1.6);}if(m.key==="grab"){e.stun=.6;e.x=THREE.MathUtils.clamp(e.x+(i?-1:1)*.35,-4,4);}}
+ $('moves').textContent=(i?$('nameB').value:$('nameA').value)+" · "+m.label+(blocked?" / 가드":"");
+}
+paint();if(!a.hp||!b.hp||time<=0){const winner=a.hp===b.hp?-1:a.hp>b.hp?0:1;if(winner>=0)score[winner]++;paint();const name=winner===0?$('nameA').value:$('nameB').value;$('status').textContent=winner<0?'DRAW':(time>0?'K.O. · ':'TIME UP · ')+name+' 승리';if(winner>=0&&score[winner]>=target){running=false;$('status').textContent=name+' 최종 우승!';}else wait=1.8;}}
+function resize(){const w=host.clientWidth,h=host.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();}new ResizeObserver(resize).observe(host);resize();reset();$('status').textContent='READY';let last=performance.now();renderer.setAnimationLoop(now=>{const dt=Math.min(.05,(now-last)/1000);last=now;if(running&&!paused){acc+=dt*Number($('speed').value);while(acc>=1/60&&running){step(1/60);acc-=1/60;}}for(const [i,f] of fighters.entries()){f.root.position.x=f.x;f.root.position.z=f.z;f.root.rotation.y=i?-Math.PI/2:Math.PI/2;f.root.rotation.z=f.hit?(i?-.12:.12):0;f.arms[0].rotation.x=f.guard?-1.5:f.attack&&f.move!== 'kick'&&f.move!=='low'?-1.9:-.5;f.arms[1].rotation.x=f.guard?-1.5:-.65;f.legs[0].rotation.x=f.attack&&(f.move==='kick'||f.move==='low')?-1.2:0;f.root.position.y=f.hp?f.air:-.2;}renderer.render(scene,camera);});
 </script></body></html>
