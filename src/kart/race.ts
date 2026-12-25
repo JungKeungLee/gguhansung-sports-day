@@ -1,8 +1,17 @@
 import { CHARACTERS } from '../game/characters';
-import { layouts, track } from './track';
+import { factory, layouts, track } from './track';
 export { lap } from './track';
 import { Rng } from '../game/rng';
 
+export const launchDuration = 1.6;
+export const belts = [
+  [210, 1260],
+  [1950, 2640],
+  [7002, 7752],
+  [13320, 14100],
+  [14610, 15000],
+  [15480, 15594],
+];
 export const courses = [
   {
     name: '꾸한성 붉은밤',
@@ -37,8 +46,8 @@ export const courses = [
     hazard: '눈보라',
   },
   {
-    name: '꾸로 조립동 05',
-    theme: '가속 벨트',
+    name: '미완성 팩토리',
+    theme: '7구간 장거리',
     neon: '#ffac29',
     sky: '#453549',
     road: '#303846',
@@ -110,20 +119,26 @@ export function exposed(map: number, d: number) {
   const m = d % layouts[map].lap;
   return layouts[map].danger.some(([a, b]) => m >= a && m < b);
 }
+export type Mode = 'item' | 'speed';
+export const gaugeSeconds = 1.95;
+function jumpStart(map: number, d: number) {
+  return map === factory && d > 15300 ? 15396 : layouts[map].jump;
+}
 export function overGap(map: number, d: number) {
   if (!map) return false;
-  const u = (d % layouts[map].lap) - layouts[map].jump;
+  const u = (d % layouts[map].lap) - jumpStart(map, d % layouts[map].lap);
   return u >= 12 && u < 42;
 }
 export function jumpHeight(map: number, d: number) {
   if (!map) return 0;
-  const u = (d % layouts[map].lap) - layouts[map].jump;
+  const u = (d % layouts[map].lap) - jumpStart(map, d % layouts[map].lap);
   if (u < 0 || u >= 42) return 0;
   if (u <= 12) return u / 4;
   const f = (u - 12) / 30;
   return (1 - f) * (3 + 13 * f);
 }
-export function createRace(ids: number[], map: number, laps: number, seed: number) {
+export function createRace(ids: number[], map: number, laps: number, seed: number, mode: Mode = 'item') {
+  if (map === factory) laps = 1;
   const rng = new Rng(seed);
   const grid = [...ids];
   for (let i = grid.length - 1; i > 0; i--) {
@@ -140,7 +155,10 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   const columns = Math.min(ids.length, Math.floor(limit / 2));
   const startX = (i: number) =>
     ((i % columns) - (Math.min(columns, ids.length - Math.floor(i / columns) * columns) - 1) / 2) * 4;
-  const items = zones.flatMap((d) =>
+  const strategy = new Rng(seed ^ 0x321fa);
+  const speedMode = mode === 'speed';
+  const upperCuts = cuts.filter((k) => k.upper);
+  const items = (speedMode ? [] : zones).flatMap((d) =>
     Array.from({ length: columns + 1 }, (_, i) => ({
       d,
       x: (i / columns - 0.5) * 2 * (limit - 0.45),
@@ -164,13 +182,31 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     drift: 0,
     grip: 0,
     charge: 0,
+    reserve: strategy.range(450, 1550),
+    stock: 0,
+    mini: 0,
+    full: 0,
+    spent: 0,
+    midDrift: 0,
+    upper: false,
+    climbs: 0,
+    misses: 0,
+    rampStart: -1,
+    missAt: -10,
     finish: 0,
+    retired: false,
+    elapsed: 0,
     bound: limit,
     shortcut: false,
     shortcuts: 0,
     item: 0,
     pickup: -10,
     reward: '',
+    // 화면 표시 전용 기록(판정에는 쓰지 않음): 스킬 사용 시각·대상, 마지막 피격 원인
+    used: -10,
+    aim: '',
+    struck: -10,
+    struckBy: '',
     hit: -10,
     tunnel: false,
     trapHit: -10,
@@ -194,13 +230,24 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   }
   // Reuse a private order buffer. Public snapshots remain independent.
   const live = cars.slice();
+  let launched = false;
+  function launch() {
+    if (launched || t > 0) return;
+    launched = true;
+    for (const c of cars) {
+      if (c.d >= 0 || c.v > 0) continue;
+      c.boost = launchDuration;
+      c.v = 27;
+    }
+  }
   function step() {
+    if (!launched) launch();
     t += dt;
     live.length = 0;
-    for (const car of cars) if (!car.finish) live.push(car);
+    for (const car of cars) if (!car.finish && !car.retired) live.push(car);
     live.sort((a, b) => b.d - a.d);
     if (!live.length) return;
-    if (t >= trouble) {
+    if (!speedMode && t >= trouble) {
       trouble += rng.range(10, 13);
       trick = round++ % 2 === 0 ? 0 : 1 + (((seed >>> 0) + Math.floor(round / 2) - 1) % tricks.length);
       attack = t;
@@ -217,6 +264,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           c.steer = 0;
         }
         c.hit = t;
+        c.struck = t;
+        c.struckBy = '꾸로';
         const hit = rng.range(1.1, 2.1);
         if (!trick) {
           if (map === 4) c.boost = 0;
@@ -240,6 +289,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
     }
     live.forEach((c, i) => {
+      if (t - c.missAt < 1.25) return;
+      if (c.rampStart >= 0 && c.missAt >= 0) {
+        c.rampStart = -1;
+        c.v = 22;
+        c.steer = 0;
+        c.target = c.x = 0;
+      }
       if (c.falling) {
         c.v = Math.max(0, c.v - 60 * dt);
         if (t - c.hit >= fallTime) {
@@ -258,9 +314,16 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         return;
       }
       const ahead = live[i - 1]?.falling ? undefined : live[i - 1];
-      if (t >= c.cast) {
+      if (!speedMode && t >= c.cast) {
         c.cast = t + rng.range(12, 17);
         announce(c.def.name + '  ·  ' + powers[c.id]);
+        c.used = t;
+        c.aim = '';
+        const mark = (v: (typeof cars)[number]) => {
+          c.aim = v.def.name;
+          v.struck = t;
+          v.struckBy = c.def.name;
+        };
         switch (c.id) {
           case 0:
             c.boost = t + 1.65;
@@ -272,6 +335,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             break;
           case 2:
             if (ahead && ahead.shield <= t) {
+              mark(ahead);
               ahead.steer = 12;
               ahead.target = 5;
               ahead.slow = t + 1;
@@ -280,6 +344,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             break;
           case 3:
             if (ahead && ahead.shield <= t) {
+              mark(ahead);
               ahead.slow = t + 1.3;
               ahead.target = -ahead.x;
             }
@@ -301,7 +366,10 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             c.boost = t + 1.2;
             break;
           case 8:
-            if (i && live[0].shield <= t) live[0].slow = t + 1.15;
+            if (i && live[0].shield <= t) {
+              mark(live[0]);
+              live[0].slow = t + 1.15;
+            }
             c.boost = t + (i ? 1 : 1.55);
             break;
           case 9:
@@ -315,14 +383,55 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
       if (t >= c.next) {
         c.next = t + rng.range(1.1, 2.2);
-        c.pace = rng.range(0.88, 1.12);
+        if (c.d > goal * (map === factory ? 0.8 : 0.55)) {
+          c.pace = rng.range(0.7, 1.3);
+          c.next += 1.8;
+        } else c.pace = rng.range(0.88, 1.12);
         c.target = rng.range(-limit + 0.4, limit - 0.4);
       }
       if (trick === 4 && t - c.hit < 0.68) c.steer = 0;
       if (c.shortcut) c.target = clamp(c.target, c.bound);
       const corner = c.shortcut ? 0 : route.bend(c.d + 4);
-      c.drift = Math.abs(corner) > 0.51 && c.v > 17 ? corner : 0;
-      if (c.drift) c.charge += dt;
+      const previousDrift = c.drift;
+      const arc = speedMode && t > launchDuration && !c.shortcut && c.rampStart < 0 ? route.slide(c.d) : 0;
+      c.drift = c.v <= 17 ? 0 : speedMode ? arc : Math.abs(corner) > .51 ? corner : 0;
+      // Set up wide, clip the inside of the bend and unwind on exit.
+      if (speedMode && !c.shortcut && c.rampStart < 0) {
+        const next = route.slide(c.d + 38);
+        const line = arc ? (next * arc > 0 ? .56 * arc : -.23 * arc) : -.58 * next;
+        if (arc || next) c.target = limit * line + (c.id % 3 - 1) * .65;
+      }
+      if (speedMode) {
+        if (c.drift && c.stock < 2) {
+          // Reward distance carried through the bend, including boosted drifting.
+          c.charge += dt * Math.min(1.28, c.v / 30) * (0.75 + 0.46 * Math.abs(c.drift));
+          if (c.charge >= gaugeSeconds - 1e-9) {
+            c.stock++;
+            c.charge = Math.max(0, c.charge - gaugeSeconds);
+          }
+        }
+        if (previousDrift && previousDrift * c.drift <= 0) {
+          c.mini = t + 0.85;
+          c.boost = Math.max(c.boost, c.mini);
+        }
+        const ramp = upperCuts.find((k) => k.start >= c.d && k.start - c.d < c.reserve);
+        const ready = ramp && ramp.start - c.d < 28;
+        // Preserve one charge for a nearby ramp. Spend surplus even during a drift.
+        if (
+          c.stock > 0 &&
+          c.full <= t &&
+          c.slow <= t &&
+          (ready ||
+            c.stock === 2 ||
+            (!ramp && ((c.drift && (c.reserve < 1250 || Math.abs(c.drift) > 0.65)) || (!c.drift && c.mini <= t) || goal - c.d < 120)))
+        ) {
+          c.stock--;
+          c.spent++;
+          if (c.drift) c.midDrift++;
+          c.full = t + 1.45;
+          c.boost = c.full;
+        }
+      } else if (c.drift) c.charge += dt;
       else if (c.charge > 0.65) {
         c.boost = Math.max(c.boost, t + 0.45);
         c.charge = 0;
@@ -334,7 +443,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       const ice = map === 3 && section >= 150 && section < 360 && c.grip <= t;
       const belt =
         Math.abs(c.x) < 3 &&
-        ((map === 4 && section >= 210 && section < 336) ||
+        ((map === 4 && belts.some(([a, b]) => section >= a && section < b)) ||
           (map === 5 && section >= railBoost[0] && section < railBoost[1]));
       const sand =
         map === 6 &&
@@ -348,10 +457,13 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         if (trick === 2) c.steer = 10;
       }
       c.x = clamp(c.x + c.steer * dt, limit);
-      const catchup = Math.min(4, (live[0].d - c.d) * 0.08);
+      const catchup =
+        Math.min(4, (live[0].d - c.d) * 0.08) * (c.d > goal * (map === factory ? 0.8 : 0.55) ? 0 : 1);
       const speed =
-        ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * 7)) *
-        (c.boost > t ? 1.4 : 1) *
+        ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * (speedMode ? 5 : 7))) *
+        (c.boost > t ? (speedMode ? 1.52 : 1.4) : 1) *
+        (c.mini > t && c.full > t ? 1.08 : 1) *
+        (speedMode && c.upper ? 1.12 : 1) *
         (c.slow > t ? 0.55 : 1) *
         (sand ? 0.8 : 1);
       c.v += (speed - c.v) * dt * 3;
@@ -369,6 +481,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         break;
       }
       if (
+        !speedMode &&
         map === 1 &&
         before < base + 540 &&
         before + distance >= base + 540 &&
@@ -387,18 +500,31 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           const chance = 0.24 + (0.34 * i) / Math.max(1, live.length - 1);
           const split = forks[(base / lap) * cuts.length + cut.id];
           const last = split.seen === cars.length - 1;
-          // Keep both paths in play even in a two-kart race.
-          c.shortcut =
-            last && split.taken === 0
-              ? true
-              : last && split.taken === split.seen
-                ? false
-                : forkRng.next() < chance;
+          if (cut.upper) {
+            const boostEnd = speedMode ? c.full : c.boost;
+            const trying = boostEnd > t;
+            c.upper = c.shortcut = trying && c.v >= 31.5 && boostEnd - t >= 0.24;
+            if (c.upper) {
+              c.climbs++;
+              announce(c.def.name + ' · 2층 진입!');
+            } else if (trying) {
+              c.rampStart = fork;
+              c.missAt = -10;
+            }
+          } else {
+            // Keep both paths in play even in a two-kart race.
+            c.shortcut =
+              last && split.taken === 0
+                ? true
+                : last && split.taken === split.seen
+                  ? false
+                  : forkRng.next() < chance;
+          }
           split.seen++;
           if (c.shortcut) split.taken++;
           if (c.shortcut) {
             c.shortcuts++;
-            announce(c.def.name + '  ·  지름길 진입');
+            if (!c.upper) announce(c.def.name + '  ·  지름길 진입');
           }
         }
         if (c.shortcut) {
@@ -408,12 +534,22 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           if (remaining >= toExit) {
             c.d = merge + remaining - toExit;
             c.shortcut = false;
+            c.upper = false;
           } else c.d = enter + remaining * cut.ratio;
         } else c.d += distance;
         c.bound = c.shortcut ? cut.width(c.d % lap, limit) : limit;
       } else {
         c.d += distance;
         c.bound = limit;
+      }
+      if (c.rampStart >= 0 && c.d >= c.rampStart + 68) {
+        c.missAt = t;
+        c.misses++;
+        c.v = 0;
+        c.boost = c.full = c.mini = 0;
+        c.struck = t;
+        c.struckBy = '2층 진입 실패';
+        announce(c.def.name + ' · 벽 충돌! 1층 복귀');
       }
       c.tunnel = inTunnel(map, c.d);
       if (
@@ -432,7 +568,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       c.x = clamp(c.x, c.bound);
       // Sweep the kart through the pickup plane, including fast boosted frames.
       // Only inspect the row actually crossed, not every box on every step.
-      const zone = zones.findIndex((d) => before < base + d && c.d >= base + d);
+      const zone = speedMode ? -1 : zones.findIndex((d) => before < base + d && c.d >= base + d);
       if (zone >= 0)
         for (let k = zone * (columns + 1); k < (zone + 1) * (columns + 1); k++) {
           const item = items[k];
@@ -446,6 +582,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
             .find((a) => !a.falling && !a.finish && a.shield <= t);
           if (victim && rng.next() < 0.38) {
             victim.slow = Math.max(victim.slow, t + 1.1);
+            victim.struck = t;
+            victim.struckBy = c.def.name + ' 잉크탄';
             c.reward = '잉크탄 ▸ ' + victim.def.name;
           } else if (rng.next() < 0.28) {
             c.shield = t + 3.4;
@@ -470,6 +608,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           b = live[j];
         if (
           (trick === 4 && t - Math.max(a.hit, b.hit) < 0.68) ||
+          a.rampStart >= 0 ||
+          b.rampStart >= 0 ||
           a.falling ||
           b.falling ||
           a.finish ||
@@ -495,6 +635,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   }
   return {
     cars,
+    launch,
+    mode,
     items,
     limit,
     route,
@@ -510,6 +652,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       return t;
     },
     get message() {
+      if (map === factory && !cars.some((c) => c.finish) && cars.some((c) => c.d > goal - 350))
+        return 'FINAL 350 m · 마지막 점프!';
       const fallen = cars.filter((c) => c.falling);
       if (fallen.length)
         return (
@@ -531,3 +675,51 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   };
 }
 export type Race = ReturnType<typeof createRace>;
+
+// Advance only during active play. The finish window consumes real seconds,
+// while the fixed physics steps consume simulated seconds at the selected speed.
+export function raceClock(race: Race) {
+  let activeTime = 0,
+    remaining = 0,
+    windowLeft: number | null = null,
+    done = false;
+  return {
+    get left() {
+      return windowLeft;
+    },
+    get done() {
+      return done;
+    },
+    advance(seconds: number, speed: number) {
+      if (done || seconds <= 0) return;
+      const closing = windowLeft !== null;
+      if (windowLeft !== null) {
+        seconds = Math.min(windowLeft, seconds);
+        windowLeft = Math.max(0, windowLeft - seconds);
+      }
+      activeTime += seconds;
+      remaining += seconds * speed;
+      while (remaining + 1e-10 >= dt) {
+        race.step();
+        remaining -= dt;
+        for (const c of race.cars)
+          if (c.finish && !c.elapsed) c.elapsed = activeTime - (remaining + race.time - c.finish) / speed;
+        if (race.cars.every((c) => c.finish)) {
+          done = true;
+          windowLeft = null;
+          return;
+        }
+        if (!closing && race.cars.some((c) => c.finish)) {
+          windowLeft = 5;
+          remaining = 0;
+          return;
+        }
+      }
+      if (windowLeft !== null && windowLeft < 1e-9) {
+        for (const c of race.cars) if (!c.finish) c.retired = true;
+        windowLeft = 0;
+        done = true;
+      }
+    },
+  };
+}

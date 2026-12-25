@@ -1,6 +1,9 @@
 import type { Race } from './race';
 
 export const introSeconds = 4;
+// 출발 전 개인 소개 한 명당 시간 → 전체 라인업 introSeconds
+export const spotSeconds = 0.9;
+export const introLength = (count: number) => count * spotSeconds + introSeconds;
 export function gridSlot(index: number, count: number) {
   const cols = count > 6 ? Math.ceil(count / 2) : count;
   const row = index >= cols ? 1 : 0;
@@ -12,9 +15,10 @@ export function gridSlot(index: number, count: number) {
 }
 
 export function subject(order: Race['cars'], goal: number, seconds: number, follow: number) {
-  const chosen = order.find((c) => c.id === follow && !c.finish);
-  const moving = order.filter((c) => !c.finish);
+  const chosen = order.find((c) => c.id === follow && !c.finish&&!c.retired);
+  const moving = order.filter((c) => !c.finish&&!c.retired);
   const first = moving[0] ?? order[0];
+  if(order[0].finish&&moving.length)return {car:chosen??first,zone:'완주 도전'};
   if (chosen) return { car: chosen, zone: '선수 추적' };
   if (first.d >= goal - 150 || moving.length < 2) return { car: first, zone: '결승 중계' };
   const falling = moving.find((c) => c.falling);

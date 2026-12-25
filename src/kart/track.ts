@@ -58,6 +58,98 @@ const ROUTE6 = [
   [-50, -6, 0],
 ];
 // [x, z] 또는 [x, z, 높이(m)] — 높이를 지정한 코스는 고가·교차로를 직접 설계한다.
+export const factory = 4;
+export const stages = [
+  '조립 공장',
+  '압축 공장',
+  '용광로',
+  '초고속 터널',
+  '미완성 공사장',
+  '지하 연구소',
+  '최종 탈출',
+];
+export const stageEdges = [0, 0.125, 0.27, 0.415, 0.535, 0.7, 0.86, 1];
+export function stageAt(progress: number) {
+  let i = 0;
+  while (i < stages.length - 1 && progress >= stageEdges[i + 1]) i++;
+  return i;
+}
+// One continuous perimeter. The open ends of the circular and square halls
+// connect to the next sector without at-grade crossings.
+function factoryRoute() {
+  const points: number[][] = [];
+  function corner(x: number, z: number, y = 0) {
+    const last = points.at(-1);
+    if (last) {
+      const n = Math.ceil(Math.hypot(last[0] - x, last[1] - z) / 105);
+      for (let j = 1; j < n; j++) points.push(last.map((v, k) => v + (([x, z, y][k] - v) * j) / n));
+    }
+    points.push([x, z, y]);
+  }
+  // Assembly: ㄱ and ㄴ, then a wide ㄷ around the loading dock.
+  corner(-620, -940);
+  corner(-120, -940, 8);
+  corner(-120, -565, 12);
+  corner(320, -565);
+  corner(320, -970, -6);
+  corner(865, -970, 6);
+  corner(865, -430, 12);
+  corner(565, -430, 5);
+  corner(565, -170, -6);
+  corner(1125, -170, 0);
+  // Reactor ring: 316 degrees around the furnace.
+  for (let j = 0; j <= 32; j++) {
+    const a = ((202 + (j * 316) / 32) * Math.PI) / 180;
+    points.push([1620 + 396 * Math.cos(a), -22 + 396 * Math.sin(a), 24 * Math.sin((j * Math.PI) / 32)]);
+  }
+  corner(1040, 126, 0);
+  // ㄹ transfer line to the south.
+  corner(810, 126, 6);
+  corner(810, 420, 16);
+  corner(1500, 420, 8);
+  corner(1500, 750, -8);
+  corner(725, 750, -4);
+  corner(725, 1110, 14);
+  corner(1130, 1110, 4);
+  corner(1130, 1450, 0);
+  corner(475, 1450, 0);
+  // Radiused S bends through the construction yard.
+  points.push(
+    [327, 1400, 6],
+    [225, 1210, 20],
+    [100, 1100, 24],
+    [-60, 1110, 18],
+    [-220, 1300, 7],
+    [-350, 1410, 0],
+    [-465, 1390, -3],
+  );
+  // Square testing bay (ㅁ), exit via the gap at its north-east edge.
+  corner(-630, 1290, -6);
+  corner(-630, 1650, 0);
+  corner(-1520, 1650, 4);
+  corner(-1520, 650, 12);
+  corner(-630, 650, 4);
+  corner(-630, 985, 0);
+  corner(-300, 985, 0);
+  // Return through the centre, then a tightening S before the finish.
+  corner(-300, 345, -8);
+  corner(-1070, 345, 4);
+  points.push(
+    [-1260, 248, 8],
+    [-1290, 55, 12],
+    [-1160, -100, 0],
+    [-920, -185, -8],
+    [-860, -325, -4],
+    [-980, -485, 5],
+    [-1230, -570, 14],
+    [-1290, -735, 9],
+    [-1190, -905, 4],
+    [-1000, -940, 0],
+    [-810, -940, 0],
+    [-715, -940, 0],
+  );
+  return points;
+}
 const routes: number[][][] = [
   [
     [0, 0],
@@ -191,47 +283,7 @@ const routes: number[][][] = [
     [57, -99],
     [55, -72],
   ],
-  [
-    [0, 0],
-    [80, 0],
-    [160, 0],
-    [240, 0],
-    [320, 0],
-    [400, 0],
-    [480, 0],
-    [560, 0],
-    [560, -80],
-    [560, -160],
-    [480, -160],
-    [400, -160],
-    [400, -80],
-    [320, -80],
-    [240, -80],
-    [240, -160],
-    [240, -240],
-    [320, -240],
-    [400, -240],
-    [480, -240],
-    [560, -240],
-    [640, -240],
-    [640, -320],
-    [640, -400],
-    [560, -400],
-    [480, -400],
-    [400, -400],
-    [320, -400],
-    [320, -320],
-    [240, -320],
-    [160, -320],
-    [160, -240],
-    [160, -160],
-    [80, -160],
-    [0, -160],
-    [-80, -160],
-    [-80, -80],
-    [-80, 0],
-  ],
-  // 꾸한성 급행 철로: 8자 고가 교차, 철교와 역 터널
+  factoryRoute(),
   ROUTE5,
   // 흙빛 병사 고분: 연속 헤어핀, 내리막 갱도와 붕괴 구간
   ROUTE6,
@@ -313,27 +365,40 @@ export const layouts: Layout[] = [
     traps: [250, 500, 1240, 1420],
   },
   {
-    lap: 2100,
+    lap: 15600,
     width: 3,
-    rise: 12,
-    forks: [
-      [440, 180],
-      [800, 180],
-      [1180, 180],
-      [1580, 180],
+    rise: 24,
+    forks: [882, 2364, 5352, 6768, 10284, 11808, 14730].map((start) => [start, 300]),
+    zones: [
+      132, 630, 1272, 1890, 2334, 2994, 3690, 4230, 4650, 5184, 6060, 6702, 7650, 8040, 8830, 9360, 9906,
+      10653, 11070, 11778, 12210, 12930, 13530, 14070, 14610, 15210,
     ],
-    zones: [132, 400, 990, 1270, 1560, 1800],
     danger: [
-      [640, 760],
-      [1380, 1480],
-      [1950, 2030],
+      [300, 540],
+      [2112, 2394],
+      [3834, 4134],
+      [5292, 5664],
+      [8700, 9150],
+      [9450, 9570],
+      [10440, 10890],
+      [12150, 12480],
+      [13620, 13980],
+      [14520, 14910],
     ],
     tunnel: [
-      [1000, 1100],
-      [1820, 1920],
+      [2700, 2865],
+      [5742, 6012],
+      [7125, 7500],
+      [10896, 11040],
+      [12540, 12870],
+      [14100, 14430],
     ],
-    jump: 2040,
-    traps: [186, 770, 1130, 1500, 1935],
+    jump: 9600,
+    traps: [
+      747, 1230, 2055, 2262, 2910, 3354, 3516, 3993, 4476, 4683, 5256, 5688, 6222, 6480, 7782, 8070, 8778,
+      9000, 9450, 10140, 10620, 11250, 11520, 12120, 12420, 13200, 13680, 13950, 14520, 14643, 15120, 15246,
+      15348,
+    ],
   },
   {
     lap: 2400,
@@ -387,24 +452,30 @@ export function track(map: number) {
     { lap } = layout;
   const lift = route[0].length > 2;
   const raw = new CatmullRomCurve3(
-    route.map(([x, z, y], i) =>
-      new Vector3(x, lift ? y : Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z),
+    route.map(
+      ([x, z, y], i) =>
+        new Vector3(x, lift ? y : Math.sin((i * Math.PI * 4) / route.length) * layout.rise, z),
     ),
     true,
   );
   // Round off hairpins before offsetting by the widest road's half-width.
-  const knots = raw.getSpacedPoints(240).slice(0, 240);
-  const radius = [8, 6, 9, 8, 5, 3, 3][map];
+  const samples = map === factory ? 1560 : 240;
+  if (map === factory) {
+    raw.arcLengthDivisions = 6000;
+    raw.updateArcLengths();
+  }
+  const knots = raw.getSpacedPoints(samples).slice(0, samples);
+  const radius = [8, 6, 9, 8, 12, 3, 3][map];
   const spline = new CatmullRomCurve3(
     knots.map((_, i) => {
       const p = new Vector3();
       for (let k = -radius; k <= radius; k++)
-        p.addScaledVector(knots[(i + k + 240) % 240], (radius + 1 - Math.abs(k)) / (radius + 1) ** 2);
+        p.addScaledVector(knots[(i + k + samples) % samples], (radius + 1 - Math.abs(k)) / (radius + 1) ** 2);
       return p;
     }),
     true,
   );
-  spline.arcLengthDivisions = 2400;
+  spline.arcLengthDivisions = samples * 10;
   spline.updateArcLengths();
   const scale = lap / spline.getLength();
   const line = Array.from({ length: lap }, (_, i) => {
@@ -432,6 +503,20 @@ export function track(map: number) {
   const curves = tangent.map((_, i) =>
     Math.max(-1, Math.min(1, tangent[index(i - 10)].clone().cross(tangent[index(i + 10)]).y * 2.4)),
   );
+  // Blend curvature across entry, apex and exit. Do this once per course,
+  // keeping opposite bends distinct and the straight sections neutral.
+  const reach = map === factory ? 64 : 26;
+  const slide = curves.map((bend, i) => {
+    // Follow broad sweepers too. Adjacent samples prevent a brief loss of
+    // drift between the turn-in and the apex of tight bends.
+    let arc = bend * 2;
+    for (const offset of [-0.75, -0.375, 0.33, 0.67, 1]) {
+      arc += curves[index(i + Math.round(reach * offset))];
+    }
+    arc /= 7;
+    if (Math.abs(arc) < 0.105) return 0;
+    return Math.sign(arc) * Math.min(1, 0.33 + Math.abs(arc));
+  });
   // One progress coordinate for both roads, with real arc length on the bypass.
   const cuts = layout.forks.map(([start, span], id) => {
     const end = start + span;
@@ -441,8 +526,17 @@ export function track(map: number) {
       line[end].clone().addScaledVector(tangent[end], -39),
       line[end],
     );
+    const upper = map === factory && (id === 1 || id === 5);
     const path = curve.getSpacedPoints(span);
-    const length = curve.getLength();
+    if (upper)
+      for (let j = 0; j <= span; j++) {
+        const rise = Math.min(1, j / 68);
+        const descent = Math.min(1, (span - j) / 90);
+        path[j].y += 12 * rise * rise * descent * descent * (3 - 2 * descent);
+      }
+    const length = upper
+      ? path.reduce((v, p, i) => (i ? v + p.distanceTo(path[i - 1]) : 0), 0)
+      : curve.getLength();
     const width = (d: number, limit: number) => {
       const t = Math.min(1, Math.max(0, Math.min(d - start, end - d) / 52));
       return limit - (limit - 4.5) * t * t * (3 - 2 * t);
@@ -466,7 +560,7 @@ export function track(map: number) {
         .sub(line[start + mid])
         .dot(new Vector3(tangent[start + mid].z, 0, -tangent[start + mid].x)),
     );
-    return { id, start, end, span, length, width, away, ratio: span / length, path, direction, side };
+    return { id, upper, start, end, span, length, width, away, ratio: span / length, path, direction, side };
   });
   function frame(d: number, x = 0, y = 0, shortcut = false) {
     const u = index(d);
@@ -488,6 +582,7 @@ export function track(map: number) {
   }
   return {
     frame,
+    slide: (d: number) => slide[index(Math.floor(d))],
     bend: (d: number) => curves[index(Math.floor(d))],
     cuts,
     layout,

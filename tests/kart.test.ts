@@ -1,6 +1,6 @@
 import { gridSlot, subject } from '../src/kart/broadcast';
 import { expect, it } from 'vitest';
-import { courses, createRace, lap, inTunnel, quicksand, railBoost } from '../src/kart/race';
+import { courses, createRace, raceClock, lap, inTunnel, quicksand, railBoost } from '../src/kart/race';
 import { CHARACTERS } from '../src/game/characters';
 
 function run(n: number, map: number, laps: number, seed: number) {
@@ -11,7 +11,7 @@ function run(n: number, map: number, laps: number, seed: number) {
     seed,
   );
   const events = new Set<string>();
-  for (let i = 0; i < 60 * 200 && race.cars.some((c) => !c.finish); i++) {
+  for (let i = 0; i < 60 * 700 && race.cars.some((c) => !c.finish); i++) {
     race.step();
     events.add(race.message);
     if (race.cars.some((c) => Math.abs(c.x) > race.limit || !isFinite(c.d))) throw Error('track');
@@ -132,9 +132,9 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
         expect(a.p.distanceTo(b.p)).toBeLessThan(0.01);
       }
     }
-    const passes = Array.from({ length: cuts.length * 2 }, () => new Set<number>());
+    const passes = Array.from({ length: cuts.length * (race.goal / lap) }, () => new Set<number>());
     const prev = race.cars.map((c) => c.d);
-    for (let i = 0; i < 12000 && race.cars.some((c) => !c.finish); i++) {
+    for (let i = 0; i < 42000 && race.cars.some((c) => !c.finish); i++) {
       race.step();
       race.cars.forEach((c, j) => {
         if (
@@ -151,7 +151,8 @@ it.each(courses.map((_, i) => i))('지름길 %i · 양쪽 진입, 매끄러운 �
           ].add(c.id);
       });
     }
-    for (const set of passes) {
+    for (const [index, set] of passes.entries()) {
+      if (cuts[index % cuts.length].upper) continue;
       expect(set.size).toBeGreaterThan(0);
       expect(set.size).toBeLessThan(n);
     }
@@ -210,7 +211,7 @@ it.each([1, 2, 3, 4, 5, 6])('터널 구간을 벗어나면 가속이 남지 않�
   const r = createRace([0, 1], map, 2, 71),
     c = r.cars[0];
   for (const [start, end] of r.route.layout.tunnel) {
-    for (const offset of [0, r.route.layout.lap]) {
+    for (const offset of map === 4 ? [0] : [0, r.route.layout.lap]) {
       expect(inTunnel(map, offset + start - 0.1)).toBe(false);
       expect(inTunnel(map, offset + start)).toBe(true);
       expect(inTunnel(map, offset + end)).toBe(false);
@@ -264,7 +265,18 @@ it('레일 가속과 모래 늪은 해당 구간에서만 속도에 영향을 �
     const [c, other] = r.cars;
     other.d = 0;
     for (let i = 0; i < 90; i++) {
-      Object.assign(c, { d, x, target: x, steer: 0, next: 99, cast: 99, pace: 1, boost: 0, slow: 0, shortcut: false });
+      Object.assign(c, {
+        d,
+        x,
+        target: x,
+        steer: 0,
+        next: 99,
+        cast: 99,
+        pace: 1,
+        boost: 0,
+        slow: 0,
+        shortcut: false,
+      });
       r.step();
     }
     return c.v;
@@ -272,4 +284,140 @@ it('레일 가속과 모래 늪은 해당 구간에서만 속도에 영향을 �
   expect(cruise(5, railBoost[0] + 20, 0)).toBeGreaterThan(cruise(5, railBoost[0] - 40, 0) + 4);
   expect(cruise(6, quicksand[0] + 20, 7)).toBeLessThan(cruise(6, quicksand[0] + 20, 0) - 3);
   expect(cruise(6, quicksand[0] - 40, 7)).toBeCloseTo(cruise(6, quicksand[0] - 40, 0), 0);
+});
+it.each([1, 2])('완주 제한은 배속에 관계없이 실제 5초 · %i배속', (speed) => {
+  const r = createRace([0, 1], 1, 1, 5),
+    clock = raceClock(r);
+  const [winner, other] = r.cars;
+  winner.d = r.goal - 0.01;
+  winner.v = 30;
+  clock.advance(1 / 60, speed);
+  expect(clock.left).toBe(5);
+  clock.advance(4.99, speed);
+  expect(other.retired).toBe(false);
+  clock.advance(0.01, speed);
+  expect(other.retired).toBe(true);
+  expect(other.finish).toBe(0);
+  expect(clock.done).toBe(true);
+});
+it('전원 완주 시 남은 대기시간 없이 종료', () => {
+  const r = createRace([0, 1], 1, 1, 5),
+    clock = raceClock(r);
+  for (const c of r.cars) {
+    c.d = r.goal - 0.1;
+    c.v = 30;
+  }
+  clock.advance(1 / 60, 2);
+  expect(clock.done).toBe(true);
+  expect(clock.left).toBeNull();
+});
+it('팩토리는 1바퀴 고정, 기본 배속에서 약 4분', () => {
+  const r = createRace(
+    Array.from({ length: 11 }, (_, i) => i),
+    4,
+    2,
+    9,
+  );
+  expect(r.goal).toBe(r.route.layout.lap);
+  const clock = raceClock(r);
+  for (let i = 0; i < 2700 && !clock.done; i++) clock.advance(0.1, 2);
+  expect(clock.done).toBe(true);
+  expect(r.sorted()[0].finish / 2).toBeGreaterThan(225);
+  expect(r.sorted()[0].finish / 2).toBeLessThan(255);
+});
+
+it('스피드전은 드리프트로 충전·사용하며 아이템, 스킬, 꾸로가 없다', () => {
+  const r = createRace([0, 1, 2], 1, 1, 9, 'speed');
+  let mini = false;
+  for (let i = 0; i < 3600 && !r.cars.every((c) => c.finish); i++) {
+    r.step();
+    mini ||= r.cars.some((c) => c.mini > r.time);
+    if (r.attack >= 0 || r.cars.some((c) => c.item || c.used >= 0 || c.stock > 2 || c.stock < 0))
+      throw Error('mode');
+  }
+  expect(r.items).toHaveLength(0);
+  expect(mini).toBe(true);
+  expect(r.cars.some((c) => c.midDrift > 0)).toBe(true);
+  expect(r.cars.every((c) => c.finish)).toBe(true);
+});
+it.each(['item', 'speed'] as const)('부스터 전용 고가, 벽 충돌 및 하단 합류 · %s', (mode) => {
+  const r = createRace([0, 1, 2], 4, 1, 7, mode);
+  const [fast, weak, plain] = r.cars;
+  const gate = r.route.cuts.find((c) => c.upper)!;
+  expect(gate.length).toBeLessThan(gate.span);
+  expect(r.route.frame(gate.start + 120, 0, 0, true).p.y - r.route.frame(gate.start + 120).p.y).toBeCloseTo(
+    12,
+  );
+  for (const c of r.cars)
+    Object.assign(c, { d: gate.start - 0.1, v: 37, cast: 100, next: 100, pace: 1, target: c.x });
+  fast.boost = fast.full = 2;
+  weak.boost = weak.full = 0.15;
+  r.step();
+  expect(fast.upper).toBe(true);
+  expect(weak.upper || plain.upper).toBe(false);
+  expect(plain.rampStart).toBe(-1);
+  for (let i = 0; i < 235; i++) r.step();
+  expect(weak.misses).toBe(1);
+  expect(weak.rampStart).toBe(-1);
+  expect(plain.d).toBeGreaterThan(weak.d);
+  for (let i = 0; i < 440; i++) r.step();
+  expect(fast.shortcut || fast.upper).toBe(false);
+  expect(fast.d).toBeGreaterThan(plain.d);
+  expect(plain.shortcuts + weak.shortcuts).toBe(0);
+});
+it.each(['item', 'speed'] as const)('GO 신호 전 정지, 전원 동시 출발 가속 및 중복 방지 · %s', (mode) => {
+  for (const map of [1, 3, 4]) {
+    const race = createRace(
+      Array.from({ length: 11 }, (_, i) => i),
+      map,
+      1,
+      7,
+      mode,
+    );
+    expect(race.cars.every((c) => !c.boost && !c.v)).toBe(true);
+    race.launch();
+    expect(race.cars.every((c) => c.boost === 1.6 && c.v === 27 && !c.spent && !c.stock)).toBe(true);
+    for (let i = 0; i < 105; i++) race.step();
+    race.launch();
+    expect(race.cars.every((c) => c.boost <= race.time)).toBe(true);
+  }
+});
+it('팩토리 고가 및 일반 지름길은 모두 본선보다 짧고 터널과 겹치지 않는다', () => {
+  const { cuts, layout } = createRace([0, 1], 4, 1, 1).route;
+  expect(cuts.filter((c) => c.upper)).toHaveLength(2);
+  for (const c of cuts) {
+    expect(c.length).toBeLessThan(c.span - 20);
+    expect(layout.tunnel.every(([a, b]) => a >= c.end || b <= c.start)).toBe(true);
+    expect(layout.zones.every((d) => d < c.start || d > c.end)).toBe(true);
+  }
+});
+it('팩토리 스피드전은 양쪽 코너에서 길게 미끄러지고 직선에서는 충전하지 않는다', () => {
+  const race = createRace([0, 1], 4, 1, 18, 'speed');
+  const car = race.cars[0];
+  let left = 0, right = 0, idleCharge = 0;
+  for (let i = 0; i < 32000 && !car.finish && !car.retired; i++) {
+    const before = car.charge;
+    race.step();
+    if (car.drift > 0) left++;
+    else if (car.drift < 0) right++;
+    else if (car.charge > before) idleCharge++;
+  }
+  expect(Math.min(left, right)).toBeGreaterThan(1500);
+  expect(idleCharge).toBe(0);
+});
+it.each([1, 3, 4])('스피드전은 전 코스에서 주행 중 드리프트와 부스터를 연계한다 · %i', (map) => {
+  const race = createRace([0, 1, 2], map, 1, 7, 'speed');
+  let samples = 0, sliding = 0, boosted = 0;
+  while (!race.cars.some(c => c.finish) && race.time < 600) {
+    race.step();
+    for (const c of race.cars) {
+      samples++;
+      if (c.drift) sliding++;
+      if (c.boost > race.time) boosted++;
+    }
+  }
+  expect(race.cars.some(c => c.finish)).toBe(true);
+  expect(sliding / samples).toBeGreaterThan(0.4);
+  expect(boosted / samples).toBeGreaterThan(0.4);
+  expect(race.cars.every(c => c.midDrift >= 3)).toBe(true);
 });

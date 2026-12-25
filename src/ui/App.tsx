@@ -5,7 +5,7 @@ import { lazy, Suspense, useMemo, useCallback, useEffect, useLayoutEffect, useRe
 import type { CharId } from '../game/types';
 import { randomSeed } from '../game/rng';
 import type { Race } from '../game/sim/race';
-import { type BgmName, initAudio, installAudioUnlock, playBgm } from './sound';
+import { type BgmName, initAudio, installAudioUnlock, playBgm, stopBgm } from './sound';
 import { HomeScreen } from './HomeScreen';
 import { SoundPanel } from './SoundPanel';
 import { memberLines, type MemberPick } from '../pinball/memberEntries';
@@ -183,7 +183,8 @@ export function App() {
   useEffect(() => {
     const map: Record<Screen['kind'], BgmName> = { kart:'race', survivalSelect:'main', survival:'race', home: 'main', ladder: 'main', draw: 'main', select: 'main', race: 'race', result: 'race', pbSetup: 'main', pinball: 'race', pbResult: 'victory' };
     // RaceScreen controls its track through the photo finish.
-    if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
+    if (screen.kind === 'kart') stopBgm(); // 카트는 전용 BGM 사용
+    else if (screen.kind !== 'race' && screen.kind !== 'result') playBgm(map[screen.kind]);
   }, [screen.kind]);
   const [survivors,setSurvivors] = useState<Entry[]>([]);
   const [lastLineup, setLastLineup] = useState<CharId[]>();

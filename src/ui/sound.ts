@@ -141,6 +141,15 @@ export function playBgm(name: BgmName): void {
   fadeTo(el, bgmTarget());
 }
 
+/** 전용 사운드를 쓰는 화면(카트)에서 공용 BGM 을 멈춘다. 공용 설정 값은 바꾸지 않는다. */
+export function stopBgm(): void {
+  wantedBgm = null;
+  if (!currentBgm) return;
+  const old = bgmEl(currentBgm);
+  currentBgm = null;
+  fadeTo(old, 0, () => { old.pause(); });
+}
+
 export const currentBgmName = () => currentBgm;
 
 function applyVolumes(): void {
