@@ -1,3 +1,4 @@
+import { useBox, resolveItems, type ActiveItem } from './pickups';
 import { CHARACTERS } from '../game/characters';
 import { factory, layouts, track } from './track';
 export { lap } from './track';
@@ -151,6 +152,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     cuts,
     layout: { lap, zones, traps },
   } = route;
+  const active: ActiveItem[] = [];
+  const boxes = new Rng(seed ^ 0x7ab25);
   const forkRng = new Rng(seed ^ 0x7621);
   const columns = Math.min(ids.length, Math.floor(limit / 2));
   const startX = (i: number) =>
@@ -199,6 +202,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     bound: limit,
     shortcut: false,
     shortcuts: 0,
+    previousD: 0,
+    pullUntil: 0,
     item: 0,
     pickup: -10,
     reward: '',
@@ -289,6 +294,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       }
     }
     live.forEach((c, i) => {
+      c.previousD = c.d;
       if (t - c.missAt < 1.25) return;
       if (c.rampStart >= 0 && c.missAt >= 0) {
         c.rampStart = -1;
@@ -461,7 +467,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         Math.min(4, (live[0].d - c.d) * 0.08) * (c.d > goal * (map === factory ? 0.8 : 0.55) ? 0 : 1);
       const speed =
         ((belt ? 37 : 30) * c.pace + catchup + (draft ? 3 : 0) - (c.grip > t ? 0 : Math.abs(c.drift) * (speedMode ? 5 : 7))) *
-        (c.boost > t ? (speedMode ? 1.52 : 1.4) : 1) *
+        (c.pullUntil > t ? 1.58 : c.boost > t ? (speedMode ? 1.52 : 1.4) : 1) *
         (c.mini > t && c.full > t ? 1.08 : 1) *
         (speedMode && c.upper ? 1.12 : 1) *
         (c.slow > t ? 0.55 : 1) *
@@ -576,24 +582,8 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
           item.ready = t + respawn;
           c.item++;
           c.pickup = t;
-          const victim = live
-            .slice(0, i)
-            .reverse()
-            .find((a) => !a.falling && !a.finish && a.shield <= t);
-          if (victim && rng.next() < 0.38) {
-            victim.slow = Math.max(victim.slow, t + 1.1);
-            victim.struck = t;
-            victim.struckBy = c.def.name + ' 잉크탄';
-            c.reward = '잉크탄 ▸ ' + victim.def.name;
-          } else if (rng.next() < 0.28) {
-            c.shield = t + 3.4;
-            c.slow = 0;
-            c.reward = '보호막';
-          } else {
-            c.boost = Math.max(c.boost, t + 1.45);
-            c.reward = '부스터';
-          }
-          announce(c.def.name + '  ·  ' + c.reward + ' 획득');
+          c.reward = useBox(active, boxes, live, c, t);
+          announce(c.def.name + '  ·  ' + c.reward);
           break;
         }
       if (c.d >= goal) {
@@ -601,6 +591,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
         c.d = goal;
       }
     });
+    if (active.length) resolveItems(active, live, t);
     // Resolve tyre contact in track coordinates. No forward teleport across the line.
     for (let i = 0; i < live.length; i++)
       for (let j = i + 1; j < live.length; j++) {
@@ -638,6 +629,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     launch,
     mode,
     items,
+    active,
     limit,
     route,
     trickId: () => trick,
