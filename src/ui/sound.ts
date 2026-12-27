@@ -6,18 +6,18 @@ import { tracks, type Track } from './raceMusic';
 // ───────────── 설정 (localStorage) ─────────────
 export interface SoundSettings { bgm: number; sfx: number; muted: boolean; track: Track } // 볼륨 0~1
 const KEY = 'gguhansung-sports-day:sound';
-const DEFAULTS: SoundSettings = { bgm: 0.05, sfx: 0.05, muted: false, track:'auto' };
+const DEFAULTS: SoundSettings = { bgm: 0.01, sfx: 0.01, muted: false, track:'auto' };
 
 function loadSettings(): SoundSettings {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS };
-    const v = JSON.parse(raw) as Partial<SoundSettings> & { quietDefaults?: boolean };
+    const v = JSON.parse(raw) as Partial<SoundSettings> & { onePercentDefaults?: boolean };
     const clamp = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d);
     // Only cap legacy preferences. Subsequent slider changes remain user-controlled.
-    if (v?.quietDefaults !== true) {
-      v.bgm = typeof v.bgm === 'number' && v.bgm >= 0 ? Math.min(v.bgm, 0.05) : 0.05;
-      v.sfx = typeof v.sfx === 'number' && v.sfx >= 0 ? Math.min(v.sfx, 0.05) : 0.05;
+    if (v?.onePercentDefaults !== true) {
+      v.bgm = typeof v.bgm === 'number' && v.bgm >= 0 ? Math.min(v.bgm, 0.01) : 0.01;
+      v.sfx = typeof v.sfx === 'number' && v.sfx >= 0 ? Math.min(v.sfx, 0.01) : 0.01;
     }
     return { bgm: clamp(v.bgm, DEFAULTS.bgm), sfx: clamp(v.sfx, DEFAULTS.sfx), muted: v.muted === true, track:v.track && Object.prototype.hasOwnProperty.call(tracks,v.track) ? v.track : "auto" };
   } catch { return { ...DEFAULTS }; }
@@ -29,7 +29,7 @@ const listeners = new Set<(s: SoundSettings) => void>();
 export const getSoundSettings = () => settings;
 export function setSoundSettings(patch: Partial<SoundSettings>): void {
   settings = { ...settings, ...patch };
-  try { localStorage.setItem(KEY, JSON.stringify({ ...settings, quietDefaults: true })); } catch { /* 저장 불가 환경은 무시 */ }
+  try { localStorage.setItem(KEY, JSON.stringify({ ...settings, onePercentDefaults: true })); } catch { /* 저장 불가 환경은 무시 */ }
   applyVolumes();
   listeners.forEach((f) => f(settings));
 }

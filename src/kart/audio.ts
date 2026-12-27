@@ -7,15 +7,15 @@ export interface KartSoundSettings {
   muted: boolean;
 }
 const KEY = 'gguhansung.kart.sound';
-const DEFAULTS: KartSoundSettings = { bgm: 0.05, sfx: 0.05, muted: false };
+const DEFAULTS: KartSoundSettings = { bgm: 0.01, sfx: 0.01, muted: false };
 const clamp01 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : d);
 function load(): KartSoundSettings {
   try {
     const v = JSON.parse(localStorage.getItem(KEY) ?? '{}');
     // Only cap legacy preferences. Subsequent slider changes remain user-controlled.
-    if (v?.quietDefaults !== true) {
-      v.bgm = typeof v.bgm === 'number' && v.bgm >= 0 ? Math.min(v.bgm, 0.05) : 0.05;
-      v.sfx = typeof v.sfx === 'number' && v.sfx >= 0 ? Math.min(v.sfx, 0.05) : 0.05;
+    if (v?.onePercentDefaults !== true) {
+      v.bgm = typeof v.bgm === 'number' && v.bgm >= 0 ? Math.min(v.bgm, 0.01) : 0.01;
+      v.sfx = typeof v.sfx === 'number' && v.sfx >= 0 ? Math.min(v.sfx, 0.01) : 0.01;
     }
     return { bgm: clamp01(v.bgm, DEFAULTS.bgm), sfx: clamp01(v.sfx, DEFAULTS.sfx), muted: v.muted === true };
   } catch {
@@ -275,7 +275,7 @@ export const kartSound = {
   set(patch: Partial<KartSoundSettings>) {
     settings = { ...settings, ...patch };
     try {
-      localStorage.setItem(KEY, JSON.stringify({ ...settings, quietDefaults: true }));
+      localStorage.setItem(KEY, JSON.stringify({ ...settings, onePercentDefaults: true }));
     } catch {
       /* 저장 불가 환경은 무시 */
     }

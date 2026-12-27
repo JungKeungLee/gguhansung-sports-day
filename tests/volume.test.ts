@@ -3,7 +3,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.resetModules();
 });
-it.each([null, { bgm: 0.8, sfx: 0.7, muted: true }, { bgm: 0, sfx: 0.02, muted: false }])(
+it.each([null, { bgm: 0.05, sfx: 0.05, muted: false, quietDefaults: true }, { bgm: 0.8, sfx: 0.7, muted: true }, { bgm: 0, sfx: 0.02, muted: false }])(
   '공통 및 카트 초기 음량과 재설정 유지 %j',
   async (old) => {
     const storage = new Map<string, string>();
@@ -19,8 +19,8 @@ it.each([null, { bgm: 0.8, sfx: 0.7, muted: true }, { bgm: 0, sfx: 0.02, muted: 
     const { common, kartSound } = await load();
     for (const s of [common.getSoundSettings(), kartSound.settings])
       expect(s).toMatchObject({
-        bgm: Math.min(0.05, old?.bgm ?? 1),
-        sfx: Math.min(0.05, old?.sfx ?? 1),
+        bgm: Math.min(0.01, old?.bgm ?? 1),
+        sfx: Math.min(0.01, old?.sfx ?? 1),
         muted: old?.muted ?? false,
       });
     common.setSoundSettings({ bgm: 0.17 });
