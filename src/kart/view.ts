@@ -1,3 +1,4 @@
+import { pickupView } from './pickupView';
 import { stageAt } from './track';
 import { gridSlot, spotSeconds } from './broadcast';
 import * as T from 'three';
@@ -36,7 +37,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const {
     frame,
     cuts,
-    layout: { lap, zones, tunnel, traps },
+    layout: { lap, tunnel, traps },
   } = race.route;
   const edge = race.limit + 2;
   const box = new T.BoxGeometry();
@@ -208,7 +209,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const signs: { d: number; banner: T.Mesh }[] = [];
   const ramps = cuts.filter((k) => k.upper).map((k) => k.start - 54);
   const sprint = race.map === 4 ? [lap - 348, lap - 144] : [];
-  for (const d of [0, ...(race.mode === 'item' ? zones : []), ...ramps, ...sprint]) {
+  for (const d of [0, ...race.zones, ...ramps, ...sprint]) {
     for (const side of [-1, 1]) block(d, side * edge, 4, 0.85, 8, 0.85, neon);
 
     const { p, angle } = frame(d, 0, 8);
@@ -879,6 +880,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   let lastTime = -1,
     anchor = 0,
     offset = 0;
+  const drawPickups = pickupView(scene, race);
   function draw(id: number, high: boolean, snap = false, auto = false, front = false) {
     restoreGrid();
     const target = race.cars.find((c) => c.id === id)!;
@@ -919,6 +921,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
       front ? target.x : offset * 0.72,
       front ? 1.64 : high || auto ? 1 : 1.45,
     );
+    drawPickups();
     const time = race.time,
       phase = race.attack;
     pos.y += jumpHeight(race.map, target.d) * 0.68;

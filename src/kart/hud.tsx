@@ -1,3 +1,4 @@
+import { icons } from './pickups';
 import { memo, useEffect, useState } from 'react';
 import { kartSound, type KartSoundSettings } from './audio';
 import { powers, type Race } from './race';
@@ -6,10 +7,11 @@ type Car = Race['cars'][number];
 
 // 아이템 아이콘: 획득 직후 6초 동안 강조 표시
 export function itemIcon(reward: string) {
-  if (reward.startsWith('잉크탄')) return '💧';
+  for (const [name, icon] of Object.entries(icons)) if (reward.startsWith(name)) return icon;
+  if (reward.startsWith('잉크탄')) return '🦑';
   if (reward.startsWith('보호막')) return '🛡️';
   if (reward.startsWith('황금')) return '💰';
-  if (reward.startsWith('부스터')) return '🚀';
+  if (reward.startsWith('부스터')) return '🔥';
   return '';
 }
 const SKILL_ICONS = ['🥤', '🌙', '🌊', '🐾', '🎯', '♟️', '⚡', '🎩', '📡', '🎲', '🌸'];
@@ -32,6 +34,7 @@ export function effectOf(c: Car, time: number): Effect | null {
       left: c.slow - time,
       total: 2.2,
     };
+  if (c.pullUntil > time) return { label: "자석 추격", tone: "boost", left: 0, total: 1 };
   if (time - c.used < 1.6)
     return { label: (c.aim ? '공격 ▸ ' + c.aim : '발동') + '', tone: 'attack', left: 0, total: 1 };
   if (c.shield > time) return { label: '방어 중', tone: 'guard', left: c.shield - time, total: 4 };
