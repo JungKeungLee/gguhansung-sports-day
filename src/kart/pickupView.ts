@@ -19,7 +19,22 @@ function make(kind: ActiveItem['kind']) {
     group.add(m);
     return m;
   };
-  if (kind === '바나나') {
+  if (kind === '충격파') {
+    for (let i = 0; i < 3; i++)
+      part(
+        new T.TorusGeometry(1 - i * 0.23, 0.025, 6, 36),
+        i === 1 ? '#fff09d' : '#ff6845',
+        0.2 + i * 0.26,
+        0.8,
+      ).rotation.x = Math.PI / 2;
+  } else if (kind === '번개') {
+    for (let i = 0; i < 4; i++)
+      part(new T.CylinderGeometry(0.12, 0.24, 2.45, 5), i % 2 ? '#ffce13' : '#fffcaf', i * 2).rotation.z =
+        i % 2 ? 0.54 : -0.54;
+  } else if (kind === '냉동탄') {
+    part(new T.OctahedronGeometry(2.5), '#75edff', 0, 0.58);
+    part(new T.OctahedronGeometry(1.95), '#ccfcff', 0, 0.33);
+  } else if (kind === '바나나') {
     for (let i = 0; i < 3; i++) {
       const peel = part(new T.SphereGeometry(0.45, 10, 8), '#ffce12', 0.33);
       peel.scale.set(0.68, 0.54, 1.6);
@@ -86,7 +101,23 @@ export function pickupView(scene: T.Scene, race: Race) {
       const age = race.time - a.start;
       const end = frame(target.d, target.x, 1.4, target.shortcut).p;
       g.rotation.set(0, 0, 0);
-      if (kind === '바나나') g.position.copy(frame(a.d, a.x, 0.08, a.shortcut).p);
+      if (kind === '충격파') {
+        const r = a.resolved ? Math.min(26, 1 + (age - 0.75) * 40) : 1.6;
+        g.position.copy(frame(a.resolved ? a.d : owner.d, owner.x, 0.3, owner.shortcut).p);
+        g.rotation.y = frame(a.d).angle;
+        g.translateZ(-r / 2);
+        g.scale.set(Math.min(10, r), 1, r / 2);
+      } else if (kind === '번개') {
+        g.position.copy(end);
+        g.scale.setScalar(a.resolved ? 1 : 0.35);
+        if (!a.resolved) g.position.y += 3;
+        g.rotation.y = age * 9;
+      } else if (kind === '냉동탄') {
+        g.position.copy(end);
+        g.rotation.y = age * 4;
+        g.scale.setScalar(a.resolved ? 1 : 0.35);
+        if (!a.resolved) g.position.lerp(frame(a.d, a.x, 2, a.shortcut).p, 1 - age / 0.75);
+      } else if (kind === '바나나') g.position.copy(frame(a.d, a.x, 0.08, a.shortcut).p);
       else if (kind === '우주선') {
         g.position.copy(end);
         g.position.y += 3.9 + 0.26 * Math.sin(age * 8);

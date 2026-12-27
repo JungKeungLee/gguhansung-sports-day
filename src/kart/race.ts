@@ -150,7 +150,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   const limit = (ids.length > 8 ? 10 : ids.length > 4 ? 8 : 6) + route.layout.width;
   const {
     cuts,
-    layout: { lap, zones, traps },
+    layout: { lap, zones: originalZones, traps },
   } = route;
   const active: ActiveItem[] = [];
   const boxes = new Rng(seed ^ 0x7ab25);
@@ -161,7 +161,19 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
   const strategy = new Rng(seed ^ 0x321fa);
   const speedMode = mode === 'speed';
   const upperCuts = cuts.filter((k) => k.upper);
-  const items = (speedMode ? [] : zones).flatMap((d) =>
+  const zones = speedMode ? [] : originalZones.flatMap((d, i) => {
+    const next = originalZones[i + 1] ?? lap;
+    const gap = next - d;
+    for (const fraction of [0.5, 0.25, 0.75]) {
+      const mid = d + Math.round(gap * fraction);
+      if (Math.min(mid - d, next - mid) < 75) continue;
+      if (cuts.some(k => mid >= k.start - 10 && mid <= k.end + 10)) continue;
+      if (route.layout.tunnel.some(([a,b]) => mid >= a && mid <= b)) continue;
+      return [d, mid];
+    }
+    return [d];
+  });
+  const items = zones.flatMap((d) =>
     Array.from({ length: columns + 1 }, (_, i) => ({
       d,
       x: (i / columns - 0.5) * 2 * (limit - 0.45),
@@ -578,7 +590,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
       if (zone >= 0)
         for (let k = zone * (columns + 1); k < (zone + 1) * (columns + 1); k++) {
           const item = items[k];
-          if (item.ready > t || Math.abs(item.x - c.x) > 1.7) continue;
+          if (item.ready > t || Math.abs(item.x - c.x) > Math.min(2.15, 0.9 * (limit - 0.45) / columns)) continue;
           item.ready = t + respawn;
           c.item++;
           c.pickup = t;
@@ -630,6 +642,7 @@ export function createRace(ids: number[], map: number, laps: number, seed: numbe
     mode,
     items,
     active,
+    zones,
     limit,
     route,
     trickId: () => trick,

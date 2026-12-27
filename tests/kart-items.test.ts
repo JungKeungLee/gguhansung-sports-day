@@ -52,7 +52,7 @@ it('바나나는 설치한 차량을 제외하고 처음 통과한 차량만 회
   expect(owner.slow).toBe(0);
   expect(r.active).toHaveLength(0);
 });
-it.each([1, 3, 4])('맵 %i 아이템전 상자에서 다섯 종 모두 등장', (map) => {
+it.each([1, 3, 4])('맵 %i 아이템전 상자에서 여덟 종 모두 등장', (map) => {
   const kinds = new Set<string>();
   for (let seed = 1; seed <= 3; seed++) {
     const r = createRace(
@@ -66,5 +66,25 @@ it.each([1, 3, 4])('맵 %i 아이템전 상자에서 다섯 종 모두 등장', 
       for (const a of r.active) kinds.add(a.kind);
     }
   }
-  expect(kinds.size).toBe(5);
+  expect(kinds.size).toBe(8);
+});
+it('냉동탄 감속과 번개의 주변 부스터 차단', () => {
+  const ice = setup(8);
+  ice.step();
+  expect(ice.near.v).toBeLessThan(22);
+  expect(ice.near.slow).toBeGreaterThan(1);
+  const bolt = setup(9);
+  bolt.leader.boost = bolt.near.boost = 3;
+  bolt.step();
+  expect([bolt.leader.boost, bolt.near.boost]).toEqual([0, 0]);
+});
+it('후방 충격파는 같은 길 뒤쪽에만 적용', () => {
+  const { r, near, owner, leader } = setup(0);
+  const rng = new Rng(1);
+  rng.int = (n) => n - 1;
+  owner.shield = 0;
+  useBox(r.active, rng, r.cars, near, 0);
+  resolveItems(r.active, r.cars, 0.8);
+  expect(owner.slow).toBeGreaterThan(0);
+  expect(leader.slow).toBe(0);
 });

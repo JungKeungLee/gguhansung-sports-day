@@ -11,7 +11,7 @@ export function itemIcon(reward: string) {
   if (reward.startsWith('잉크탄')) return '🦑';
   if (reward.startsWith('보호막')) return '🛡️';
   if (reward.startsWith('황금')) return '💰';
-  if (reward.startsWith('부스터')) return '⚡';
+  if (reward.startsWith('부스터')) return '🔥';
   return '';
 }
 const SKILL_ICONS = ['🥤', '🌙', '🌊', '🐾', '🎯', '♟️', '⚡', '🎩', '📡', '🎲', '🌸'];

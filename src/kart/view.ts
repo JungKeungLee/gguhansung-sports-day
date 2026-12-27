@@ -37,7 +37,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const {
     frame,
     cuts,
-    layout: { lap, zones, tunnel, traps },
+    layout: { lap, tunnel, traps },
   } = race.route;
   const edge = race.limit + 2;
   const box = new T.BoxGeometry();
@@ -209,7 +209,7 @@ export function makeView(canvas: HTMLCanvasElement, race: Race) {
   const signs: { d: number; banner: T.Mesh }[] = [];
   const ramps = cuts.filter((k) => k.upper).map((k) => k.start - 54);
   const sprint = race.map === 4 ? [lap - 348, lap - 144] : [];
-  for (const d of [0, ...(race.mode === 'item' ? zones : []), ...ramps, ...sprint]) {
+  for (const d of [0, ...race.zones, ...ramps, ...sprint]) {
     for (const side of [-1, 1]) block(d, side * edge, 4, 0.85, 8, 0.85, neon);
 
     const { p, angle } = frame(d, 0, 8);
